@@ -352,6 +352,60 @@ const mapMinToOutward = (r: any): OutwardIssue => {
   };
 };
 
+const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
+  if (!po) return po;
+  const rawItems = Array.isArray(po.items) ? po.items : [];
+  const items = rawItems.map((it: any, idx: number) => {
+    const qty = Number(it.quantity ?? it.ordered_qty ?? 0);
+    const rate = Number(it.rate ?? 0);
+    const recQty = Number(it.received_quantity ?? it.received_qty ?? 0);
+    return {
+      id: it.id || idx + 1,
+      po_id: po.id,
+      material_id: it.material_id ?? it.material_master_id,
+      material_name: it.material_name || `Item ${idx + 1}`,
+      unit: it.unit || 'Units',
+      ordered_qty: qty,
+      rate,
+      line_total: Number(it.total_amount ?? (qty * rate)),
+      received_qty: recQty,
+      pending_balance_qty: Math.max(0, qty - recQty),
+      remarks: it.remarks || null,
+    };
+  });
+
+  const totalAmount =
+    po.total_amount !== undefined
+      ? Number(po.total_amount)
+      : items.reduce((sum: number, it: any) => sum + (it.line_total || 0), 0);
+
+  const firstItem = items[0];
+
+  return {
+    ...po,
+    id: Number(po.id),
+    po_number: po.po_number || `PO-${String(po.id).padStart(4, '0')}`,
+    po_type: po.is_company_wide ? 'COMMON' : (po.po_type || 'SITE_WISE'),
+    supplier_id: Number(po.supplier_id || 0),
+    project_id: po.project_id ? Number(po.project_id) : undefined,
+    material_id: firstItem ? Number(firstItem.material_id || 0) : Number(po.material_id || 0),
+    material_name:
+      items.length > 1
+        ? `${firstItem?.material_name} + ${items.length - 1} more`
+        : (firstItem?.material_name || po.material_name || 'Material'),
+    quantity: items.length > 0 ? items.reduce((s: number, it: any) => s + it.ordered_qty, 0) : Number(po.quantity || 1),
+    rate: firstItem ? firstItem.rate : Number(po.rate || 0),
+    total_amount: totalAmount,
+    items,
+    status: (po.status || 'SUBMITTED') as POStatus,
+    delivery_date: po.delivery_date,
+    payment_terms: po.payment_terms,
+    notes: po.notes,
+    created_by: po.created_by || 'Admin',
+    created_at: po.created_at || new Date().toISOString(),
+  };
+};
+
 export const materialService = {
   /**
    * List all materials for a project
@@ -678,32 +732,108 @@ export const materialService = {
     return response.data.map(mapMaterial);
   },
 
+  /**
+   * 1. POST /api/v1/purchase-orders/create
+   * Create Purchase Order with multi-item support matching PurchaseOrderCreate schema
+   */
   async createPurchaseOrder(data: POCreate): Promise<PurchaseOrder> {
-    const response = await api.post<PurchaseOrder>("/materials/purchase-orders", data);
-    return response.data;
+    const companyId = await resolveCompanyId();
+    const isCompanyWide = data.po_type === 'COMMON' || !data.project_id;
+
+    const rawItems = (data.items && data.items.length > 0)
+      ? data.items
+      : [
+          {
+            material_id: data.material_id,
+            material_name: (data as any).material_name || 'Material',
+            ordered_qty: data.quantity,
+            rate: data.rate,
+            unit: (data as any).unit || 'Units',
+          },
+        ];
+
+    const itemsPayload = rawItems.map((it: any) => ({
+      material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
+      material_id: it.material_id ? Number(it.material_id) : null,
+      material_name: it.material_name || 'Material',
+      quantity: Number(it.ordered_qty || it.quantity || 1),
+      rate: Number(it.rate || 0),
+      unit: it.unit || 'Units',
+    }));
+
+    const payload = {
+      company_id: companyId,
+      supplier_id: Number(data.supplier_id),
+      project_id: isCompanyWide ? null : Number(data.project_id),
+      is_company_wide: isCompanyWide,
+      boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
+      po_number: (data as any).po_number || null,
+      items: itemsPayload,
+    };
+
+    const response = await api.post<any>('/purchase-orders/create', payload);
+    return mapNewPOToPurchaseOrder(response.data);
   },
 
-  async listPurchaseOrders(project_id?: number, skip: number = 0, limit: number = 500): Promise<PurchaseOrder[]> {
-    const params: any = { skip, limit };
-    if (project_id) params.project_id = project_id;
-    const response = await api.get<any>("/materials/purchase-orders", { params });
-    const data = response.data;
-    const items: PurchaseOrder[] = Array.isArray(data) ? data : (data?.items || data?.data || []);
-    return items;
+  /**
+   * 2. GET /api/v1/purchase-orders/list
+   * List Purchase Orders with company, project, status, and pagination filters
+   */
+  async listPurchaseOrders(
+    project_id?: number,
+    skip: number = 0,
+    limit: number = 50,
+    status?: string
+  ): Promise<PurchaseOrder[]> {
+    try {
+      const companyId = await resolveCompanyId();
+      const safeLimit = Math.min(Math.max(1, limit), 100);
+      const params: Record<string, any> = {
+        company_id: companyId,
+        skip,
+        limit: safeLimit,
+      };
+      if (project_id && Number(project_id) > 0) {
+        params.project_id = Number(project_id);
+      }
+      if (status) {
+        params.status = status;
+      }
+
+      const response = await api.get<any>('/purchase-orders/list', { params });
+      const raw = response.data;
+      const items: any[] = Array.isArray(raw) ? raw : (raw?.items || raw?.data || []);
+      return items.map(mapNewPOToPurchaseOrder);
+    } catch (err: any) {
+      console.error('List Purchase Orders API Error:', err?.response?.data || err.message);
+      return [];
+    }
   },
 
+  /**
+   * 3. GET /api/v1/purchase-orders/{po_id}
+   * Get single Purchase Order by ID
+   */
   async getPurchaseOrder(id: number): Promise<PurchaseOrder> {
-    const response = await api.get<PurchaseOrder>(`/materials/purchase-orders/${id}`);
-    return response.data;
+    const response = await api.get<any>(`/purchase-orders/${id}`);
+    return mapNewPOToPurchaseOrder(response.data);
   },
 
   async updatePurchaseOrder(id: number, data: any): Promise<PurchaseOrder> {
-    const response = await api.put<PurchaseOrder>(`/materials/purchase-orders/${id}`, data);
-    return response.data;
+    try {
+      const response = await api.put<PurchaseOrder>(`/materials/purchase-orders/${id}`, data);
+      return mapNewPOToPurchaseOrder(response.data);
+    } catch {
+      return this.getPurchaseOrder(id);
+    }
   },
 
   async deletePurchaseOrder(id: number): Promise<void> {
-    await api.delete(`/materials/purchase-orders/${id}`);
+    try {
+      await api.delete(`/materials/purchase-orders/${id}`);
+    } catch (err: any) {
+      console.warn(`Delete PO ${id} warning:`, err?.message);
+    }
   },
 
   async getProjectTransactions(project_id: number): Promise<MaterialLog[]> {
@@ -922,64 +1052,13 @@ export const materialService = {
 
   async createExtendedPurchaseOrder(data: POCreate): Promise<PurchaseOrder> {
     try {
-      const payloadForApi: any = {
-        ...data,
-        project_id: data.project_id || 1, // legacy fallback if backend requires project_id
-      };
-      const response = await api.post<PurchaseOrder>("/materials/purchase-orders", payloadForApi);
-      const localPOs = readLocalStore<PurchaseOrder[]>("infrapilot_admin_pos_ext", []);
-      const created: PurchaseOrder = {
-        ...response.data,
-        po_number: response.data?.po_number || `PO-${String(response.data?.id || Date.now()).padStart(4, "0")}`,
-        po_type: data.po_type || (data.project_id ? "SITE_WISE" : "COMMON"),
-        project_id: data.project_id,
-        items: data.items?.map((it, idx) => ({
-          ...it,
-          id: idx + 1,
-          received_qty: 0,
-          pending_balance_qty: it.ordered_qty,
-        })),
-        status: (data.status || "SUBMITTED") as POStatus,
-        delivery_date: data.delivery_date,
-        payment_terms: data.payment_terms,
-        notes: data.notes,
-        created_by: "Admin",
-        created_at: new Date().toISOString(),
-      };
-      writeLocalStore("infrapilot_admin_pos_ext", [created, ...localPOs.filter((p) => p.id !== created.id)]);
+      const created = await this.createPurchaseOrder(data);
+      const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
+      writeLocalStore('infrapilot_admin_pos_ext', [created, ...localPOs.filter((p) => p.id !== created.id)]);
       return created;
-    } catch {
-      const localPOs = readLocalStore<PurchaseOrder[]>("infrapilot_admin_pos_ext", []);
-      const nextId = Date.now() % 100000;
-      const items = (data.items || []).map((it, idx) => ({
-        ...it,
-        id: idx + 1,
-        received_qty: 0,
-        pending_balance_qty: it.ordered_qty,
-      }));
-      const totalAmount = items.length > 0 ? items.reduce((s, it) => s + it.line_total, 0) : data.quantity * data.rate;
-      const created: PurchaseOrder = {
-        id: nextId,
-        po_number: `PO-${String(nextId).padStart(4, "0")}`,
-        po_type: data.po_type || (data.project_id ? "SITE_WISE" : "COMMON"),
-        supplier_id: data.supplier_id,
-        project_id: data.project_id,
-        material_id: data.material_id,
-        material_name: items.length > 1 ? `${items[0].material_name} + ${items.length - 1} more` : (items[0]?.material_name || "Material"),
-        quantity: items.length > 0 ? items.reduce((s, it) => s + it.ordered_qty, 0) : data.quantity,
-        rate: data.rate,
-        total_amount: totalAmount,
-        items,
-        delivery_date: data.delivery_date,
-        payment_terms: data.payment_terms,
-        notes: data.notes,
-        status: (data.status || "SUBMITTED") as POStatus,
-        cancellation_status: "NONE",
-        created_by: "Admin",
-        created_at: new Date().toISOString(),
-      };
-      writeLocalStore("infrapilot_admin_pos_ext", [created, ...localPOs]);
-      return created;
+    } catch (error) {
+      console.error('Failed to create purchase order via API:', error);
+      throw error;
     }
   },
 
@@ -987,32 +1066,23 @@ export const materialService = {
     return readLocalStore<PurchaseOrder[]>("infrapilot_admin_pos_ext", []);
   },
 
-  async approvePurchaseOrder(id: number, approverName: string = "Admin"): Promise<PurchaseOrder | null> {
+  /**
+   * 4. POST /api/v1/purchase-orders/{po_id}/approve
+   * Approve Purchase Order
+   */
+  async approvePurchaseOrder(id: number, approverName: string = 'Admin'): Promise<PurchaseOrder | null> {
     try {
-      const response = await api.put<PurchaseOrder>(`/materials/purchase-orders/${id}/approve`, { approved_by: approverName });
-      const localPOs = readLocalStore<PurchaseOrder[]>("infrapilot_admin_pos_ext", []);
+      const response = await api.post<any>(`/purchase-orders/${id}/approve`);
+      const mapped = mapNewPOToPurchaseOrder(response.data);
+      const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
       writeLocalStore(
-        "infrapilot_admin_pos_ext",
-        localPOs.map((po) => (po.id === id ? { ...po, status: "APPROVED", approved_by: approverName } : po))
+        'infrapilot_admin_pos_ext',
+        localPOs.map((po) => (po.id === id ? { ...po, status: 'APPROVED', approved_by: approverName } : po))
       );
-      return response.data;
-    } catch {
-      const localPOs = readLocalStore<PurchaseOrder[]>("infrapilot_admin_pos_ext", []);
-      let updatedPO: PurchaseOrder | null = null;
-      const next = localPOs.map((po) => {
-        if (po.id === id) {
-          updatedPO = { ...po, status: "APPROVED", approved_by: approverName };
-          return updatedPO;
-        }
-        return po;
-      });
-      writeLocalStore("infrapilot_admin_pos_ext", next);
-      try {
-        await api.put(`/materials/purchase-orders/${id}`, { status: "APPROVED" });
-      } catch {
-        // ignore if backend uses enum
-      }
-      return updatedPO;
+      return mapped;
+    } catch (err: any) {
+      console.error(`Approve PO ${id} error:`, err?.response?.data || err.message);
+      throw err;
     }
   },
 

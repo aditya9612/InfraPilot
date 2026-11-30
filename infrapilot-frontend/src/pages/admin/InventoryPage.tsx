@@ -431,10 +431,10 @@ const InventoryPage = () => {
           if (isMounted) setPos(extPOs.filter((ep) => ep.project_id === inventoryProjectId || ep.po_type === "COMMON"));
         });
     } else {
-      Promise.all(projectList.map((p) => materialService.listPurchaseOrders(p.id).catch(() => [])))
+      materialService.listPurchaseOrders()
         .then((results) => {
           if (!isMounted) return;
-          const allPOs = results.flat().filter((p) => p);
+          const allPOs = Array.isArray(results) ? results : [];
           const merged = [...extPOs, ...allPOs.filter((bp) => !extPOs.some((ep) => ep.id === bp.id))];
           merged.sort((a, b) => (b.id || 0) - (a.id || 0));
           setPos(merged);

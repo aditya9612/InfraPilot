@@ -30,10 +30,19 @@ export const ownerService = {
   /**
    * Fetch all owners
    * GET /api/v1/owners
+   * Note: Backend schema validates limit with maximum: 500, minimum: 1.
+   * Sending limit > 500 results in HTTP 422 ("Input should be less than or equal to 500").
    */
-  async getOwners(search = ""): Promise<Owner[]> {
+  async getOwners(search = "", limit = 500, offset = 0): Promise<Owner[]> {
     try {
-      const response = await api.get("/owners", { params: { search: search || undefined, limit: 1000 } });
+      const safeLimit = Math.min(Math.max(1, limit), 500);
+      const response = await api.get("/owners", {
+        params: {
+          search: search || undefined,
+          limit: safeLimit,
+          offset,
+        },
+      });
       const data = response.data;
       const items = Array.isArray(data) ? data : (data.items || data.data || []);
 
@@ -53,7 +62,7 @@ export const ownerService = {
       // fallback to fetching all and filtering across name, email, code, mobile, and PAN.
       if (search && mapped.length === 0) {
         try {
-          const allRes = await api.get("/owners", { params: { limit: 1000 } });
+          const allRes = await api.get("/owners", { params: { limit: 500 } });
           const allData = allRes.data;
           const allItems = Array.isArray(allData) ? allData : (allData.items || allData.data || []);
           const allMapped: Owner[] = allItems.map((o: any) => ({

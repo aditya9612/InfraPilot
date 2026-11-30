@@ -417,7 +417,7 @@ const VendorBillsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
       }
       try {
         const [posRes, suppliersRes] = await Promise.all([
-          api.get('/materials/purchase-orders', { params: { project_id: selectedProjectId, limit: 500 } }),
+          api.get('/purchase-orders/list', { params: { project_id: selectedProjectId, limit: 100 } }),
           api.get('/materials/suppliers') // Fetch all to get their names
         ]);
 
