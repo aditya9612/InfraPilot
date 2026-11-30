@@ -184,6 +184,13 @@ export interface POCreate {
 }
 
 export interface InwardReceiptItem {
+  id?: number;
+  po_item_id?: number | null;
+  material_master_id?: number;
+  accepted_quantity?: number;
+  rejected_quantity?: number;
+  batch_number?: string | null;
+  qc_remarks?: string | null;
   material_id: number;
   material_name: string;
   material_code?: string;
@@ -216,7 +223,7 @@ export interface InwardReceipt {
   attachment_name?: string;
   items: InwardReceiptItem[];
   total_amount: number;
-  status: 'POSTED' | 'PENDING_ADMIN_OTP' | 'CANCELLED';
+  status: string;
   created_by?: string;
   created_at: string;
 }
@@ -248,7 +255,84 @@ export interface OutwardIssueItem {
   rate?: number;
 }
 
+export interface OutwardIssueAllocation {
+  id: number;
+  batch_id: number;
+  allocated_quantity: string | number;
+  unit_rate: string | number;
+  total_amount: string | number;
+}
+
+export interface BulkOutwardPreviewRow {
+  row_number: number;
+  project_id: number;
+  material_id: number;
+  material_name?: string | null;
+  quantity: string | number;
+  issue_type: string;
+  issued_to?: string | null;
+  contractor_id?: number | null;
+  boq_item_id?: number | null;
+  remarks?: string | null;
+  is_valid: boolean;
+  errors: string[];
+}
+
+export interface BulkOutwardPreview {
+  total_rows: number;
+  valid_rows: number;
+  invalid_rows: number;
+  import_token?: string | null;
+  preview_rows: BulkOutwardPreviewRow[];
+  errors: string[];
+}
+
+export interface BulkOutwardCommitResult {
+  success: boolean;
+  message: string;
+  committed_count: number;
+  issue_numbers?: string[];
+}
+
+export interface BulkMaterialPreviewRow {
+  row_number: number;
+  project_id: number;
+  project_name?: string | null;
+  material_master_id: number;
+  material_name?: string | null;
+  unit_name?: string | null;
+  category?: string | null;
+  supplier_id: number;
+  supplier_name?: string | null;
+  purchase_rate: string | number;
+  rate_type: string;
+  quantity_purchased: string | number;
+  payment_given: string | number;
+  minimum_stock_level: string | number;
+  total_amount: string | number;
+  status: string;
+  errors: string[];
+}
+
+export interface BulkMaterialPreview {
+  total_rows: number;
+  valid_rows: number;
+  error_rows: number;
+  can_commit: boolean;
+  import_token?: string | null;
+  errors: Array<{ row: number; column?: string | null; message: string; value?: string | null }>;
+  preview_data: BulkMaterialPreviewRow[];
+}
+
+export interface BulkMaterialCommitResult {
+  imported_count: number;
+  materials: any[];
+  message: string;
+}
+
 export interface OutwardIssue {
+  issue_type?: string;
+  allocations?: OutwardIssueAllocation[];
   id: number;
   issue_slip_no: string;
   project_id: number;
@@ -260,7 +344,7 @@ export interface OutwardIssue {
   remarks?: string;
   items: OutwardIssueItem[];
   total_value: number;
-  status: 'POSTED' | 'PENDING_ADMIN_OTP' | 'CANCELLED';
+  status: string;
   created_by?: string;
   created_at: string;
 }
@@ -276,7 +360,60 @@ export interface CreateOutwardPayload {
   items: OutwardIssueItem[];
 }
 
+export interface DailyStockRecountHistory {
+  id: number;
+  version: number;
+  previous_count: string | number;
+  new_count: string | number;
+  variance: string | number;
+  recounted_by_id: number;
+  recount_notes?: string | null;
+}
+
+export interface DailyStockBulkPreviewRow {
+  row_number: number;
+  project_id: number;
+  material_id: number;
+  material_name?: string | null;
+  physical_count: string | number;
+  reconciliation_date: string;
+  remarks?: string | null;
+  is_valid: boolean;
+  errors: string[];
+}
+
+export interface DailyStockBulkPreview {
+  total_rows: number;
+  valid_rows: number;
+  invalid_rows: number;
+  import_token?: string | null;
+  preview_rows: DailyStockBulkPreviewRow[];
+  errors: string[];
+}
+
+export interface DailyStockBulkCommitResult {
+  success: boolean;
+  message: string;
+  committed_count: number;
+  reconciliation_numbers?: string[];
+}
+
 export interface DailyStockRecord {
+  reconciliation_number?: string;
+  company_id?: number;
+  material_master_id?: number;
+  reconciliation_date?: string;
+  system_book_stock?: string | number;
+  physical_count?: string | number;
+  variance?: string | number;
+  status?: string;
+  version?: number;
+  review_outcome?: string | null;
+  recorded_by_id?: number;
+  reviewed_by_id?: number | null;
+  reviewed_at?: string | null;
+  remarks?: string | null;
+  recounts?: DailyStockRecountHistory[];
   id: number;
   date: string;
   project_id: number;
@@ -333,6 +470,11 @@ export interface OTPCancellationRequest {
   approved_by?: string;
   approved_at?: string;
   reversal_id?: string;
+  company_id?: number;
+  document_type?: string;
+  expires_at?: string;
+  attempts?: number;
+  message?: string;
 }
 
 export interface BulkMaterialRow {
@@ -431,3 +573,50 @@ export type MaterialItem = Material;
 export type InventoryItem = Material;
 export type MaterialLog = InventoryLog;
 export type CreateMaterialRequest = CreateMaterialPayload;
+
+export interface MaterialUsageReversePayload {
+  quantity: number;
+  reason: string;
+}
+
+export interface AIMaterialRecommendationRequest {
+  project_id: number;
+  target_days?: number;
+}
+
+export interface SupplierRecommendationDetail {
+  supplier_id: number;
+  supplier_name: string;
+  last_purchase_rate: number;
+  average_delivery_days: number;
+  supplier_score: number;
+  recommendation_reason: string;
+}
+
+export interface RecommendationSummary {
+  critical_items: number;
+  warning_items: number;
+  estimated_budget: number;
+}
+
+export interface MaterialRecommendationDetail {
+  material_id: number;
+  material_name: string;
+  current_stock: number;
+  remaining_days: number;
+  recommended_purchase: number;
+  estimated_cost: number;
+  priority: string;
+  reason: string;
+  risk: string;
+  unit_name?: string | null;
+  supplier_name?: string | null;
+  minimum_stock?: number | null;
+  recommended_supplier?: SupplierRecommendationDetail | null;
+}
+
+export interface AIMaterialRecommendationResponse {
+  project_id: number;
+  summary: RecommendationSummary;
+  recommendations: MaterialRecommendationDetail[];
+}

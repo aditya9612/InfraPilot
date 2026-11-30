@@ -1,5 +1,5 @@
 import React from "react";
-import { Edit2, Trash2, Eye } from "lucide-react";
+import { Edit2, Trash2, Eye, QrCode } from "lucide-react";
 import type { Supplier } from "../../../types/material";
 
 interface SupplierTableProps {
@@ -7,6 +7,7 @@ interface SupplierTableProps {
   onEdit: (supplier: Supplier) => void;
   onDelete: (id: number) => void;
   onView: (id: number) => void;
+  onDownloadQR?: (supplier: Supplier) => void;
 }
 
 const SupplierTable: React.FC<SupplierTableProps> = ({
@@ -14,6 +15,7 @@ const SupplierTable: React.FC<SupplierTableProps> = ({
   onEdit,
   onDelete,
   onView,
+  onDownloadQR,
 }) => {
   return (
     <div className="overflow-x-auto min-h-[300px]">
@@ -71,6 +73,15 @@ const SupplierTable: React.FC<SupplierTableProps> = ({
               </td>
               <td className="px-6 py-4 text-right">
                 <div className="flex items-center justify-end gap-3">
+                  {onDownloadQR && (
+                    <button
+                      onClick={() => onDownloadQR(sup)}
+                      className="p-1.5 text-slate-400 hover:text-violet-600 transition-all duration-200"
+                      title="Generate Supplier QR Code"
+                    >
+                      <QrCode className="w-4.5 h-4.5" strokeWidth={1.5} />
+                    </button>
+                  )}
                   <button
                     onClick={() => onView(sup.id)}
                     className="p-1.5 text-slate-400 hover:text-blue-500 transition-all duration-200"

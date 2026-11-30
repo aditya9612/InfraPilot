@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import * as XLSX from "xlsx";
-import { Upload, Download, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet, X } from "lucide-react";
+import toast from "react-hot-toast";
+import { Upload, Download, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet, X, Loader2 } from "lucide-react";
 import type { Material, Supplier, BulkMaterialRow } from "../../../types/material";
+import { materialService } from "../../../services/materialService";
 
 interface BulkMaterialUploadModalProps {
   isOpen: boolean;
@@ -9,7 +11,13 @@ interface BulkMaterialUploadModalProps {
   existingMaterials: Material[];
   projects: Array<{ id: number; name?: string; project_name?: string }>;
   suppliers: Supplier[];
-  onImport: (rows: BulkMaterialRow[], fileName: string, projectId: number, supplierId: number) => Promise<void>;
+  onImport: (
+    rows: BulkMaterialRow[],
+    fileName: string,
+    projectId: number,
+    supplierId: number,
+    importToken?: string | null
+  ) => Promise<void>;
 }
 
 const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
@@ -24,102 +32,166 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
   const [fileName, setFileName] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState<number>(projects[0]?.id || 0);
   const [selectedSupplierId, setSelectedSupplierId] = useState<number>(suppliers[0]?.id || 0);
+  const [importToken, setImportToken] = useState<string | null>(null);
+  const [serverErrors, setServerErrors] = useState<string[]>([]);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState<"xlsx" | "csv" | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const downloadTemplate = (format: "xlsx" | "csv") => {
-    const templateRows = [
-      ["material_code", "material_name", "category", "unit", "description", "minimum_stock_level", "purchase_rate"],
-      ["MAT-101", "OPC Cement 53 Grade", "Civil", "Bags", "High strength structural cement", 50, 380],
-      ["MAT-102", "TMT Steel Bar 12mm", "Steel", "Kg", "Fe550D ductile rebar", 500, 68],
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(templateRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "MaterialMaster");
-    if (format === "csv") {
-      XLSX.writeFile(wb, "material_master_template.csv", { bookType: "csv" });
-    } else {
-      XLSX.writeFile(wb, "material_master_template.xlsx");
+  // GET /api/v1/materials/bulk-upload/template (with offline XLSX fallback)
+  const downloadTemplate = async (format: "xlsx" | "csv") => {
+    setIsDownloadingTemplate(format);
+    try {
+      await materialService.downloadMaterialBulkTemplate(format);
+      toast.success(`Downloaded ${format.toUpperCase()} material template.`);
+    } catch {
+      const templateRows = [
+        ["material_code", "material_name", "category", "unit", "description", "minimum_stock_level", "purchase_rate"],
+        ["MAT-101", "OPC Cement 53 Grade", "Civil", "Bags", "High strength structural cement", 50, 380],
+        ["MAT-102", "TMT Steel Bar 12mm", "Steel", "Kg", "Fe550D ductile rebar", 500, 68],
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(templateRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "MaterialMaster");
+      if (format === "csv") {
+        XLSX.writeFile(wb, "material_master_template.csv", { bookType: "csv" });
+      } else {
+        XLSX.writeFile(wb, "material_master_template.xlsx");
+      }
+    } finally {
+      setIsDownloadingTemplate(null);
     }
   };
 
+  // POST /api/v1/materials/bulk-upload/preview (with offline XLSX fallback)
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
+    setImportToken(null);
+    setServerErrors([]);
+    setIsPreviewing(true);
 
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: "array" });
-    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-    const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet, { defval: "" });
+    try {
+      const preview = await materialService.previewMaterialBulk(file);
+      setImportToken(preview.import_token || null);
+      setServerErrors((preview.errors || []).map((er) => `Row ${er.row}${er.column ? ` (${er.column})` : ""}: ${er.message}`));
 
-    const existingCodes = new Set(existingMaterials.map((m) => (m.material_code || "").trim().toLowerCase()));
-    const existingNames = new Set(existingMaterials.map((m) => (m.material_name || "").trim().toLowerCase()));
-    const seenCodes = new Set<string>();
+      const mapped: BulkMaterialRow[] = (preview.preview_data || []).map((item) => {
+        const isErr = String(item.status || "").toUpperCase() === "ERROR" || (item.errors && item.errors.length > 0);
+        const isDup = String(item.status || "").toUpperCase() === "DUPLICATE";
+        return {
+          row_number: item.row_number,
+          material_code: `MASTER-${item.material_master_id}`,
+          material_name: item.material_name || `Master #${item.material_master_id}`,
+          category: item.category || "General",
+          unit: item.unit_name || "Units",
+          minimum_stock_level: Number(item.minimum_stock_level || 0),
+          purchase_rate: Number(item.purchase_rate || 0),
+          status: isErr ? "ERROR" : isDup ? "DUPLICATE" : "VALID",
+          error_reason: item.errors && item.errors.length > 0 ? item.errors.join("; ") : undefined,
+          conflict_action: isDup ? "SKIP" : undefined,
+        };
+      });
 
-    const parsed: BulkMaterialRow[] = jsonRows.map((raw, idx) => {
-      const code = String(raw.material_code || raw["Material Code"] || `MAT-${100 + idx}`).trim();
-      const name = String(raw.material_name || raw["Material Name"] || "").trim();
-      const category = String(raw.category || raw["Category"] || "General").trim();
-      const unit = String(raw.unit || raw["Unit"] || "").trim();
-      const description = String(raw.description || raw["Description"] || "").trim();
-      const minLevel = Number(raw.minimum_stock_level ?? raw["Min Stock"] ?? 10);
-      const rate = Number(raw.purchase_rate ?? raw["Rate"] ?? 0);
-
-      let status: BulkMaterialRow["status"] = "VALID";
-      let error_reason: string | undefined;
-
-      if (!name) {
-        status = "ERROR";
-        error_reason = "Missing material_name";
-      } else if (!unit) {
-        status = "ERROR";
-        error_reason = "Missing unit";
-      } else if (isNaN(minLevel) || minLevel < 0) {
-        status = "ERROR";
-        error_reason = "Invalid minimum_stock_level";
-      } else if (seenCodes.has(code.toLowerCase())) {
-        status = "ERROR";
-        error_reason = "Duplicate material_code inside file";
-      } else if (existingCodes.has(code.toLowerCase()) || existingNames.has(name.toLowerCase())) {
-        status = "DUPLICATE";
-        error_reason = "Already exists in Material Master";
+      setRows(mapped);
+      if (preview.valid_rows > 0) {
+        toast.success(`Validated ${preview.valid_rows} of ${preview.total_rows} material rows.`);
+      } else if (preview.error_rows > 0) {
+        toast.error(`${preview.error_rows} rows failed server validation.`);
       }
-      seenCodes.add(code.toLowerCase());
+    } catch (err: any) {
+      if (err?.response && err.response.status < 500) {
+        setServerErrors([err.message || "Server validation failed."]);
+        toast.error(err.message || "Server validation failed.");
+        setRows([]);
+      } else {
+        try {
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: "array" });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet, { defval: "" });
 
-      return {
-        row_number: idx + 1,
-        material_code: code,
-        material_name: name,
-        category,
-        unit,
-        description,
-        minimum_stock_level: minLevel,
-        purchase_rate: isNaN(rate) ? 0 : rate,
-        status,
-        error_reason,
-        conflict_action: status === "DUPLICATE" ? "SKIP" : undefined,
-      };
-    });
+          const existingCodes = new Set(existingMaterials.map((m) => (m.material_code || "").trim().toLowerCase()));
+          const existingNames = new Set(existingMaterials.map((m) => (m.material_name || "").trim().toLowerCase()));
+          const seenCodes = new Set<string>();
 
-    setRows(parsed);
+          const parsed: BulkMaterialRow[] = jsonRows.map((raw, idx) => {
+            const code = String(raw.material_code || raw["Material Code"] || `MAT-${100 + idx}`).trim();
+            const name = String(raw.material_name || raw["Material Name"] || "").trim();
+            const category = String(raw.category || raw["Category"] || "General").trim();
+            const unit = String(raw.unit || raw["Unit"] || "").trim();
+            const description = String(raw.description || raw["Description"] || "").trim();
+            const minLevel = Number(raw.minimum_stock_level ?? raw["Min Stock"] ?? 10);
+            const rate = Number(raw.purchase_rate ?? raw["Rate"] ?? 0);
+
+            let status: BulkMaterialRow["status"] = "VALID";
+            let error_reason: string | undefined;
+
+            if (!name) {
+              status = "ERROR";
+              error_reason = "Missing material_name";
+            } else if (!unit) {
+              status = "ERROR";
+              error_reason = "Missing unit";
+            } else if (isNaN(minLevel) || minLevel < 0) {
+              status = "ERROR";
+              error_reason = "Invalid minimum_stock_level";
+            } else if (seenCodes.has(code.toLowerCase())) {
+              status = "ERROR";
+              error_reason = "Duplicate material_code inside file";
+            } else if (existingCodes.has(code.toLowerCase()) || existingNames.has(name.toLowerCase())) {
+              status = "DUPLICATE";
+              error_reason = "Already exists in Material Master";
+            }
+            seenCodes.add(code.toLowerCase());
+
+            return {
+              row_number: idx + 1,
+              material_code: code,
+              material_name: name,
+              category,
+              unit,
+              description,
+              minimum_stock_level: minLevel,
+              purchase_rate: isNaN(rate) ? 0 : rate,
+              status,
+              error_reason,
+              conflict_action: status === "DUPLICATE" ? "SKIP" : undefined,
+            };
+          });
+
+          setRows(parsed);
+        } catch {
+          toast.error("Failed to read uploaded file.");
+        }
+      }
+    } finally {
+      setIsPreviewing(false);
+    }
   };
 
   const validCount = rows.filter((r) => r.status === "VALID" || (r.status === "DUPLICATE" && r.conflict_action === "OVERWRITE")).length;
   const duplicateCount = rows.filter((r) => r.status === "DUPLICATE").length;
   const errorCount = rows.filter((r) => r.status === "ERROR").length;
 
+  // POST /api/v1/materials/bulk-upload/commit
   const handleCommit = async () => {
     const pid = selectedProjectId || projects[0]?.id;
     const sid = selectedSupplierId || suppliers[0]?.id;
-    if (!pid || !sid || validCount === 0) return;
+    if ((!pid || !sid || validCount === 0) && !importToken) return;
     setIsSubmitting(true);
     try {
-      await onImport(rows, fileName, pid, sid);
+      await onImport(rows, fileName, pid || 0, sid || 0, importToken);
       setRows([]);
       setFileName("");
+      setImportToken(null);
+      setServerErrors([]);
       onClose();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to commit bulk material upload.");
     } finally {
       setIsSubmitting(false);
     }
@@ -135,7 +207,7 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-black text-slate-900">Bulk Material Master Upload</h2>
-              <p className="text-xs text-slate-500">Import unified catalog items via Excel or CSV with duplicate verification</p>
+              <p className="text-xs text-slate-500">Import unified catalog items via Excel or CSV with server validation & commit</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50">
@@ -172,27 +244,53 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
             <div className="flex gap-2">
               <button
                 type="button"
+                disabled={isDownloadingTemplate !== null}
                 onClick={() => downloadTemplate("xlsx")}
-                className="flex-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                className="flex-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
-                <Download className="w-3.5 h-3.5" /> .XLSX Template
+                {isDownloadingTemplate === "xlsx" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} .XLSX Template
               </button>
               <button
                 type="button"
+                disabled={isDownloadingTemplate !== null}
                 onClick={() => downloadTemplate("csv")}
-                className="flex-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                className="flex-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
-                <Download className="w-3.5 h-3.5" /> .CSV Template
+                {isDownloadingTemplate === "csv" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} .CSV Template
               </button>
             </div>
           </div>
 
           <label className="border-2 border-dashed border-slate-200 hover:border-primary rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer bg-slate-50/50 transition-colors">
-            <Upload className="w-8 h-8 text-primary mb-2" />
-            <p className="text-sm font-bold text-slate-800">{fileName ? `Loaded: ${fileName}` : "Click to select .xlsx or .csv file"}</p>
-            <p className="text-xs text-slate-400 mt-1">Columns: material_code, material_name, category, unit, description, minimum_stock_level, purchase_rate</p>
+            {isPreviewing ? (
+              <Loader2 className="w-8 h-8 text-primary mb-2 animate-spin" />
+            ) : (
+              <Upload className="w-8 h-8 text-primary mb-2" />
+            )}
+            <p className="text-sm font-bold text-slate-800">
+              {isPreviewing ? "Validating material file on server..." : fileName ? `Loaded: ${fileName}` : "Click to select .xlsx or .csv file"}
+            </p>
+            <p className="text-xs text-slate-400 mt-1">Server preview validates & returns an atomic commit token</p>
             <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileChange} className="hidden" />
           </label>
+
+          {serverErrors.length > 0 && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
+              {serverErrors.map((errMsg, idx) => (
+                <p key={idx} className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{errMsg}</span>
+                </p>
+              ))}
+            </div>
+          )}
+
+          {importToken && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Validated via server — ready to commit ({validCount} valid items).</span>
+            </div>
+          )}
 
           {rows.length > 0 && (
             <>
@@ -291,11 +389,11 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={validCount === 0 || isSubmitting}
+            disabled={(validCount === 0 && !importToken) || isSubmitting || isPreviewing}
             onClick={handleCommit}
             className="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-bold shadow-md shadow-primary/20 hover:bg-blue-600 disabled:opacity-50"
           >
-            {isSubmitting ? "Importing..." : `Commit Import (${validCount} Items)`}
+            {isSubmitting ? "Committing..." : `Commit Import (${validCount} Items)`}
           </button>
         </div>
       </div>

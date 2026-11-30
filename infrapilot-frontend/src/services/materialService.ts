@@ -23,11 +23,19 @@ import type {
   OutwardIssue,
   CreateOutwardPayload,
   DailyStockRecord,
+  DailyStockBulkPreview,
+  DailyStockBulkCommitResult,
   StockLedgerEntry,
   OTPCancellationRequest,
   BulkMaterialRow,
+  BulkMaterialPreview,
+  BulkMaterialCommitResult,
+  BulkOutwardPreview,
+  BulkOutwardCommitResult,
   POStatus,
   ValuationMethod,
+  MaterialUsageReversePayload,
+  AIMaterialRecommendationResponse,
 } from "../types/material";
 
 export type {
@@ -60,6 +68,8 @@ export type {
   OutwardIssueItem,
   CreateOutwardPayload,
   DailyStockRecord,
+  DailyStockBulkPreview,
+  DailyStockBulkCommitResult,
   StockLedgerEntry,
   OTPCancellationRequest,
   BulkMaterialRow,
@@ -88,6 +98,99 @@ const writeLocalStore = <T>(key: string, val: T): void => {
   }
 };
 
+const CANCELLATION_DOC_TYPE_MAP: Record<string, string> = {
+  PO: "PO",
+  INWARD: "GRN",
+  GRN: "GRN",
+  OUTWARD: "MIN",
+  MIN: "MIN",
+  DAILY_STOCK: "DAILY_STOCK",
+};
+
+const REVERSE_CANCELLATION_DOC_TYPE_MAP: Record<string, "PO" | "INWARD" | "OUTWARD"> = {
+  PO: "PO",
+  GRN: "INWARD",
+  INWARD: "INWARD",
+  MIN: "OUTWARD",
+  OUTWARD: "OUTWARD",
+};
+
+let cachedCompanyId: number | null = null;
+
+const decodeJwtPayload = (token: string): Record<string, any> | null => {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+};
+
+const resolveCompanyId = async (explicitCompanyId?: number): Promise<number> => {
+  if (explicitCompanyId && Number(explicitCompanyId) > 0) {
+    return Number(explicitCompanyId);
+  }
+  if (cachedCompanyId && cachedCompanyId > 0) {
+    return cachedCompanyId;
+  }
+
+  try {
+    const stored = localStorage.getItem("infrapilot_user");
+    if (stored) {
+      const user = JSON.parse(stored);
+      const fromUser = user?.company_id ?? user?.tenant_id ?? user?.data?.company_id ?? user?.data?.tenant_id;
+      if (fromUser && Number(fromUser) > 0) {
+        cachedCompanyId = Number(fromUser);
+        return cachedCompanyId;
+      }
+      const token =
+        (typeof user?.token === "string" && user.token) ||
+        user?.token?.access_token ||
+        user?.access_token ||
+        user?.data?.token?.access_token ||
+        user?.data?.access_token;
+      if (typeof token === "string") {
+        const claims = decodeJwtPayload(token);
+        const fromClaims = claims?.company_id ?? claims?.tenant_id;
+        if (fromClaims && Number(fromClaims) > 0) {
+          cachedCompanyId = Number(fromClaims);
+          return cachedCompanyId;
+        }
+      }
+    }
+  } catch {
+    // ignore storage/JWT parse errors
+  }
+
+  try {
+    const meRes = await api.get<any>("/users/me");
+    const meCompanyId = meRes?.data?.company_id ?? meRes?.data?.tenant_id;
+    if (meCompanyId && Number(meCompanyId) > 0) {
+      cachedCompanyId = Number(meCompanyId);
+      return cachedCompanyId;
+    }
+  } catch {
+    // fallback below
+  }
+
+  return 1;
+};
+
+const extractCancellationError = (error: any, fallback: string): string => {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail.map((d: any) => d?.msg || String(d)).join(", ");
+  }
+  if (typeof error?.response?.data?.message === "string" && error.response.data.message.trim()) {
+    return error.response.data.message;
+  }
+  return error?.message || fallback;
+};
+
 const mapMaterial = (m: any): Material => ({
   ...m,
   material_id: m.material_id ?? m.id,
@@ -103,6 +206,151 @@ const mapSupplier = (s: any): Supplier => ({
   gst: s.gst_number || s.gst || "",
   address: s.address || ""
 });
+
+const mapDailyStock = (r: any): DailyStockRecord => {
+  const sysStock = Number(r.system_book_stock ?? r.opening_stock ?? 0);
+  const physCount = Number(r.physical_count ?? r.closing_stock ?? 0);
+  const variance = Number(r.variance ?? r.adjustment_qty ?? 0);
+  const rate = Number(r.rate ?? 0);
+  const rawSource = String(r.entry_source || "").toUpperCase();
+  const entrySource: DailyStockRecord["entry_source"] =
+    rawSource === "MANUAL" || rawSource === "BULK_UPLOAD" || rawSource === "ADJUSTMENT" || rawSource === "AUTO_TX"
+      ? (rawSource as DailyStockRecord["entry_source"])
+      : variance !== 0
+      ? "ADJUSTMENT"
+      : "AUTO_TX";
+
+  return {
+    ...r,
+    id: Number(r.id),
+    date: r.reconciliation_date || r.date || "",
+    reconciliation_date: r.reconciliation_date || r.date,
+    reconciliation_number: r.reconciliation_number,
+    company_id: r.company_id !== undefined ? Number(r.company_id) : undefined,
+    project_id: Number(r.project_id || 0),
+    material_master_id: r.material_master_id !== undefined ? Number(r.material_master_id) : undefined,
+    material_id: Number(r.material_id || 0),
+    material_name: r.material_name || r.material?.material_name || r.material?.name || `Material #${r.material_id || r.id}`,
+    opening_stock: sysStock,
+    inward_qty: Number(r.inward_qty ?? 0),
+    outward_qty: Number(r.outward_qty ?? 0),
+    adjustment_qty: variance,
+    closing_stock: physCount,
+    rate,
+    closing_value: Number(r.closing_value ?? physCount * rate),
+    system_book_stock: r.system_book_stock ?? sysStock,
+    physical_count: r.physical_count ?? physCount,
+    variance: r.variance ?? variance,
+    status: r.status,
+    version: r.version,
+    review_outcome: r.review_outcome ?? null,
+    recorded_by_id: r.recorded_by_id,
+    reviewed_by_id: r.reviewed_by_id ?? null,
+    reviewed_at: r.reviewed_at ?? null,
+    remarks: r.remarks ?? null,
+    recounts: Array.isArray(r.recounts) ? r.recounts : [],
+    entry_source: entrySource,
+    notes: r.remarks ?? r.notes ?? (r.reconciliation_number ? `DSR ${r.reconciliation_number}` : undefined),
+  };
+};
+
+const mapGrnToInward = (r: any): InwardReceipt => {
+  const items = Array.isArray(r.items)
+    ? r.items.map((it: any) => {
+        const recvQty = Number(it.received_quantity ?? it.received_qty ?? 0);
+        const rate = Number(it.unit_rate ?? it.rate ?? 0);
+        return {
+          id: it.id,
+          po_item_id: it.po_item_id ?? null,
+          material_master_id: it.material_master_id,
+          material_id: Number(it.material_id ?? it.material_master_id ?? 0),
+          material_name:
+            it.material_name ||
+            it.material?.material_name ||
+            it.material?.name ||
+            `Material #${it.material_id ?? it.material_master_id ?? it.id}`,
+          material_code: it.material_code,
+          unit: it.unit || it.unit_name || "Units",
+          received_qty: recvQty,
+          accepted_quantity: it.accepted_quantity !== undefined ? Number(it.accepted_quantity) : recvQty,
+          rejected_quantity: it.rejected_quantity !== undefined ? Number(it.rejected_quantity) : 0,
+          rate,
+          total: Number(it.total_amount ?? it.total ?? recvQty * rate),
+          batch_number: it.batch_number ?? null,
+          qc_remarks: it.qc_remarks ?? null,
+        };
+      })
+    : [];
+
+  const totalAmount =
+    r.total_amount !== undefined
+      ? Number(r.total_amount)
+      : items.reduce((s: number, it: any) => s + Number(it.total || 0), 0);
+
+  return {
+    ...r,
+    id: Number(r.id),
+    receipt_no: r.grn_number || r.receipt_no || `GRN-${r.id}`,
+    po_id: r.purchase_order_id ?? r.po_id ?? null,
+    supplier_id: Number(r.supplier_id || 0),
+    receiving_project_id: Number(r.project_id ?? r.receiving_project_id ?? 0),
+    challan_no: r.challan_number || r.challan_no || "—",
+    delivery_date: r.challan_date || r.delivery_date || "",
+    vehicle_no: r.vehicle_number ?? r.vehicle_no,
+    inspection_status: r.inspection_status || (String(r.status || "").toUpperCase().includes("QC") || String(r.status || "").toUpperCase() === "POSTED" ? "PASSED" : "PENDING"),
+    justification: r.remarks ?? r.justification,
+    items,
+    total_amount: totalAmount,
+    status: r.status || "DRAFT",
+    created_by: r.created_by || (r.created_by_id ? `User #${r.created_by_id}` : "Admin"),
+    created_at: r.created_at || r.verified_at || new Date().toISOString(),
+  };
+};
+
+const mapMinToOutward = (r: any): OutwardIssue => {
+  const allocations = Array.isArray(r.allocations) ? r.allocations : [];
+  const qty = Number(r.quantity ?? 0);
+  const allocTotal = allocations.reduce((s: number, a: any) => s + Number(a.total_amount || 0), 0);
+  const avgUnitRate = qty > 0 && allocTotal > 0 ? allocTotal / qty : Number(r.rate ?? 0);
+
+  const items = Array.isArray(r.items)
+    ? r.items
+    : [
+        {
+          material_id: Number(r.material_id || 0),
+          material_name: r.material_name || r.material?.material_name || r.material?.name || `Material #${r.material_id || r.id}`,
+          material_code: r.material_code,
+          unit: r.unit || r.unit_name || "Units",
+          issue_qty: qty,
+          rate: avgUnitRate,
+        },
+      ];
+
+  const totalValue =
+    r.total_value !== undefined
+      ? Number(r.total_value)
+      : allocTotal > 0
+      ? allocTotal
+      : items.reduce((s: number, it: any) => s + Number(it.issue_qty || 0) * Number(it.rate || 0), 0);
+
+  return {
+    ...r,
+    id: Number(r.id),
+    issue_slip_no: r.issue_number || r.issue_slip_no || `MIN-${r.id}`,
+    project_id: Number(r.project_id || 0),
+    issue_date: r.issue_date || (r.created_at ? String(r.created_at).split("T")[0] : new Date().toISOString().split("T")[0]),
+    issued_to: r.issued_to || "Site Team",
+    purpose: r.remarks || r.purpose || r.issue_type || "SITE_CONSUMPTION",
+    issue_type: r.issue_type || "SITE_CONSUMPTION",
+    remarks: r.remarks,
+    items,
+    allocations,
+    total_value: totalValue,
+    status: r.status || "POSTED",
+    created_by: r.created_by || (r.created_by_id ? `User #${r.created_by_id}` : "Admin"),
+    created_at: r.created_at || new Date().toISOString(),
+  };
+};
 
 export const materialService = {
   /**
@@ -558,12 +806,69 @@ export const materialService = {
   // Admin Module v1.0 Extensions
   // ==========================================
 
+  async downloadMaterialBulkTemplate(format: "xlsx" | "csv" = "xlsx"): Promise<void> {
+    const response = await api.get("/materials/bulk-upload/template", {
+      params: { format },
+      responseType: "blob",
+    });
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+    if (blob.type && blob.type.includes("application/json")) {
+      throw new Error("Server returned JSON instead of template file.");
+    }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `material_master_template.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  async previewMaterialBulk(file: File): Promise<BulkMaterialPreview> {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const response = await api.post<BulkMaterialPreview>("/materials/bulk-upload/preview", formData);
+      return response.data;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to validate material upload file."));
+      }
+      throw error;
+    }
+  },
+
+  async commitMaterialBulk(importToken: string): Promise<BulkMaterialCommitResult> {
+    try {
+      const response = await api.post<BulkMaterialCommitResult>("/materials/bulk-upload/commit", {
+        import_token: importToken,
+      });
+      return response.data;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to commit bulk material upload."));
+      }
+      throw error;
+    }
+  },
+
   async bulkUploadMaterials(
     rows: BulkMaterialRow[],
     fileName: string,
     defaultProjectId: number,
-    defaultSupplierId: number
+    defaultSupplierId: number,
+    importToken?: string | null
   ): Promise<{ created: number; updated: number; skipped: number; logId: string }> {
+    if (importToken) {
+      const res = await materialService.commitMaterialBulk(importToken);
+      return {
+        created: Number(res.imported_count || 0),
+        updated: 0,
+        skipped: 0,
+        logId: `BLK-${Date.now().toString().slice(-6)}`,
+      };
+    }
     const validRows = rows.filter(
       (r) => r.status === "VALID" || (r.status === "DUPLICATE" && r.conflict_action === "OVERWRITE")
     );
@@ -711,35 +1016,80 @@ export const materialService = {
     }
   },
 
-  async listInwards(projectId?: number): Promise<InwardReceipt[]> {
+  // 1. GET /api/v1/inward/grn/list
+  async listInwards(projectId?: number, status?: string): Promise<InwardReceipt[]> {
     try {
-      const response = await api.get<any>("/materials/inwards", {
-        params: projectId ? { project_id: projectId } : undefined,
-      });
-      const items = Array.isArray(response.data) ? response.data : (response.data?.items || []);
-      return items;
+      const companyId = await resolveCompanyId();
+      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 100 };
+      if (projectId) params.project_id = projectId;
+      if (status) params.status = status;
+
+      const response = await api.get<any>("/inward/grn/list", { params });
+      const items = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
+      return items.map(mapGrnToInward);
     } catch {
       const all = readLocalStore<InwardReceipt[]>("infrapilot_admin_inwards", []);
       return projectId ? all.filter((i) => i.receiving_project_id === projectId) : all;
     }
   },
 
+  // 2. GET /api/v1/inward/grn/{grn_id}
+  async getInwardById(grnId: number): Promise<InwardReceipt> {
+    try {
+      const response = await api.get<any>(`/inward/grn/${grnId}`);
+      return mapGrnToInward(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500 && error.response.status !== 404) {
+        throw new Error(extractCancellationError(error, "Failed to load GRN details."));
+      }
+      const all = readLocalStore<InwardReceipt[]>("infrapilot_admin_inwards", []);
+      const found = all.find((i) => Number(i.id) === Number(grnId));
+      if (found) return found;
+      if (error?.response) throw new Error(extractCancellationError(error, "GRN not found."));
+      throw new Error("Unable to fetch GRN details.");
+    }
+  },
+
+  // 3. POST /api/v1/inward/grn/create
   async createInwardReceipt(payload: CreateInwardPayload, createdBy: string = "Admin"): Promise<InwardReceipt> {
     const existing = readLocalStore<InwardReceipt[]>("infrapilot_admin_inwards", []);
-    const duplicateChallan = existing.find(
-      (r) =>
-        r.status === "POSTED" &&
-        r.supplier_id === payload.supplier_id &&
-        r.challan_no.trim().toLowerCase() === payload.challan_no.trim().toLowerCase()
-    );
-    if (duplicateChallan) {
-      throw new Error(`Duplicate Invoice/Challan No. "${payload.challan_no}" already recorded for this supplier.`);
-    }
 
     try {
-      const response = await api.post<InwardReceipt>("/materials/inwards", payload);
-      return response.data;
-    } catch {
+      const companyId = await resolveCompanyId();
+      const grnPayload = {
+        company_id: companyId,
+        project_id: Number(payload.receiving_project_id),
+        supplier_id: Number(payload.supplier_id),
+        purchase_order_id: payload.po_id ? Number(payload.po_id) : null,
+        challan_number: payload.challan_no || null,
+        challan_date: payload.delivery_date || null,
+        vehicle_number: payload.vehicle_no || null,
+        remarks: payload.justification || null,
+        items: payload.items.map((it) => ({
+          po_item_id: it.po_item_id || null,
+          material_master_id: Number(it.material_master_id || it.material_id),
+          material_id: it.material_id ? Number(it.material_id) : null,
+          received_quantity: Number(it.received_qty),
+          unit_rate: Number(it.rate),
+          batch_number: it.batch_number || null,
+          qc_remarks: it.qc_remarks || null,
+        })),
+      };
+      const response = await api.post<any>("/inward/grn/create", grnPayload);
+      return mapGrnToInward(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to create GRN inward receipt."));
+      }
+      const duplicateChallan = existing.find(
+        (r) =>
+          r.status === "POSTED" &&
+          r.supplier_id === payload.supplier_id &&
+          r.challan_no.trim().toLowerCase() === payload.challan_no.trim().toLowerCase()
+      );
+      if (duplicateChallan) {
+        throw new Error(`Duplicate Invoice/Challan No. "${payload.challan_no}" already recorded for this supplier.`);
+      }
       const totalAmount = payload.items.reduce((s, it) => s + Number(it.total || it.received_qty * it.rate), 0);
       const receipt: InwardReceipt = {
         id: Date.now() % 1000000,
@@ -758,7 +1108,7 @@ export const materialService = {
         attachment_name: payload.attachment_name,
         items: payload.items,
         total_amount: totalAmount,
-        status: "POSTED",
+        status: "DRAFT",
         created_by: createdBy,
         created_at: new Date().toISOString(),
       };
@@ -829,24 +1179,93 @@ export const materialService = {
     }
   },
 
-  async listOutwards(projectId?: number): Promise<OutwardIssue[]> {
+  // 4. POST /api/v1/inward/grn/{grn_id}/qc-post
+  async qcPostInwardGRN(
+    grnId: number,
+    qcItems: Array<{ item_id: number; accepted_quantity: number; rejected_quantity: number; qc_remarks?: string | null }>
+  ): Promise<InwardReceipt> {
     try {
-      const response = await api.get<any>("/materials/outwards", {
-        params: projectId ? { project_id: projectId } : undefined,
+      const response = await api.post<any>(`/inward/grn/${grnId}/qc-post`, {
+        qc_items: qcItems,
       });
-      const items = Array.isArray(response.data) ? response.data : (response.data?.items || []);
-      return items;
+      return mapGrnToInward(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to post QC inspection for GRN."));
+      }
+      const all = readLocalStore<InwardReceipt[]>("infrapilot_admin_inwards", []);
+      const target = all.find((i) => Number(i.id) === Number(grnId));
+      if (!target) throw new Error("GRN record not found.");
+      const updated: InwardReceipt = {
+        ...target,
+        status: "POSTED",
+        inspection_status: qcItems.some((q) => q.rejected_quantity > 0) ? "PARTIAL" : "PASSED",
+      };
+      writeLocalStore("infrapilot_admin_inwards", all.map((i) => (Number(i.id) === Number(grnId) ? updated : i)));
+      return updated;
+    }
+  },
+
+  // 1. GET /api/v1/outward/issue/list
+  async listOutwards(projectId?: number, materialId?: number, issueType?: string): Promise<OutwardIssue[]> {
+    try {
+      const companyId = await resolveCompanyId();
+      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 100 };
+      if (projectId) params.project_id = projectId;
+      if (materialId) params.material_id = materialId;
+      if (issueType) params.issue_type = issueType;
+
+      const response = await api.get<any>("/outward/issue/list", { params });
+      const items = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
+      return items.map(mapMinToOutward);
     } catch {
       const all = readLocalStore<OutwardIssue[]>("infrapilot_admin_outwards", []);
       return projectId ? all.filter((o) => o.project_id === projectId) : all;
     }
   },
 
+  // 2. GET /api/v1/outward/issue/{issue_id}
+  async getOutwardById(issueId: number): Promise<OutwardIssue> {
+    try {
+      const response = await api.get<any>(`/outward/issue/${issueId}`);
+      return mapMinToOutward(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500 && error.response.status !== 404) {
+        throw new Error(extractCancellationError(error, "Failed to load outward issue details."));
+      }
+      const all = readLocalStore<OutwardIssue[]>("infrapilot_admin_outwards", []);
+      const found = all.find((o) => Number(o.id) === Number(issueId));
+      if (found) return found;
+      if (error?.response) throw new Error(extractCancellationError(error, "Outward issue not found."));
+      throw new Error("Unable to fetch outward issue details.");
+    }
+  },
+
+  // 3. POST /api/v1/outward/issue/create
   async createOutwardIssue(payload: CreateOutwardPayload, createdBy: string = "Admin"): Promise<OutwardIssue> {
     try {
-      const response = await api.post<OutwardIssue>("/materials/outwards", payload);
-      return response.data;
-    } catch {
+      const companyId = await resolveCompanyId();
+      let lastCreated: OutwardIssue | null = null;
+
+      for (const item of payload.items) {
+        if (!item.material_id || Number(item.issue_qty) <= 0) continue;
+        const response = await api.post<any>("/outward/issue/create", {
+          company_id: companyId,
+          project_id: Number(payload.project_id),
+          material_id: Number(item.material_id),
+          quantity: Number(item.issue_qty),
+          issue_type: "SITE_CONSUMPTION",
+          issued_to: payload.issued_to || null,
+          remarks: payload.remarks || payload.purpose || null,
+        });
+        lastCreated = mapMinToOutward(response.data);
+      }
+      if (lastCreated) return lastCreated;
+      throw new Error("No valid outward items provided.");
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to create outward material issue."));
+      }
       const existing = readLocalStore<OutwardIssue[]>("infrapilot_admin_outwards", []);
       const totalVal = payload.items.reduce((s, it) => s + Number(it.issue_qty) * Number(it.rate || 0), 0);
       const issue: OutwardIssue = {
@@ -905,15 +1324,232 @@ export const materialService = {
     }
   },
 
-  async listDailyStocks(projectId?: number, date?: string): Promise<DailyStockRecord[]> {
+  // 4. GET /api/v1/outward/bulk-upload/template
+  async downloadOutwardBulkTemplate(): Promise<void> {
+    const response = await api.get("/outward/bulk-upload/template", {
+      responseType: "blob",
+    });
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+    if (blob.type && blob.type.includes("application/json")) {
+      throw new Error("Server returned JSON instead of Excel template.");
+    }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "outward_issue_template.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  // 5. POST /api/v1/outward/bulk-upload/preview
+  async previewOutwardBulk(file: File, companyId?: number): Promise<BulkOutwardPreview> {
+    const resolvedCompanyId = await resolveCompanyId(companyId);
+    const formData = new FormData();
+    formData.append("file", file);
     try {
-      const response = await api.get<any>("/materials/daily-stock", {
-        params: { ...(projectId ? { project_id: projectId } : {}), ...(date ? { date } : {}) },
+      const response = await api.post<BulkOutwardPreview>("/outward/bulk-upload/preview", formData, {
+        params: { company_id: resolvedCompanyId },
       });
-      return Array.isArray(response.data) ? response.data : (response.data?.items || []);
+      return response.data;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to validate outward bulk upload file."));
+      }
+      throw error;
+    }
+  },
+
+  // 6. POST /api/v1/outward/bulk-upload/commit
+  async commitOutwardBulk(importToken: string, companyId?: number): Promise<BulkOutwardCommitResult> {
+    const resolvedCompanyId = await resolveCompanyId(companyId);
+    try {
+      const response = await api.post<BulkOutwardCommitResult>("/outward/bulk-upload/commit", {
+        import_token: importToken,
+        company_id: resolvedCompanyId,
+      });
+      return response.data;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to commit bulk outward issues."));
+      }
+      throw error;
+    }
+  },
+
+  // 1. GET /api/v1/daily-stock/list
+  async listDailyStocks(projectId?: number, date?: string, status?: string): Promise<DailyStockRecord[]> {
+    try {
+      const companyId = await resolveCompanyId();
+      const params: Record<string, any> = {
+        company_id: companyId,
+        skip: 0,
+        limit: 100,
+      };
+      if (projectId) params.project_id = projectId;
+      if (date) params.reconciliation_date = date;
+      if (status) params.status = status;
+
+      const response = await api.get<any>("/daily-stock/list", { params });
+      const rawItems = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
+      return rawItems.map(mapDailyStock);
     } catch {
       const all = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
-      return all.filter((r) => (!projectId || r.project_id === projectId) && (!date || r.date === date));
+      return all.filter((r) => (!projectId || r.project_id === projectId) && (!date || r.date === date)).map(mapDailyStock);
+    }
+  },
+
+  // 2. GET /api/v1/daily-stock/{dsr_id}
+  async getDailyStockById(dsrId: number): Promise<DailyStockRecord> {
+    try {
+      const response = await api.get<any>(`/daily-stock/${dsrId}`);
+      return mapDailyStock(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500 && error.response.status !== 404) {
+        throw new Error(extractCancellationError(error, "Failed to fetch daily stock record."));
+      }
+      const all = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
+      const found = all.find((r) => Number(r.id) === Number(dsrId));
+      if (found) return mapDailyStock(found);
+      if (error?.response) {
+        throw new Error(extractCancellationError(error, "Daily stock record not found."));
+      }
+      throw new Error("Unable to load daily stock details.");
+    }
+  },
+
+  // 3. POST /api/v1/daily-stock/{dsr_id}/review
+  async reviewDailyStock(
+    dsrId: number,
+    payload: { review_outcome: string; review_notes?: string | null }
+  ): Promise<DailyStockRecord> {
+    try {
+      const response = await api.post<any>(`/daily-stock/${dsrId}/review`, {
+        review_outcome: payload.review_outcome,
+        review_notes: payload.review_notes || null,
+      });
+      return mapDailyStock(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to submit daily stock review."));
+      }
+      const all = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
+      const target = all.find((r) => Number(r.id) === Number(dsrId));
+      if (!target) throw new Error("Daily stock record not found.");
+      const updated: DailyStockRecord = {
+        ...target,
+        status: payload.review_outcome === "REJECTED" ? "REJECTED" : "REVIEWED",
+        review_outcome: payload.review_outcome,
+        reviewed_at: new Date().toISOString(),
+        remarks: payload.review_notes || target.remarks,
+        notes: payload.review_notes || target.notes,
+      };
+      writeLocalStore("infrapilot_admin_daily_stock", all.map((r) => (Number(r.id) === Number(dsrId) ? updated : r)));
+      return mapDailyStock(updated);
+    }
+  },
+
+  // POST /api/v1/daily-stock/{dsr_id}/recount
+  async recountDailyStock(
+    dsrId: number,
+    payload: { new_physical_count: number; recount_notes?: string | null }
+  ): Promise<DailyStockRecord> {
+    try {
+      const response = await api.post<any>(`/daily-stock/${dsrId}/recount`, {
+        new_physical_count: Number(payload.new_physical_count),
+        recount_notes: payload.recount_notes || null,
+      });
+      return mapDailyStock(response.data);
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to submit daily stock recount."));
+      }
+      const all = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
+      const target = all.find((r) => Number(r.id) === Number(dsrId));
+      if (!target) throw new Error("Daily stock record not found.");
+      const prevCount = Number(target.physical_count ?? target.closing_stock ?? 0);
+      const newCount = Number(payload.new_physical_count);
+      const bookStock = Number(target.system_book_stock ?? target.opening_stock ?? 0);
+      const newVariance = newCount - bookStock;
+      const nextVersion = Number(target.version || 1) + 1;
+      const updated: DailyStockRecord = {
+        ...target,
+        physical_count: newCount,
+        closing_stock: newCount,
+        variance: newVariance,
+        adjustment_qty: newVariance,
+        version: nextVersion,
+        status: newVariance === 0 ? "RECONCILED" : "RECOUNTED",
+        recounts: [
+          ...(target.recounts || []),
+          {
+            id: Date.now() % 1000000,
+            version: nextVersion,
+            previous_count: prevCount,
+            new_count: newCount,
+            variance: newVariance,
+            recounted_by_id: 1,
+            recount_notes: payload.recount_notes || null,
+          },
+        ],
+      };
+      writeLocalStore("infrapilot_admin_daily_stock", all.map((r) => (Number(r.id) === Number(dsrId) ? updated : r)));
+      return mapDailyStock(updated);
+    }
+  },
+
+  // 4. GET /api/v1/daily-stock/bulk-upload/template
+  async downloadDailyStockTemplate(): Promise<void> {
+    const response = await api.get("/daily-stock/bulk-upload/template", {
+      responseType: "blob",
+    });
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+    if (blob.type && blob.type.includes("application/json")) {
+      throw new Error("Server returned JSON instead of Excel template.");
+    }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "daily_stock_template.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  // 5. POST /api/v1/daily-stock/bulk-upload/preview
+  async previewDailyStockBulk(file: File, companyId?: number): Promise<DailyStockBulkPreview> {
+    const resolvedCompanyId = await resolveCompanyId(companyId);
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const response = await api.post<DailyStockBulkPreview>("/daily-stock/bulk-upload/preview", formData, {
+        params: { company_id: resolvedCompanyId },
+      });
+      return response.data;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to validate daily stock file."));
+      }
+      throw error;
+    }
+  },
+
+  // 6. POST /api/v1/daily-stock/bulk-upload/commit
+  async commitDailyStockBulk(importToken: string, companyId?: number): Promise<DailyStockBulkCommitResult> {
+    const resolvedCompanyId = await resolveCompanyId(companyId);
+    try {
+      const response = await api.post<DailyStockBulkCommitResult>("/daily-stock/bulk-upload/commit", {
+        import_token: importToken,
+        company_id: resolvedCompanyId,
+      });
+      return response.data;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to commit bulk daily stock upload."));
+      }
+      throw error;
     }
   },
 
@@ -921,9 +1557,20 @@ export const materialService = {
     const closing_stock = Number(record.opening_stock) + Number(record.inward_qty) - Number(record.outward_qty) + Number(record.adjustment_qty || 0);
     const closing_value = closing_stock * Number(record.rate || 0);
     try {
-      const response = await api.post<DailyStockRecord>("/materials/daily-stock", { ...record, closing_stock, closing_value });
-      return response.data;
-    } catch {
+      const companyId = await resolveCompanyId(record.company_id);
+      const response = await api.post<any>("/daily-stock/record", {
+        company_id: companyId,
+        project_id: Number(record.project_id),
+        material_id: Number(record.material_id),
+        physical_count: closing_stock,
+        reconciliation_date: record.date,
+        remarks: record.notes || null,
+      });
+      return mapDailyStock({ ...record, ...response.data, closing_stock, closing_value });
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to save daily stock record."));
+      }
       const existing = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
       const created: DailyStockRecord = {
         ...record,
@@ -933,11 +1580,19 @@ export const materialService = {
         created_at: new Date().toISOString(),
       };
       writeLocalStore("infrapilot_admin_daily_stock", [created, ...existing]);
-      return created;
+      return mapDailyStock(created);
     }
   },
 
-  async bulkUploadDailyStock(rows: Array<Omit<DailyStockRecord, "id" | "closing_stock" | "closing_value" | "created_at">>): Promise<number> {
+  async bulkUploadDailyStock(
+    rows: Array<Omit<DailyStockRecord, "id" | "closing_stock" | "closing_value" | "created_at">>,
+    importToken?: string | null,
+    companyId?: number
+  ): Promise<number> {
+    if (importToken) {
+      const commitRes = await materialService.commitDailyStockBulk(importToken, companyId);
+      return Number(commitRes.committed_count ?? rows.length);
+    }
     let count = 0;
     for (const r of rows) {
       await materialService.createDailyStock(r);
@@ -963,33 +1618,69 @@ export const materialService = {
   },
 
   async listPendingCancellations(): Promise<OTPCancellationRequest[]> {
-    try {
-      const response = await api.get<any>("/materials/otp-cancellations");
-      return Array.isArray(response.data) ? response.data : (response.data?.items || []);
-    } catch {
-      return readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
-    }
+    return readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
   },
 
+  // POST /api/v1/cancellation/request-otp
   async requestOTPCancellation(
     entityType: "PO" | "INWARD" | "OUTWARD",
     entityId: number,
     entityRef: string,
     reason: string,
     requestedBy: string = "Admin",
-    projectId?: number
-  ): Promise<{ request: OTPCancellationRequest; generatedOtp: string }> {
-    const generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+    projectId?: number,
+    companyId?: number
+  ): Promise<{ request: OTPCancellationRequest; generatedOtp: string; message?: string }> {
+    const resolvedCompanyId = await resolveCompanyId(companyId);
+    const documentType = CANCELLATION_DOC_TYPE_MAP[entityType] || entityType;
+
     try {
-      const response = await api.post("/materials/otp-cancellations", {
-        entity_type: entityType,
-        entity_id: entityId,
-        entity_ref: entityRef,
+      const response = await api.post<any>("/cancellation/request-otp", {
+        company_id: resolvedCompanyId,
+        document_type: documentType,
+        document_id: Number(entityId),
         reason,
-        project_id: projectId,
       });
-      return { request: response.data, generatedOtp };
-    } catch {
+
+      const raw = response.data?.request || response.data?.data || response.data || {};
+      const requestId = Number(raw.id ?? raw.request_id ?? Date.now() % 1000000);
+      const apiOtp = String(raw.otp ?? response.data?.otp ?? raw.otp_hint ?? response.data?.otp_hint ?? "");
+      const statusRaw = String(raw.status || "PENDING_OTP").toUpperCase();
+      const mappedStatus: OTPCancellationRequest["status"] =
+        statusRaw === "VERIFIED" || statusRaw === "APPROVED"
+          ? "APPROVED"
+          : statusRaw === "REJECTED" || statusRaw === "EXPIRED"
+          ? "REJECTED"
+          : "PENDING_OTP";
+
+      const normalized: OTPCancellationRequest = {
+        id: requestId,
+        entity_type: entityType,
+        entity_id: Number(raw.document_id ?? entityId),
+        entity_ref: raw.document_number || entityRef,
+        project_id: projectId,
+        company_id: Number(raw.company_id ?? resolvedCompanyId),
+        document_type: raw.document_type || documentType,
+        requested_by: raw.requested_by_id ? `User #${raw.requested_by_id}` : requestedBy,
+        requested_at: raw.requested_at || raw.created_at || new Date().toISOString(),
+        reason: raw.reason || reason,
+        status: mappedStatus,
+        otp_hint: apiOtp || undefined,
+        expires_at: raw.expires_at,
+        attempts: raw.attempts,
+        message: raw.message || response.data?.message,
+      };
+
+      const existing = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
+      writeLocalStore("infrapilot_admin_otp_requests", [normalized, ...existing.filter((r) => r.id !== normalized.id)]);
+
+      return { request: normalized, generatedOtp: apiOtp, message: normalized.message };
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to request cancellation OTP."));
+      }
+
+      const generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
       const existing = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
       const req: OTPCancellationRequest = {
         id: Date.now() % 1000000,
@@ -997,6 +1688,8 @@ export const materialService = {
         entity_id: entityId,
         entity_ref: entityRef,
         project_id: projectId,
+        company_id: resolvedCompanyId,
+        document_type: documentType,
         requested_by: requestedBy,
         requested_at: new Date().toISOString(),
         reason,
@@ -1008,17 +1701,61 @@ export const materialService = {
     }
   },
 
+  // POST /api/v1/cancellation/verify-otp
   async verifyOTPCancellation(
     requestId: number,
     otp: string,
     reason: string,
     expectedOtp?: string,
-    approverName: string = "Admin"
+    approverName: string = "Admin",
+    companyId?: number
   ): Promise<OTPCancellationRequest> {
+    const resolvedCompanyId = await resolveCompanyId(companyId);
+
     try {
-      const response = await api.post(`/materials/otp-cancellations/${requestId}/verify`, { otp, reason });
-      return response.data;
-    } catch {
+      const response = await api.post<any>("/cancellation/verify-otp", {
+        company_id: resolvedCompanyId,
+        request_id: Number(requestId),
+        otp: otp.trim(),
+      });
+
+      const raw = response.data?.request || response.data?.data || response.data || {};
+      const existing = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
+      const prevTarget = existing.find((r) => r.id === requestId);
+      const docTypeKey = String(raw.document_type || "").toUpperCase();
+      const mappedEntityType: "PO" | "INWARD" | "OUTWARD" =
+        REVERSE_CANCELLATION_DOC_TYPE_MAP[docTypeKey] || prevTarget?.entity_type || "PO";
+
+      const updatedReq: OTPCancellationRequest = {
+        id: Number(raw.id ?? requestId),
+        entity_type: mappedEntityType,
+        entity_id: Number(raw.document_id ?? prevTarget?.entity_id ?? 0),
+        entity_ref: raw.document_number || prevTarget?.entity_ref || `REQ-${requestId}`,
+        project_id: prevTarget?.project_id,
+        company_id: Number(raw.company_id ?? resolvedCompanyId),
+        document_type: raw.document_type || prevTarget?.document_type,
+        requested_by: raw.requested_by_id ? `User #${raw.requested_by_id}` : (prevTarget?.requested_by || "Maker"),
+        requested_at: prevTarget?.requested_at || new Date().toISOString(),
+        reason: raw.reason || reason || prevTarget?.reason || "",
+        status: "APPROVED",
+        approved_by: raw.verified_by_id ? `User #${raw.verified_by_id}` : approverName,
+        approved_at: raw.verified_at || new Date().toISOString(),
+        expires_at: raw.expires_at,
+        attempts: raw.attempts,
+        reversal_id: raw.reversal_id || prevTarget?.reversal_id,
+      };
+
+      writeLocalStore(
+        "infrapilot_admin_otp_requests",
+        existing.map((r) => (r.id === requestId ? updatedReq : r))
+      );
+
+      return updatedReq;
+    } catch (error: any) {
+      if (error?.response && error.response.status < 500) {
+        throw new Error(extractCancellationError(error, "Failed to verify OTP cancellation."));
+      }
+
       const existing = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
       const target = existing.find((r) => r.id === requestId);
       if (!target) throw new Error("Cancellation request not found.");
@@ -1283,5 +2020,99 @@ export const materialService = {
     });
 
     doc.save(`${reportTitle.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${new Date().toISOString().split("T")[0]}.pdf`);
-  }
+  },
+
+  // 15. GET /api/v1/materials/{material_id}/qr
+  async getMaterialQR(materialId: number): Promise<Blob> {
+    const response = await api.get(`/materials/${materialId}/qr`, { responseType: "blob" });
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+    if (blob.type && blob.type.includes("application/json")) {
+      const txt = await blob.text();
+      let msg = "Failed to generate material QR code";
+      try {
+        const parsed = JSON.parse(txt);
+        msg = parsed?.detail || parsed?.message || msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(msg);
+    }
+    return blob;
+  },
+
+  // 16. GET /api/v1/materials/suppliers/{supplier_id}/qr
+  async getSupplierQR(supplierId: number): Promise<Blob> {
+    const response = await api.get(`/materials/suppliers/${supplierId}/qr`, { responseType: "blob" });
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+    if (blob.type && blob.type.includes("application/json")) {
+      const txt = await blob.text();
+      let msg = "Failed to generate supplier QR code";
+      try {
+        const parsed = JSON.parse(txt);
+        msg = parsed?.detail || parsed?.message || msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(msg);
+    }
+    return blob;
+  },
+
+  // 17. POST /api/v1/materials/usage/{transaction_id}/reverse
+  async reverseMaterialUsage(
+    transactionId: number,
+    payload: MaterialUsageReversePayload,
+    idempotencyKey?: string
+  ): Promise<{ message?: string; [key: string]: any }> {
+    const headers: Record<string, string> = {};
+    if (idempotencyKey && idempotencyKey.trim()) {
+      headers["Idempotency-Key"] = idempotencyKey.trim();
+    }
+    const response = await api.post(`/materials/usage/${transactionId}/reverse`, payload, {
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
+    });
+    return response.data;
+  },
+
+  // 18. GET /api/v1/materials/procurement-report/{project_id}
+  async downloadProcurementReportPdf(
+    projectId: number,
+    fallbackFileName: string = `weekly_procurement_report_project_${projectId}.pdf`
+  ): Promise<void> {
+    const response = await api.get(`/materials/procurement-report/${projectId}`, {
+      responseType: "blob",
+    });
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data], { type: "application/pdf" });
+    if (blob.type && blob.type.includes("application/json")) {
+      const txt = await blob.text();
+      let msg = "Server returned JSON instead of Procurement PDF";
+      try {
+        const parsed = JSON.parse(txt);
+        msg = parsed?.detail || parsed?.message || msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(msg);
+    }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fallbackFileName.endsWith(".pdf") ? fallbackFileName : `${fallbackFileName}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  // 19. POST /api/v1/materials/ai-recommendation
+  async getAIMaterialRecommendations(
+    projectId: number,
+    targetDays: number = 30
+  ): Promise<AIMaterialRecommendationResponse> {
+    const response = await api.post<AIMaterialRecommendationResponse>("/materials/ai-recommendation", {
+      project_id: Number(projectId),
+      target_days: Number(targetDays) || 30,
+    });
+    return response.data;
+  },
 };

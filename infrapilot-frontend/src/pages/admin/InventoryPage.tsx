@@ -35,6 +35,8 @@ import {
   EyeOff,
   CheckCircle2,
   Layers,
+  Sparkles,
+  FileDown,
 } from "lucide-react";
 import type {
   Material,
@@ -83,6 +85,9 @@ import BulkOutwardModal from "../../components/admin/inventory/BulkOutwardModal"
 import StockLedgerTable from "../../components/admin/inventory/StockLedgerTable";
 import AdminOTPCancellationModal from "../../components/admin/inventory/AdminOTPCancellationModal";
 import AdminMaterialReportsModal, { type AdminReportKey } from "../../components/admin/inventory/AdminMaterialReportsModal";
+import AdminQRCodeModal from "../../components/admin/inventory/AdminQRCodeModal";
+import AdminUsageReverseModal from "../../components/admin/inventory/AdminUsageReverseModal";
+import AdminProcurementAIModal from "../../components/admin/inventory/AdminProcurementAIModal";
 
 interface Project {
   id: number;
@@ -162,16 +167,38 @@ const InventoryPage = () => {
   const [isCreateInwardOpen, setIsCreateInwardOpen] = useState(false);
   const [inwardTargetPO, setInwardTargetPO] = useState<PurchaseOrder | null>(null);
   const [viewingInward, setViewingInward] = useState<InwardReceipt | null>(null);
+  const [viewingInwardQcMode, setViewingInwardQcMode] = useState(false);
+  const [viewingOutward, setViewingOutward] = useState<OutwardIssue | null>(null);
   const [isCreateOutwardOpen, setIsCreateOutwardOpen] = useState(false);
   const [isBulkOutwardOpen, setIsBulkOutwardOpen] = useState(false);
   const [isAdminReportsModalOpen, setIsAdminReportsModalOpen] = useState(false);
   const [initialAdminReport, setInitialAdminReport] = useState<AdminReportKey>("overall_stock");
+  const [isProcurementAIModalOpen, setIsProcurementAIModalOpen] = useState(false);
+  const [reverseUsageTarget, setReverseUsageTarget] = useState<InventoryLog | null>(null);
+  const [transactionsRefreshTrigger, setTransactionsRefreshTrigger] = useState(0);
+  const [qrModalConfig, setQrModalConfig] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    fileName: string;
+    qrBlob: Blob | null;
+    isLoading: boolean;
+    error: string | null;
+  }>({
+    isOpen: false,
+    title: "",
+    fileName: "qr-code.png",
+    qrBlob: null,
+    isLoading: false,
+    error: null,
+  });
   const [otpCancelConfig, setOtpCancelConfig] = useState<{
     isOpen: boolean;
     entityType: "PO" | "INWARD" | "OUTWARD";
     entityId: number;
     entityRef: string;
     projectId?: number;
+    companyId?: number;
     hasLinkedInwards?: boolean;
     existingRequest?: OTPCancellationRequest | null;
   }>({
@@ -212,6 +239,50 @@ const InventoryPage = () => {
   const [apiLowStockAlerts, setApiLowStockAlerts] = useState<any[]>([]);
   const [apiDailyVariance, setApiDailyVariance] = useState<any[]>([]);
   const [apiSupplierStock, setApiSupplierStock] = useState<any[]>([]);
+
+  const handleOpenMaterialQR = async (m: Material) => {
+    setQrModalConfig({
+      isOpen: true,
+      title: `Material QR: ${m.material_name}`,
+      subtitle: `${m.material_code || `MAT-${m.id}`} • ${projectMap[m.project_id] || `Site #${m.project_id}`}`,
+      fileName: `material_qr_${m.material_code || m.id}.png`,
+      qrBlob: null,
+      isLoading: true,
+      error: null,
+    });
+    try {
+      const blob = await materialService.getMaterialQR(m.id);
+      setQrModalConfig((prev) => ({ ...prev, qrBlob: blob, isLoading: false }));
+    } catch (err: any) {
+      setQrModalConfig((prev) => ({
+        ...prev,
+        isLoading: false,
+        error: err?.response?.data?.detail || err?.message || "Failed to load Material QR code.",
+      }));
+    }
+  };
+
+  const handleOpenSupplierQR = async (s: Supplier) => {
+    setQrModalConfig({
+      isOpen: true,
+      title: `Supplier QR: ${s.name}`,
+      subtitle: s.gst ? `GST: ${s.gst}` : s.phone || "Vendor QR Code",
+      fileName: `supplier_qr_${s.id}.png`,
+      qrBlob: null,
+      isLoading: true,
+      error: null,
+    });
+    try {
+      const blob = await materialService.getSupplierQR(s.id);
+      setQrModalConfig((prev) => ({ ...prev, qrBlob: blob, isLoading: false }));
+    } catch (err: any) {
+      setQrModalConfig((prev) => ({
+        ...prev,
+        isLoading: false,
+        error: err?.response?.data?.detail || err?.message || "Failed to load Supplier QR code.",
+      }));
+    }
+  };
 
   const extractListPayload = (raw: any): any[] => {
     if (!raw) return [];
@@ -319,9 +390,9 @@ const InventoryPage = () => {
 
   useEffect(() => {
     if (isMaster) {
-      if (activeTab === "overview" || activeTab === "inventory") {
-        setActiveTab("suppliers");
-      }
+      setActiveTab((prev) => (prev === "logs" ? "logs" : "suppliers"));
+    } else {
+      setActiveTab("overview");
     }
   }, [isMaster]);
 
@@ -448,38 +519,95 @@ const InventoryPage = () => {
   }, [logs, sortOrder]);
 
   const filteredInwards = useMemo(() => {
-    return inwards.filter((r) => {
-      const q = searchTerm.toLowerCase();
-      return (
-        !q ||
-        r.receipt_no.toLowerCase().includes(q) ||
-        r.challan_no.toLowerCase().includes(q) ||
-        r.items.some((it) => it.material_name.toLowerCase().includes(q))
-      );
-    });
-  }, [inwards, searchTerm]);
+    const q = searchTerm.toLowerCase();
+    return inwards
+      .map((r) => ({
+        ...r,
+        items: (r.items || []).map((it) => {
+          const matchedMat = inventory.find((m) => m.id === it.material_id);
+          return {
+            ...it,
+            material_name:
+              it.material_name && !it.material_name.startsWith("Material #")
+                ? it.material_name
+                : matchedMat?.material_name || it.material_name || `Material #${it.material_id}`,
+            unit: it.unit || matchedMat?.unit_name || matchedMat?.unit,
+          };
+        }),
+      }))
+      .filter((r) => {
+        return (
+          !q ||
+          (r.receipt_no || "").toLowerCase().includes(q) ||
+          (r.challan_no || "").toLowerCase().includes(q) ||
+          r.items.some((it) => (it.material_name || "").toLowerCase().includes(q))
+        );
+      });
+  }, [inwards, inventory, searchTerm]);
 
   const filteredOutwards = useMemo(() => {
-    return outwards.filter((o) => {
-      const q = searchTerm.toLowerCase();
-      return (
-        !q ||
-        o.issue_slip_no.toLowerCase().includes(q) ||
-        o.issued_to.toLowerCase().includes(q) ||
-        o.purpose.toLowerCase().includes(q) ||
-        o.items.some((it) => it.material_name.toLowerCase().includes(q))
-      );
-    });
-  }, [outwards, searchTerm]);
+    const q = searchTerm.toLowerCase();
+    return outwards
+      .map((o) => {
+        const enrichedItems = (o.items || []).map((it) => {
+          const matchedMat = inventory.find((m) => m.id === it.material_id);
+          const rate = Number(it.rate || matchedMat?.purchase_rate || matchedMat?.avg_rate || 0);
+          return {
+            ...it,
+            material_name:
+              it.material_name && !it.material_name.startsWith("Material #")
+                ? it.material_name
+                : matchedMat?.material_name || it.material_name || `Material #${it.material_id}`,
+            unit: it.unit || matchedMat?.unit_name || matchedMat?.unit,
+            rate,
+          };
+        });
+        const totalValue =
+          Number(o.total_value || 0) > 0
+            ? Number(o.total_value)
+            : enrichedItems.reduce((s, it) => s + Number(it.issue_qty || 0) * Number(it.rate || 0), 0);
+        return { ...o, items: enrichedItems, total_value: totalValue };
+      })
+      .filter((o) => {
+        return (
+          !q ||
+          (o.issue_slip_no || "").toLowerCase().includes(q) ||
+          (o.issued_to || "").toLowerCase().includes(q) ||
+          (o.purpose || "").toLowerCase().includes(q) ||
+          o.items.some((it) => (it.material_name || "").toLowerCase().includes(q))
+        );
+      });
+  }, [outwards, inventory, searchTerm]);
 
   const filteredDailyStocks = useMemo(() => {
-    return dailyStocks.filter((d) => {
-      const q = searchTerm.toLowerCase();
-      const matchesDate = !dailyDateFilter || d.date === dailyDateFilter;
-      const matchesSearch = !q || d.material_name.toLowerCase().includes(q);
-      return matchesDate && matchesSearch;
-    });
-  }, [dailyStocks, dailyDateFilter, searchTerm]);
+    const q = searchTerm.toLowerCase();
+    return dailyStocks
+      .map((d) => {
+        const matchedMat = inventory.find((m) => m.id === d.material_id);
+        const physCount = Number(d.physical_count ?? d.closing_stock ?? 0);
+        const unitRate = Number(d.rate || matchedMat?.purchase_rate || matchedMat?.avg_rate || 0);
+        return {
+          ...d,
+          material_name:
+            d.material_name && !d.material_name.startsWith("Material #")
+              ? d.material_name
+              : matchedMat?.material_name || d.material_name || `Material #${d.material_id}`,
+          material_code: d.material_code || matchedMat?.material_code,
+          unit: d.unit || matchedMat?.unit_name || matchedMat?.unit,
+          rate: unitRate,
+          closing_value: Number(d.closing_value || physCount * unitRate),
+        };
+      })
+      .filter((d) => {
+        const recordDate = d.date || d.reconciliation_date || "";
+        const matchesDate = !dailyDateFilter || recordDate === dailyDateFilter;
+        const matchesSearch =
+          !q ||
+          (d.material_name || "").toLowerCase().includes(q) ||
+          (d.reconciliation_number || "").toLowerCase().includes(q);
+        return matchesDate && matchesSearch;
+      });
+  }, [dailyStocks, inventory, dailyDateFilter, searchTerm]);
 
   const pendingPOApprovalsCount = useMemo(
     () => pos.filter((p) => p.status === "DRAFT" || p.status === "SUBMITTED" || p.status === "PENDING").length,
@@ -616,9 +744,19 @@ const InventoryPage = () => {
   };
 
   const handleCreateInward = async (payload: CreateInwardPayload) => {
-    const receipt = await materialService.createInwardReceipt(payload, "Admin");
+    const enrichedPayload: CreateInwardPayload = {
+      ...payload,
+      items: payload.items.map((it) => {
+        const matchedMat = inventory.find((m) => m.id === it.material_id);
+        return {
+          ...it,
+          material_master_id: Number(it.material_master_id || (matchedMat as any)?.material_master_id || it.material_id),
+        };
+      }),
+    };
+    const receipt = await materialService.createInwardReceipt(enrichedPayload, "Admin");
     setInwards((prev) => [receipt, ...prev]);
-    toast.success(`Inward Receipt ${receipt.receipt_no} posted & stock updated!`);
+    toast.success(`Inward GRN ${receipt.receipt_no} created (${receipt.status})!`);
     await fetchData();
   };
 
@@ -629,8 +767,14 @@ const InventoryPage = () => {
     await fetchData();
   };
 
-  const handleBulkMaterialImport = async (rows: BulkMaterialRow[], fileName: string, projectId: number, supplierId: number) => {
-    const res = await materialService.bulkUploadMaterials(rows, fileName, projectId, supplierId);
+  const handleBulkMaterialImport = async (
+    rows: BulkMaterialRow[],
+    fileName: string,
+    projectId: number,
+    supplierId: number,
+    importToken?: string | null
+  ) => {
+    const res = await materialService.bulkUploadMaterials(rows, fileName, projectId, supplierId, importToken);
     toast.success(`Bulk import complete (${res.logId}): ${res.created} added, ${res.updated} updated.`);
     await fetchData();
   };
@@ -807,155 +951,235 @@ const InventoryPage = () => {
   return (
     <>
       <Navbar
-        title="Material, PO & Inventory Control"
+        title={isMaster ? "Material & Inventory Management" : "Material, PO & Inventory Control"}
         breadcrumb={["Admin", "Materials", isMaster ? "Master Data" : "Inventory Registry"]}
       />
 
       <PageTransition key={location.pathname} className="p-6 bg-slate-50 min-h-screen pb-24 font-inter">
-        {/* Header & Top Bar Quick Controls */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-              {isMaster ? "Material & Supplier Control" : "Admin Material & Stock Control"}
-            </h1>
-            <p className="text-slate-500 text-sm font-medium mt-1">
-              Centralized Material Master, POs, Inward/Outward Ledger, Daily Stock & OTP Cancellation Approvals.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Valuation Selector & Price Masking */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Valuation:</span>
-              <select
-                value={valuationMethod}
-                onChange={(e) => {
-                  const m = e.target.value as ValuationMethod;
-                  setValuationMethod(m);
-                  materialService.setValuationMethod(m);
-                }}
-                className="text-xs font-black text-slate-800 bg-transparent outline-none cursor-pointer"
-              >
-                <option value="WAC">Weighted Avg (WAC)</option>
-                <option value="FIFO">FIFO</option>
-                <option value="LPR">Last Purchase (LPR)</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => setMaskPrices((p) => !p)}
-                className="p-1 text-slate-400 hover:text-primary rounded"
-                title={maskPrices ? "Unmask Prices" : "Mask Financial Prices"}
-              >
-                {maskPrices ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              </button>
+        {isMaster ? (
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8 mt-2">
+            <div>
+              <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+                Supplier Database
+              </h1>
+              <p className="text-slate-500 text-sm font-medium mt-1">
+                Manage all your material suppliers and strategic contacts.
+              </p>
             </div>
 
-            {/* Pending Approvals Pill */}
-            {(pendingPOApprovalsCount > 0 || pendingOtpCount > 0) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (pendingOtpCount > 0) {
-                    const req = otpRequests.find((r) => r.status === "PENDING_OTP");
-                    if (req) {
-                      setOtpCancelConfig({
-                        isOpen: true,
-                        entityType: req.entity_type,
-                        entityId: req.entity_id,
-                        entityRef: req.entity_ref,
-                        existingRequest: req,
-                      });
-                    }
-                  } else {
-                    setActiveTab("pos");
-                  }
-                }}
-                className="px-3 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-amber-100"
-              >
-                <ShieldAlert className="w-4 h-4 text-amber-600" />
-                <span>{pendingPOApprovalsCount} POs • {pendingOtpCount} OTP Pending</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="bg-white border border-slate-200 rounded-xl p-1 flex shadow-sm">
+                {[
+                  { id: "suppliers" as AdminTab, label: "Suppliers", icon: Truck },
+                  { id: "logs" as AdminTab, label: "Logs", icon: History },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setSupplierPage(0);
+                      setLogsPage(0);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      activeTab === tab.id
+                        ? "bg-primary text-white shadow-md shadow-primary/20"
+                        : "text-slate-500 hover:bg-slate-50"
+                    }`}
+                  >
+                    <tab.icon size={14} />
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-            {/* Quick Action Buttons */}
-            <button
-              onClick={() => {
-                setSelectedMaterial(null);
-                setMaterialFormOpen(true);
-              }}
-              className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 flex items-center gap-1.5"
-            >
-              <PlusCircle className="w-4 h-4" /> Add Material
-            </button>
-            <button
-              onClick={() => setIsBulkMaterialOpen(true)}
-              className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-100 flex items-center gap-1.5 shadow-sm"
-            >
-              <Upload className="w-4 h-4 text-primary" /> Bulk Upload
-            </button>
-            <button
-              onClick={() => setIsCreatePOModalOpen(true)}
-              className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
-            >
-              <ShoppingCart className="w-4 h-4" /> + PO
-            </button>
-            <button
-              onClick={() => {
-                setInwardTargetPO(null);
-                setIsCreateInwardOpen(true);
-              }}
-              className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 flex items-center gap-1.5"
-            >
-              <PackagePlus className="w-4 h-4" /> + Inward
-            </button>
-            <button
-              onClick={() => setIsCreateOutwardOpen(true)}
-              className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 hover:bg-amber-700 flex items-center gap-1.5"
-            >
-              <ArrowUpRight className="w-4 h-4" /> + Outward
-            </button>
-            <button
-              onClick={() => {
-                setInitialAdminReport("overall_stock");
-                setIsAdminReportsModalOpen(true);
-              }}
-              className="px-3.5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900 flex items-center gap-1.5"
-            >
-              <BarChart3 className="w-4 h-4" /> Export Reports
-            </button>
+              {activeTab === "suppliers" && (
+                <button
+                  onClick={() => {
+                    setSelectedSupplier(null);
+                    setSupplierModalOpen(true);
+                  }}
+                  className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all"
+                >
+                  + Add Supplier
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Header & Top Bar Quick Controls */}
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
+              <div>
+                <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+                  Admin Material & Stock Control
+                </h1>
+                <p className="text-slate-500 text-sm font-medium mt-1">
+                  Centralized Material Master, POs, Inward/Outward Ledger, Daily Stock & OTP Cancellation Approvals.
+                </p>
+              </div>
 
-        {/* Navigation Tabs */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap gap-1 shadow-sm mb-6">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                if (tab.id === "reports") {
-                  setIsAdminReportsModalOpen(true);
-                  return;
-                }
-                setActiveTab(tab.id);
-                setSupplierPage(0);
-                setLogsPage(0);
-                setMaterialPage(0);
-                setPoPage(0);
-                setTransferPage(0);
-                setTransactionsPage(0);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === tab.id ? "bg-primary text-white shadow-md shadow-primary/20" : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              <tab.icon size={14} />
-              {tab.label}
-            </button>
-          ))}
-        </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Valuation Selector & Price Masking */}
+                <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Valuation:</span>
+                  <select
+                    value={valuationMethod}
+                    onChange={(e) => {
+                      const m = e.target.value as ValuationMethod;
+                      setValuationMethod(m);
+                      materialService.setValuationMethod(m);
+                    }}
+                    className="text-xs font-black text-slate-800 bg-transparent outline-none cursor-pointer"
+                  >
+                    <option value="WAC">Weighted Avg (WAC)</option>
+                    <option value="FIFO">FIFO</option>
+                    <option value="LPR">Last Purchase (LPR)</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setMaskPrices((p) => !p)}
+                    className="p-1 text-slate-400 hover:text-primary rounded"
+                    title={maskPrices ? "Unmask Prices" : "Mask Financial Prices"}
+                  >
+                    {maskPrices ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+
+                {/* Pending Approvals Pill */}
+                {(pendingPOApprovalsCount > 0 || pendingOtpCount > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (pendingOtpCount > 0) {
+                        const req = otpRequests.find((r) => r.status === "PENDING_OTP");
+                        if (req) {
+                          setOtpCancelConfig({
+                            isOpen: true,
+                            entityType: req.entity_type,
+                            entityId: req.entity_id,
+                            entityRef: req.entity_ref,
+                            existingRequest: req,
+                          });
+                        }
+                      } else {
+                        setActiveTab("pos");
+                      }
+                    }}
+                    className="px-3 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-amber-100"
+                  >
+                    <ShieldAlert className="w-4 h-4 text-amber-600" />
+                    <span>{pendingPOApprovalsCount} POs • {pendingOtpCount} OTP Pending</span>
+                  </button>
+                )}
+
+                {/* Quick Action Buttons */}
+                <button
+                  onClick={() => {
+                    setSelectedMaterial(null);
+                    setMaterialFormOpen(true);
+                  }}
+                  className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 flex items-center gap-1.5"
+                >
+                  <PlusCircle className="w-4 h-4" /> Add Material
+                </button>
+                <button
+                  onClick={() => setIsBulkMaterialOpen(true)}
+                  className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-100 flex items-center gap-1.5 shadow-sm"
+                >
+                  <Upload className="w-4 h-4 text-primary" /> Bulk Upload
+                </button>
+                <button
+                  onClick={() => setIsCreatePOModalOpen(true)}
+                  className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
+                >
+                  <ShoppingCart className="w-4 h-4" /> + PO
+                </button>
+                <button
+                  onClick={() => {
+                    setInwardTargetPO(null);
+                    setIsCreateInwardOpen(true);
+                  }}
+                  className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 flex items-center gap-1.5"
+                >
+                  <PackagePlus className="w-4 h-4" /> + Inward
+                </button>
+                <button
+                  onClick={() => setIsCreateOutwardOpen(true)}
+                  className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 hover:bg-amber-700 flex items-center gap-1.5"
+                >
+                  <ArrowUpRight className="w-4 h-4" /> + Outward
+                </button>
+                <button
+                  onClick={() => setIsProcurementAIModalOpen(true)}
+                  className="px-3.5 py-2 bg-violet-600 text-white rounded-xl text-xs font-bold shadow-md shadow-violet-600/20 hover:bg-violet-700 flex items-center gap-1.5"
+                  title="AI Material Recommendations & Weekly Procurement Report"
+                >
+                  <Sparkles className="w-4 h-4" /> AI Insights
+                </button>
+                <button
+                  onClick={async () => {
+                    if (inventoryProjectId === "all") {
+                      setIsProcurementAIModalOpen(true);
+                      toast("Select a project to download its Weekly Procurement PDF.", { icon: "📄" });
+                      return;
+                    }
+                    const tid = toast.loading("Downloading Weekly Procurement PDF...");
+                    try {
+                      await materialService.downloadProcurementReportPdf(Number(inventoryProjectId));
+                      toast.success("Weekly Procurement PDF downloaded!", { id: tid });
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to download Procurement PDF.", { id: tid });
+                    }
+                  }}
+                  className="px-3.5 py-2 bg-white border border-slate-200 text-slate-800 rounded-xl text-xs font-bold hover:bg-slate-100 flex items-center gap-1.5 shadow-sm"
+                  title="Download Weekly Procurement Report PDF"
+                >
+                  <FileDown className="w-4 h-4 text-indigo-600" /> Procurement PDF
+                </button>
+                <button
+                  onClick={() => {
+                    setInitialAdminReport("overall_stock");
+                    setIsAdminReportsModalOpen(true);
+                  }}
+                  className="px-3.5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900 flex items-center gap-1.5"
+                >
+                  <BarChart3 className="w-4 h-4" /> Export Reports
+                </button>
+              </div>
+            </div>
+
+            {/* Navigation Tabs */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap gap-1 shadow-sm mb-6">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    if (tab.id === "reports") {
+                      setIsAdminReportsModalOpen(true);
+                      return;
+                    }
+                    setActiveTab(tab.id);
+                    setSupplierPage(0);
+                    setLogsPage(0);
+                    setMaterialPage(0);
+                    setPoPage(0);
+                    setTransferPage(0);
+                    setTransactionsPage(0);
+                  }}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                    activeTab === tab.id ? "bg-primary text-white shadow-md shadow-primary/20" : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <tab.icon size={14} />
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Overview Alert Banner & Stats */}
-        {activeTab === "overview" && (
+        {!isMaster && activeTab === "overview" && (
           <div className="flex flex-col gap-6 mb-6">
             {(apiLowStockAlerts.length > 0 || filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level)).length > 0) && (
               <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-4 shadow-sm">
@@ -1055,6 +1279,11 @@ const InventoryPage = () => {
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3 flex-1 w-full">
                 <div className="relative flex-1 max-w-md w-full">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </span>
                   <input
                     type="text"
                     placeholder={`Search ${activeTab.replace(/_/g, " ")}...`}
@@ -1067,25 +1296,27 @@ const InventoryPage = () => {
                       setPoPage(0);
                       setTransferPage(0);
                     }}
-                    className="w-full pl-4 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
                 <SortDropdown value={sortOrder} onChange={setSortOrder} />
 
-                <select
-                  value={inventoryProjectId}
-                  onChange={(e) => {
-                    setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
-                    setMaterialPage(0);
-                    setTransactionsPage(0);
-                  }}
-                  className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  <option value="all">All Projects (Company-Wide)</option>
-                  {projectList.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                {!isMaster && (
+                  <select
+                    value={inventoryProjectId}
+                    onChange={(e) => {
+                      setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
+                      setMaterialPage(0);
+                      setTransactionsPage(0);
+                    }}
+                    className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    <option value="all">All Projects (Company-Wide)</option>
+                    {projectList.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                )}
 
                 {activeTab === "daily_stock" && (
                   <input
@@ -1125,71 +1356,73 @@ const InventoryPage = () => {
               </div>
 
               {/* Contextual Tab Actions */}
-              <div className="flex items-center gap-2">
-                {activeTab === "daily_stock" && (
-                  <>
+              {!isMaster && (
+                <div className="flex items-center gap-2">
+                  {activeTab === "daily_stock" && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setInitialAdminReport("daily_stock_variance");
+                          setIsAdminReportsModalOpen(true);
+                        }}
+                        className="px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center gap-1.5"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" /> Stock Variance{apiDailyVariance.length > 0 ? ` (${apiDailyVariance.length})` : ""}
+                      </button>
+                      <button
+                        onClick={() => setIsBulkDailyStockOpen(true)}
+                        className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-indigo-600" /> Bulk Daily Upload
+                      </button>
+                      <button
+                        onClick={() => setIsCreateDailyStockOpen(true)}
+                        className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600 flex items-center gap-1.5"
+                      >
+                        <PlusCircle className="w-3.5 h-3.5" /> Manual Daily Entry
+                      </button>
+                    </>
+                  )}
+                  {activeTab === "outward" && (
                     <button
-                      onClick={() => {
-                        setInitialAdminReport("daily_stock_variance");
-                        setIsAdminReportsModalOpen(true);
-                      }}
+                      onClick={() => setIsBulkOutwardOpen(true)}
                       className="px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center gap-1.5"
                     >
-                      <BarChart3 className="w-3.5 h-3.5" /> Stock Variance{apiDailyVariance.length > 0 ? ` (${apiDailyVariance.length})` : ""}
+                      <Layers className="w-3.5 h-3.5" /> Bulk Outward Issue
                     </button>
+                  )}
+                  {activeTab === "suppliers" && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => {
+                          setInitialAdminReport("supplier_stock");
+                          setIsAdminReportsModalOpen(true);
+                        }}
+                        className="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" /> Supplier Stock{apiSupplierStock.length > 0 ? ` (${apiSupplierStock.length})` : ""}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedSupplier(null);
+                          setSupplierModalOpen(true);
+                        }}
+                        className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600"
+                      >
+                        + Add Supplier
+                      </button>
+                    </div>
+                  )}
+                  {activeTab === "transfers" && (
                     <button
-                      onClick={() => setIsBulkDailyStockOpen(true)}
-                      className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-indigo-600" /> Bulk Daily Upload
-                    </button>
-                    <button
-                      onClick={() => setIsCreateDailyStockOpen(true)}
-                      className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600 flex items-center gap-1.5"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" /> Manual Daily Entry
-                    </button>
-                  </>
-                )}
-                {activeTab === "outward" && (
-                  <button
-                    onClick={() => setIsBulkOutwardOpen(true)}
-                    className="px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center gap-1.5"
-                  >
-                    <Layers className="w-3.5 h-3.5" /> Bulk Outward Issue
-                  </button>
-                )}
-                {activeTab === "suppliers" && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        setInitialAdminReport("supplier_stock");
-                        setIsAdminReportsModalOpen(true);
-                      }}
-                      className="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5"
-                    >
-                      <BarChart3 className="w-3.5 h-3.5" /> Supplier Stock{apiSupplierStock.length > 0 ? ` (${apiSupplierStock.length})` : ""}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedSupplier(null);
-                        setSupplierModalOpen(true);
-                      }}
+                      onClick={() => setTransferModalOpen(true)}
                       className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600"
                     >
-                      + Add Supplier
+                      + Create Transfer
                     </button>
-                  </div>
-                )}
-                {activeTab === "transfers" && (
-                  <button
-                    onClick={() => setTransferModalOpen(true)}
-                    className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600"
-                  >
-                    + Create Transfer
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1217,6 +1450,7 @@ const InventoryPage = () => {
                           setIsViewMaterialModalOpen(true);
                         }}
                         onConfigureThreshold={(m) => setThresholdMaterial(m)}
+                        onDownloadQR={handleOpenMaterialQR}
                         onTransactions={(m) => {
                           setSelectedMaterial(m);
                           setIsTransactionsModalOpen(true);
@@ -1254,7 +1488,22 @@ const InventoryPage = () => {
                 })()}
 
                 {activeTab === "daily_stock" && (
-                  <DailyStockTable records={filteredDailyStocks} projectMap={projectMap} maskPrices={maskPrices} />
+                  <DailyStockTable
+                    records={filteredDailyStocks}
+                    projectMap={projectMap}
+                    maskPrices={maskPrices}
+                    onViewDetails={(dsrId) => materialService.getDailyStockById(dsrId)}
+                    onReview={async (dsrId, payload) => {
+                      await materialService.reviewDailyStock(dsrId, payload);
+                      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                      await fetchExtendedModules(projFilter);
+                    }}
+                    onRecount={async (dsrId, payload) => {
+                      await materialService.recountDailyStock(dsrId, payload);
+                      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                      await fetchExtendedModules(projFilter);
+                    }}
+                  />
                 )}
 
                 {activeTab === "pos" && (() => {
@@ -1283,6 +1532,7 @@ const InventoryPage = () => {
                             entityId: po.id,
                             entityRef: po.po_number || `PO-${po.id}`,
                             projectId: po.project_id || undefined,
+                            companyId: (po as any).company_id || undefined,
                             hasLinkedInwards: hasInward,
                           });
                         }}
@@ -1334,16 +1584,53 @@ const InventoryPage = () => {
                               {formatValuationCurrency(rec.total_amount, maskPrices)}
                             </td>
                             <td className="px-5 py-3.5">
-                              <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase ${rec.status === "CANCELLED" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase ${
+                                  rec.status === "CANCELLED"
+                                    ? "bg-rose-50 text-rose-700"
+                                    : rec.status === "DRAFT" || rec.status === "PENDING"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : "bg-emerald-50 text-emerald-700"
+                                }`}
+                              >
                                 {rec.status}
                               </span>
                             </td>
                             <td className="px-5 py-3.5 text-right">
-                              <div className="flex justify-end gap-1.5">
-                                <button onClick={() => setViewingInward(rec)} className="p-1.5 text-slate-400 hover:text-primary rounded-lg" title="View Receipt">
+                              <div className="flex justify-end items-center gap-1.5">
+                                <button
+                                  onClick={async () => {
+                                    setViewingInwardQcMode(false);
+                                    try {
+                                      const detailed = await materialService.getInwardById(rec.id);
+                                      setViewingInward({ ...rec, ...detailed, items: detailed.items?.length ? detailed.items : rec.items });
+                                    } catch {
+                                      setViewingInward(rec);
+                                    }
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-primary rounded-lg"
+                                  title="View Receipt Details"
+                                >
                                   <Eye className="w-4 h-4" />
                                 </button>
-                                {rec.status === "POSTED" && (
+                                {(rec.status === "DRAFT" || rec.status === "PENDING") && (
+                                  <button
+                                    onClick={async () => {
+                                      setViewingInwardQcMode(true);
+                                      try {
+                                        const detailed = await materialService.getInwardById(rec.id);
+                                        setViewingInward({ ...rec, ...detailed, items: detailed.items?.length ? detailed.items : rec.items });
+                                      } catch {
+                                        setViewingInward(rec);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-[11px] font-bold"
+                                    title="QC Inspection & Post GRN"
+                                  >
+                                    QC Post
+                                  </button>
+                                )}
+                                {(rec.status === "POSTED" || rec.status === "QC_POSTED") && (
                                   <button
                                     onClick={() =>
                                       setOtpCancelConfig({
@@ -1352,6 +1639,7 @@ const InventoryPage = () => {
                                         entityId: rec.id,
                                         entityRef: rec.receipt_no,
                                         projectId: rec.receiving_project_id,
+                                        companyId: (rec as any).company_id || undefined,
                                       })
                                     }
                                     className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
@@ -1413,23 +1701,40 @@ const InventoryPage = () => {
                               </span>
                             </td>
                             <td className="px-5 py-3.5 text-right">
-                              {out.status === "POSTED" && (
+                              <div className="flex justify-end items-center gap-1.5">
                                 <button
-                                  onClick={() =>
-                                    setOtpCancelConfig({
-                                      isOpen: true,
-                                      entityType: "OUTWARD",
-                                      entityId: out.id,
-                                      entityRef: out.issue_slip_no,
-                                      projectId: out.project_id,
-                                    })
-                                  }
-                                  className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                                  title="Reverse Outward Issue (Admin OTP)"
+                                  onClick={async () => {
+                                    try {
+                                      const detailed = await materialService.getOutwardById(out.id);
+                                      setViewingOutward({ ...out, ...detailed, items: out.items });
+                                    } catch {
+                                      setViewingOutward(out);
+                                    }
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-primary rounded-lg"
+                                  title="View Outward Issue Details"
                                 >
-                                  <ShieldAlert className="w-4 h-4" />
+                                  <Eye className="w-4 h-4" />
                                 </button>
-                              )}
+                                {out.status === "POSTED" && (
+                                  <button
+                                    onClick={() =>
+                                      setOtpCancelConfig({
+                                        isOpen: true,
+                                        entityType: "OUTWARD",
+                                        entityId: out.id,
+                                        entityRef: out.issue_slip_no,
+                                        projectId: out.project_id,
+                                        companyId: (out as any).company_id || undefined,
+                                      })
+                                    }
+                                    className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                                    title="Reverse Outward Issue (Admin OTP)"
+                                  >
+                                    <ShieldAlert className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1457,27 +1762,47 @@ const InventoryPage = () => {
                 )}
 
                 {activeTab === "suppliers" && (() => {
+                  const totalPages = Math.max(1, Math.ceil(sortedSuppliers.length / PAGE_SIZE));
                   const paged = sortedSuppliers.slice(supplierPage * PAGE_SIZE, (supplierPage + 1) * PAGE_SIZE);
                   return (
-                    <SupplierTable
-                      suppliers={paged}
-                      onEdit={(s) => {
-                        setSelectedSupplier(s);
-                        setSupplierModalOpen(true);
-                      }}
-                      onDelete={(id) => handleDeleteClick(id, "supplier")}
-                      onView={async (id) => {
-                        const toastId = toast.loading("Loading supplier details...");
-                        try {
-                          const data = await materialService.getSupplier(id);
-                          setSelectedViewSupplier(data);
-                          setViewSupplierModalOpen(true);
-                          toast.dismiss(toastId);
-                        } catch {
-                          toast.error("Failed to load supplier details", { id: toastId });
-                        }
-                      }}
-                    />
+                    <>
+                      <SupplierTable
+                        suppliers={paged}
+                        onDownloadQR={handleOpenSupplierQR}
+                        onEdit={(s) => {
+                          setSelectedSupplier(s);
+                          setSupplierModalOpen(true);
+                        }}
+                        onDelete={(id) => handleDeleteClick(id, "supplier")}
+                        onView={async (id) => {
+                          const toastId = toast.loading("Loading supplier details...");
+                          try {
+                            const data = await materialService.getSupplier(id);
+                            setSelectedViewSupplier(data);
+                            setViewSupplierModalOpen(true);
+                            toast.dismiss(toastId);
+                          } catch {
+                            toast.error("Failed to load supplier details", { id: toastId });
+                          }
+                        }}
+                      />
+                      {sortedSuppliers.length > PAGE_SIZE && (
+                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                            Showing {supplierPage * PAGE_SIZE + 1}–{Math.min((supplierPage + 1) * PAGE_SIZE, sortedSuppliers.length)} of {sortedSuppliers.length} Suppliers
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setSupplierPage((p) => Math.max(0, p - 1))} disabled={supplierPage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Prev
+                            </button>
+                            <span className="text-xs font-bold px-2">{supplierPage + 1} / {totalPages}</span>
+                            <button onClick={() => setSupplierPage((p) => Math.min(totalPages - 1, p + 1))} disabled={supplierPage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Next
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   );
                 })()}
 
@@ -1497,10 +1822,11 @@ const InventoryPage = () => {
 
                 {activeTab === "transactions" && (() => {
                   const paged = transactions.slice(transactionsPage * PAGE_SIZE, (transactionsPage + 1) * PAGE_SIZE);
-                  return <TransactionTable transactions={paged} projectMap={projectMap} />;
+                  return <TransactionTable transactions={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />;
                 })()}
 
                 {activeTab === "logs" && (() => {
+                  const totalPages = Math.max(1, Math.ceil(sortedLogs.length / PAGE_SIZE));
                   const paged = sortedLogs.slice(logsPage * PAGE_SIZE, (logsPage + 1) * PAGE_SIZE);
                   return isLogsRefreshing ? (
                     <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -1509,7 +1835,7 @@ const InventoryPage = () => {
                     </div>
                   ) : (
                     <div className="space-y-6">
-                      {otpRequests.length > 0 && (
+                      {!isMaster && otpRequests.length > 0 && (
                         <div className="px-5 pt-4">
                           <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2">OTP Cancellation Approval Trail</h3>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1545,7 +1871,23 @@ const InventoryPage = () => {
                           </div>
                         </div>
                       )}
-                      <InventoryLogsTable logs={paged} projectMap={projectMap} />
+                      <InventoryLogsTable logs={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
+                      {sortedLogs.length > PAGE_SIZE && (
+                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                            Showing {logsPage * PAGE_SIZE + 1}–{Math.min((logsPage + 1) * PAGE_SIZE, sortedLogs.length)} of {sortedLogs.length} Logs
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setLogsPage((p) => Math.max(0, p - 1))} disabled={logsPage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Prev
+                            </button>
+                            <span className="text-xs font-bold px-2">{logsPage + 1} / {totalPages}</span>
+                            <button onClick={() => setLogsPage((p) => Math.min(totalPages - 1, p + 1))} disabled={logsPage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Next
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -1593,7 +1935,14 @@ const InventoryPage = () => {
         allMaterials={masterMaterials}
       />
       <ViewMaterialModal isOpen={isViewMaterialModalOpen} onClose={() => setIsViewMaterialModalOpen(false)} material={selectedMaterial} projectsList={projectList} />
-      <MaterialTransactionsModal isOpen={isTransactionsModalOpen} onClose={() => setIsTransactionsModalOpen(false)} material={selectedMaterial} projectsList={projectList} />
+      <MaterialTransactionsModal
+        isOpen={isTransactionsModalOpen}
+        onClose={() => setIsTransactionsModalOpen(false)}
+        material={selectedMaterial}
+        projectsList={projectList}
+        onReverseUsage={(log) => setReverseUsageTarget(log)}
+        refreshTrigger={transactionsRefreshTrigger}
+      />
       <PriceHistoryModal isOpen={isPriceHistoryModalOpen} onClose={() => setIsPriceHistoryModalOpen(false)} material={selectedMaterial} />
       <TransferMaterialModal
         isOpen={isTransferModalOpen}
@@ -1709,10 +2058,11 @@ const InventoryPage = () => {
         projects={projectList}
         inventory={inventory}
         existingRecords={dailyStocks}
-        onImport={async (rows) => {
-          const cnt = await materialService.bulkUploadDailyStock(rows);
+        onImport={async (rows, importToken) => {
+          const cnt = await materialService.bulkUploadDailyStock(rows, importToken);
           toast.success(`Imported ${cnt} daily stock records!`);
-          await fetchExtendedModules();
+          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+          await fetchExtendedModules(projFilter);
         }}
       />
       <CreateInwardModal
@@ -1730,10 +2080,19 @@ const InventoryPage = () => {
       />
       <ViewInwardModal
         isOpen={viewingInward !== null}
-        onClose={() => setViewingInward(null)}
+        onClose={() => {
+          setViewingInward(null);
+          setViewingInwardQcMode(false);
+        }}
         receipt={viewingInward}
         projectMap={projectMap}
         supplierMap={supplierMap}
+        initialQcMode={viewingInwardQcMode}
+        onQcPost={async (grnId, qcItems) => {
+          await materialService.qcPostInwardGRN(grnId, qcItems);
+          toast.success("GRN QC posted & stock updated!");
+          await fetchData();
+        }}
         onCancelWithOTP={(rec) =>
           setOtpCancelConfig({
             isOpen: true,
@@ -1741,6 +2100,7 @@ const InventoryPage = () => {
             entityId: rec.id,
             entityRef: rec.receipt_no,
             projectId: rec.receiving_project_id,
+            companyId: (rec as any).company_id || undefined,
           })
         }
       />
@@ -1757,7 +2117,79 @@ const InventoryPage = () => {
         projects={projectList}
         inventory={inventory}
         onSubmit={handleCreateOutward}
+        onBulkUploadCommitted={fetchData}
       />
+      {viewingOutward && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
+            <div className="px-6 py-5 border-b border-slate-100 bg-amber-50/60 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">{viewingOutward.issue_slip_no}</h2>
+                <p className="text-xs text-slate-500">
+                  {projectMap[viewingOutward.project_id] || `Site #${viewingOutward.project_id}`} • {viewingOutward.issue_date}
+                </p>
+              </div>
+              <button
+                onClick={() => setViewingOutward(null)}
+                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700"
+              >
+                Close
+              </button>
+            </div>
+            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Issued To</p>
+                  <p className="font-bold text-slate-900 mt-0.5">{viewingOutward.issued_to}</p>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Issue Type</p>
+                  <p className="font-bold text-slate-900 mt-0.5">{viewingOutward.issue_type || "SITE_CONSUMPTION"}</p>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Status</p>
+                  <p className="font-black text-amber-700 mt-0.5">{viewingOutward.status}</p>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Total Value</p>
+                  <p className="font-black text-slate-900 mt-0.5">{formatValuationCurrency(viewingOutward.total_value, maskPrices)}</p>
+                </div>
+              </div>
+              {viewingOutward.remarks && (
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Remarks</span>
+                  <span className="font-medium text-slate-800">{viewingOutward.remarks}</span>
+                </div>
+              )}
+              {viewingOutward.allocations && viewingOutward.allocations.length > 0 && (
+                <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-100 font-bold uppercase text-slate-700">FIFO Batch Allocations</div>
+                  <table className="w-full text-left">
+                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                      <tr>
+                        <th className="px-4 py-2">Batch ID</th>
+                        <th className="px-4 py-2 text-right">Allocated Qty</th>
+                        <th className="px-4 py-2 text-right">Unit Rate</th>
+                        <th className="px-4 py-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {viewingOutward.allocations.map((a) => (
+                        <tr key={a.id}>
+                          <td className="px-4 py-2 font-mono font-bold">#{a.batch_id}</td>
+                          <td className="px-4 py-2 text-right font-bold">{a.allocated_quantity}</td>
+                          <td className="px-4 py-2 text-right">{formatValuationCurrency(Number(a.unit_rate), maskPrices)}</td>
+                          <td className="px-4 py-2 text-right font-black">{formatValuationCurrency(Number(a.total_amount), maskPrices)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       <AdminOTPCancellationModal
         isOpen={otpCancelConfig.isOpen}
         onClose={() => setOtpCancelConfig((prev) => ({ ...prev, isOpen: false, existingRequest: null }))}
@@ -1765,16 +2197,22 @@ const InventoryPage = () => {
         entityId={otpCancelConfig.entityId}
         entityRef={otpCancelConfig.entityRef}
         projectId={otpCancelConfig.projectId}
+        companyId={otpCancelConfig.companyId}
         hasLinkedInwards={otpCancelConfig.hasLinkedInwards}
         existingRequest={otpCancelConfig.existingRequest}
-        onRequestOTP={async (type, eid, ref, reason, pid) => {
-          const res = await materialService.requestOTPCancellation(type, eid, ref, reason, "Admin", pid);
-          setOtpRequests((prev) => [res.request, ...prev]);
-          toast.success(`OTP ${res.generatedOtp} generated & sent to Admin.`);
+        onRequestOTP={async (type, eid, ref, reason, pid, compId) => {
+          const res = await materialService.requestOTPCancellation(type, eid, ref, reason, "Admin", pid, compId);
+          setOtpRequests((prev) => [res.request, ...prev.filter((r) => r.id !== res.request.id)]);
+          toast.success(
+            res.generatedOtp
+              ? `OTP ${res.generatedOtp} generated & sent to Admin.`
+              : res.message || "Cancellation OTP requested & dispatched to designated Checker."
+          );
           return res;
         }}
-        onVerifyOTP={async (reqId, otp, reason, expectedOtp) => {
-          await materialService.verifyOTPCancellation(reqId, otp, reason, expectedOtp, "Admin");
+        onVerifyOTP={async (reqId, otp, reason, expectedOtp, compId) => {
+          const updated = await materialService.verifyOTPCancellation(reqId, otp, reason, expectedOtp, "Admin", compId);
+          setOtpRequests((prev) => prev.map((r) => (r.id === reqId ? { ...r, ...updated } : r)));
           toast.success("Cancellation verified & stock reversal executed!");
           await fetchData();
         }}
@@ -1792,6 +2230,34 @@ const InventoryPage = () => {
         projectMap={projectMap}
         supplierMap={supplierMap}
         valuationMethod={valuationMethod}
+        maskPrices={maskPrices}
+      />
+      <AdminQRCodeModal
+        isOpen={qrModalConfig.isOpen}
+        onClose={() => setQrModalConfig((prev) => ({ ...prev, isOpen: false, qrBlob: null }))}
+        title={qrModalConfig.title}
+        subtitle={qrModalConfig.subtitle}
+        fileName={qrModalConfig.fileName}
+        qrBlob={qrModalConfig.qrBlob}
+        isLoading={qrModalConfig.isLoading}
+        error={qrModalConfig.error}
+      />
+      <AdminUsageReverseModal
+        isOpen={reverseUsageTarget !== null}
+        onClose={() => setReverseUsageTarget(null)}
+        log={reverseUsageTarget}
+        onConfirm={async (txId, payload, idempotencyKey) => {
+          const res = await materialService.reverseMaterialUsage(txId, payload, idempotencyKey);
+          toast.success(res?.message || "Material usage reversed & stock restored!");
+          setTransactionsRefreshTrigger((n) => n + 1);
+          await fetchData();
+        }}
+      />
+      <AdminProcurementAIModal
+        isOpen={isProcurementAIModalOpen}
+        onClose={() => setIsProcurementAIModalOpen(false)}
+        projects={projectList}
+        defaultProjectId={inventoryProjectId}
         maskPrices={maskPrices}
       />
     </>

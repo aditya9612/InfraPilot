@@ -1,18 +1,48 @@
-import React from "react";
+import React, { useState } from "react";
+import { Eye, ClipboardCheck, RefreshCw, X, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
 import type { DailyStockRecord } from "../../../types/material";
+import { materialService } from "../../../services/materialService";
 import { formatValuationCurrency } from "../../../utils/stockValuationUtils";
 
 interface DailyStockTableProps {
   records: DailyStockRecord[];
   projectMap: Record<number, string>;
   maskPrices?: boolean;
+  onViewDetails?: (dsrId: number) => Promise<DailyStockRecord>;
+  onReview?: (dsrId: number, payload: { review_outcome: string; review_notes?: string | null }) => Promise<void>;
+  onRecount?: (dsrId: number, payload: { new_physical_count: number; recount_notes?: string | null }) => Promise<void>;
 }
+
+const REVIEW_OUTCOMES = [
+  { value: "ACCEPT_VARIANCE", label: "Accept Variance & Reconcile" },
+  { value: "APPROVED", label: "Approve Stock Adjustment" },
+  { value: "AUDITED", label: "Mark Physically Audited" },
+  { value: "RECOUNT_REQUIRED", label: "Request Recount" },
+  { value: "REJECTED", label: "Reject Entry" },
+];
 
 const DailyStockTable: React.FC<DailyStockTableProps> = ({
   records,
   projectMap,
   maskPrices = false,
+  onViewDetails,
+  onReview,
+  onRecount,
 }) => {
+  const [detailRecord, setDetailRecord] = useState<DailyStockRecord | null>(null);
+  const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null);
+
+  const [reviewTarget, setReviewTarget] = useState<DailyStockRecord | null>(null);
+  const [reviewOutcome, setReviewOutcome] = useState<string>("ACCEPT_VARIANCE");
+  const [reviewNotes, setReviewNotes] = useState<string>("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  const [recountTarget, setRecountTarget] = useState<DailyStockRecord | null>(null);
+  const [newPhysicalCount, setNewPhysicalCount] = useState<string>("0");
+  const [recountNotes, setRecountNotes] = useState<string>("");
+  const [recountSubmitting, setRecountSubmitting] = useState(false);
+
   const getSourceBadge = (source: DailyStockRecord["entry_source"]) => {
     switch (source) {
       case "AUTO_TX":
@@ -28,62 +58,513 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
     }
   };
 
+  const getStatusBadge = (status?: string) => {
+    const s = String(status || "").toUpperCase();
+    if (s === "APPROVED" || s === "REVIEWED" || s === "RECONCILED" || s === "MATCHED") {
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    }
+    if (s === "REJECTED") {
+      return "bg-rose-50 text-rose-700 border-rose-200";
+    }
+    if (s.includes("VARIANCE") || s.includes("PENDING") || s.includes("RECOUNT")) {
+      return "bg-amber-50 text-amber-700 border-amber-200";
+    }
+    return "bg-slate-100 text-slate-700 border-slate-200";
+  };
+
+  const handleOpenDetails = async (rec: DailyStockRecord) => {
+    setLoadingDetailId(rec.id);
+    try {
+      const detailed = onViewDetails
+        ? await onViewDetails(rec.id)
+        : await materialService.getDailyStockById(rec.id);
+      setDetailRecord({
+        ...rec,
+        ...detailed,
+        material_name:
+          detailed.material_name && !detailed.material_name.startsWith("Material #")
+            ? detailed.material_name
+            : rec.material_name,
+        unit: detailed.unit || rec.unit,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load daily stock record details.");
+    } finally {
+      setLoadingDetailId(null);
+    }
+  };
+
+  const handleOpenReview = (rec: DailyStockRecord) => {
+    setReviewTarget(rec);
+    setReviewOutcome(rec.review_outcome || "ACCEPT_VARIANCE");
+    setReviewNotes("");
+  };
+
+  const handleOpenRecount = (rec: DailyStockRecord) => {
+    setRecountTarget(rec);
+    setNewPhysicalCount(String(rec.physical_count ?? rec.closing_stock ?? 0));
+    setRecountNotes("");
+  };
+
+  const handleSubmitRecount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recountTarget) return;
+    const countNum = Number(newPhysicalCount);
+    if (isNaN(countNum) || countNum < 0) {
+      toast.error("Please enter a valid non-negative physical count.");
+      return;
+    }
+    setRecountSubmitting(true);
+    try {
+      if (onRecount) {
+        await onRecount(recountTarget.id, {
+          new_physical_count: countNum,
+          recount_notes: recountNotes.trim() || null,
+        });
+      } else {
+        await materialService.recountDailyStock(recountTarget.id, {
+          new_physical_count: countNum,
+          recount_notes: recountNotes.trim() || null,
+        });
+      }
+      toast.success(`Recount submitted for ${recountTarget.reconciliation_number || `DSR #${recountTarget.id}`}.`);
+      setRecountTarget(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit recount.");
+    } finally {
+      setRecountSubmitting(false);
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    setReviewSubmitting(true);
+    try {
+      if (onReview) {
+        await onReview(reviewTarget.id, {
+          review_outcome: reviewOutcome,
+          review_notes: reviewNotes.trim() || null,
+        });
+      } else {
+        await materialService.reviewDailyStock(reviewTarget.id, {
+          review_outcome: reviewOutcome,
+          review_notes: reviewNotes.trim() || null,
+        });
+      }
+      toast.success(`DSR ${reviewTarget.reconciliation_number || `#${reviewTarget.id}`} reviewed successfully.`);
+      setReviewTarget(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to review daily stock record.");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
   return (
-    <div className="overflow-x-auto min-h-[300px]">
-      <table className="w-full text-left whitespace-nowrap">
-        <thead>
-          <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-            <th className="px-5 py-4 font-bold text-slate-800">Date</th>
-            <th className="px-5 py-4 font-bold text-slate-800">Site</th>
-            <th className="px-5 py-4 font-bold text-slate-800">Material</th>
-            <th className="px-5 py-4 text-right font-bold text-slate-800">Opening</th>
-            <th className="px-5 py-4 text-right font-bold text-slate-800">+ Inward</th>
-            <th className="px-5 py-4 text-right font-bold text-slate-800">- Outward</th>
-            <th className="px-5 py-4 text-right font-bold text-slate-800">Adj.</th>
-            <th className="px-5 py-4 text-right font-bold text-slate-800">Closing</th>
-            <th className="px-5 py-4 text-right font-bold text-slate-800">Closing Value</th>
-            <th className="px-5 py-4 font-bold text-slate-800">Source & Notes</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 text-sm">
-          {records.map((rec) => (
-            <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
-              <td className="px-5 py-3.5 font-bold text-slate-800 text-xs">{rec.date}</td>
-              <td className="px-5 py-3.5 text-xs font-semibold text-slate-600">
-                {projectMap[rec.project_id] || rec.project_name || `Site #${rec.project_id}`}
-              </td>
-              <td className="px-5 py-3.5">
-                <p className="font-bold text-slate-900">{rec.material_name}</p>
-                {rec.material_code && <p className="text-[10px] font-mono text-slate-400">{rec.material_code}</p>}
-              </td>
-              <td className="px-5 py-3.5 text-right font-semibold text-slate-700">{rec.opening_stock}</td>
-              <td className="px-5 py-3.5 text-right font-bold text-emerald-600">+{rec.inward_qty}</td>
-              <td className="px-5 py-3.5 text-right font-bold text-rose-600">-{rec.outward_qty}</td>
-              <td className="px-5 py-3.5 text-right font-semibold text-amber-600">{rec.adjustment_qty || 0}</td>
-              <td className="px-5 py-3.5 text-right font-black text-slate-900">
-                {rec.closing_stock} <span className="text-[10px] font-normal text-slate-400">{rec.unit}</span>
-              </td>
-              <td className="px-5 py-3.5 text-right font-bold text-primary">
-                {formatValuationCurrency(rec.closing_value, maskPrices)}
-              </td>
-              <td className="px-5 py-3.5">
-                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getSourceBadge(rec.entry_source)}`}>
-                  {rec.entry_source.replace(/_/g, " ")}
+    <>
+      <div className="overflow-x-auto min-h-[300px]">
+        <table className="w-full text-left whitespace-nowrap">
+          <thead>
+            <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+              <th className="px-5 py-4 font-bold text-slate-800">Date</th>
+              <th className="px-5 py-4 font-bold text-slate-800">Site</th>
+              <th className="px-5 py-4 font-bold text-slate-800">Material</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">Opening / Book</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">+ Inward</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">- Outward</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">Variance / Adj.</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">Physical / Closing</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">Closing Value</th>
+              <th className="px-5 py-4 font-bold text-slate-800">Status & Source</th>
+              <th className="px-5 py-4 text-right font-bold text-slate-800">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-sm">
+            {records.map((rec) => (
+              <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
+                <td className="px-5 py-3.5">
+                  <p className="font-bold text-slate-800 text-xs">{rec.date || rec.reconciliation_date}</p>
+                  {rec.reconciliation_number && (
+                    <p className="text-[10px] font-mono text-slate-400">{rec.reconciliation_number}</p>
+                  )}
+                </td>
+                <td className="px-5 py-3.5 text-xs font-semibold text-slate-600">
+                  {projectMap[rec.project_id] || rec.project_name || `Site #${rec.project_id}`}
+                </td>
+                <td className="px-5 py-3.5">
+                  <p className="font-bold text-slate-900">{rec.material_name}</p>
+                  {rec.material_code && <p className="text-[10px] font-mono text-slate-400">{rec.material_code}</p>}
+                </td>
+                <td className="px-5 py-3.5 text-right font-semibold text-slate-700">{rec.opening_stock}</td>
+                <td className="px-5 py-3.5 text-right font-bold text-emerald-600">+{rec.inward_qty}</td>
+                <td className="px-5 py-3.5 text-right font-bold text-rose-600">-{rec.outward_qty}</td>
+                <td className="px-5 py-3.5 text-right font-semibold text-amber-600">
+                  {rec.variance ?? rec.adjustment_qty ?? 0}
+                </td>
+                <td className="px-5 py-3.5 text-right font-black text-slate-900">
+                  {rec.closing_stock} <span className="text-[10px] font-normal text-slate-400">{rec.unit}</span>
+                </td>
+                <td className="px-5 py-3.5 text-right font-bold text-primary">
+                  {formatValuationCurrency(rec.closing_value, maskPrices)}
+                </td>
+                <td className="px-5 py-3.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {rec.status && (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getStatusBadge(rec.status)}`}>
+                        {rec.status.replace(/_/g, " ")}
+                      </span>
+                    )}
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getSourceBadge(rec.entry_source)}`}>
+                      {rec.entry_source.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                  {(rec.remarks || rec.notes) && (
+                    <p className="text-[11px] text-slate-500 mt-0.5 max-w-[200px] truncate">{rec.remarks || rec.notes}</p>
+                  )}
+                </td>
+                <td className="px-5 py-3.5 text-right">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDetails(rec)}
+                      disabled={loadingDetailId === rec.id}
+                      className="p-1.5 text-slate-500 hover:text-primary hover:bg-blue-50 rounded-lg transition-colors"
+                      title="View DSR Details"
+                    >
+                      {loadingDetailId === rec.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRecount(rec)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold transition-colors"
+                      title="Submit Physical Recount"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Recount
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenReview(rec)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold transition-colors"
+                      title="Review / Approve Reconciliation"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      Review
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {records.length === 0 && (
+              <tr>
+                <td colSpan={11} className="py-12 text-center text-slate-400 font-bold">
+                  No daily stock entries recorded yet.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* DSR Detail Modal (GET /api/v1/daily-stock/{dsr_id}) */}
+      {detailRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">
+                  Daily Stock Reconciliation {detailRecord.reconciliation_number || `#${detailRecord.id}`}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {projectMap[detailRecord.project_id] || `Site #${detailRecord.project_id}`} • {detailRecord.reconciliation_date || detailRecord.date}
+                </p>
+              </div>
+              <button onClick={() => setDetailRecord(null)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">System Book</p>
+                  <p className="text-base font-black text-slate-900 mt-0.5">
+                    {detailRecord.system_book_stock ?? detailRecord.opening_stock}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                  <p className="text-[10px] font-bold text-blue-600 uppercase">Physical Count</p>
+                  <p className="text-base font-black text-blue-900 mt-0.5">
+                    {detailRecord.physical_count ?? detailRecord.closing_stock}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                  <p className="text-[10px] font-bold text-amber-700 uppercase">Variance</p>
+                  <p className="text-base font-black text-amber-900 mt-0.5">
+                    {detailRecord.variance ?? detailRecord.adjustment_qty ?? 0}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <p className="text-[10px] font-bold text-emerald-700 uppercase">Status (v{detailRecord.version ?? 1})</p>
+                  <p className="text-xs font-black text-emerald-900 mt-1 uppercase">
+                    {detailRecord.status || "RECORDED"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                <div>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Material</span>
+                  <span className="font-bold text-slate-900">{detailRecord.material_name}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Review Outcome</span>
+                  <span className="font-bold text-slate-900">{detailRecord.review_outcome || "Pending Review"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Remarks</span>
+                  <span className="font-medium text-slate-700">{detailRecord.remarks || detailRecord.notes || "—"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Reviewed At</span>
+                  <span className="font-medium text-slate-700">
+                    {detailRecord.reviewed_at ? new Date(detailRecord.reviewed_at).toLocaleString("en-IN") : "—"}
+                  </span>
+                </div>
+              </div>
+
+              {detailRecord.recounts && detailRecord.recounts.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2">Recount History</h4>
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-700 font-bold uppercase">
+                        <tr>
+                          <th className="px-3 py-2">Ver</th>
+                          <th className="px-3 py-2 text-right">Previous</th>
+                          <th className="px-3 py-2 text-right">New Count</th>
+                          <th className="px-3 py-2 text-right">Variance</th>
+                          <th className="px-3 py-2">Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {detailRecord.recounts.map((rc) => (
+                          <tr key={rc.id}>
+                            <td className="px-3 py-2 font-mono font-bold">v{rc.version}</td>
+                            <td className="px-3 py-2 text-right">{rc.previous_count}</td>
+                            <td className="px-3 py-2 text-right font-bold">{rc.new_count}</td>
+                            <td className="px-3 py-2 text-right font-bold text-amber-700">{rc.variance}</td>
+                            <td className="px-3 py-2 text-slate-600">{rc.recount_notes || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rec = detailRecord;
+                    setDetailRecord(null);
+                    handleOpenRecount(rec);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-4 h-4" /> Recount
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rec = detailRecord;
+                    setDetailRecord(null);
+                    handleOpenReview(rec);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 flex items-center gap-1.5"
+                >
+                  <ClipboardCheck className="w-4 h-4" /> Review This Record
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailRecord(null)}
+                className="px-5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DSR Recount Modal (POST /api/v1/daily-stock/{dsr_id}/recount) */}
+      {recountTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 bg-amber-50/70 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <RefreshCw className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Submit Physical Recount</h3>
+                  <p className="text-xs text-slate-600">
+                    {recountTarget.reconciliation_number || `DSR #${recountTarget.id}`} • {recountTarget.material_name}
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setRecountTarget(null)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitRecount} className="p-6 space-y-4">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-center justify-between">
+                <span>Book: <strong>{recountTarget.system_book_stock ?? recountTarget.opening_stock}</strong></span>
+                <span>Previous Count: <strong>{recountTarget.physical_count ?? recountTarget.closing_stock}</strong></span>
+                <span>Ver: <strong>v{recountTarget.version ?? 1}</strong></span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
+                  New Physical Count <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  required
+                  value={newPhysicalCount}
+                  onChange={(e) => setNewPhysicalCount(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-slate-900 outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
+                  Recount Notes (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={recountNotes}
+                  onChange={(e) => setRecountNotes(e.target.value)}
+                  placeholder="Reason for physical recount..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRecountTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={recountSubmitting}
+                  className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-md shadow-amber-600/20 disabled:opacity-50"
+                >
+                  {recountSubmitting ? "Submitting..." : "Submit Recount"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DSR Review Modal (POST /api/v1/daily-stock/{dsr_id}/review) */}
+      {reviewTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 bg-indigo-50/70 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Review Daily Stock</h3>
+                  <p className="text-xs text-slate-600">
+                    {reviewTarget.reconciliation_number || `DSR #${reviewTarget.id}`} • {reviewTarget.material_name}
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setReviewTarget(null)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReview} className="p-6 space-y-4">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Book: <strong>{reviewTarget.system_book_stock ?? reviewTarget.opening_stock}</strong> • Physical:{" "}
+                  <strong>{reviewTarget.physical_count ?? reviewTarget.closing_stock}</strong> • Variance:{" "}
+                  <strong>{reviewTarget.variance ?? reviewTarget.adjustment_qty ?? 0}</strong>
                 </span>
-                {rec.notes && <p className="text-[11px] text-slate-500 mt-0.5 max-w-[200px] truncate">{rec.notes}</p>}
-              </td>
-            </tr>
-          ))}
-          {records.length === 0 && (
-            <tr>
-              <td colSpan={10} className="py-12 text-center text-slate-400 font-bold">
-                No daily stock entries recorded yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
+                  Review Outcome <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={reviewOutcome}
+                  onChange={(e) => setReviewOutcome(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-indigo-500"
+                >
+                  {REVIEW_OUTCOMES.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
+                  Review Notes (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  placeholder="Enter checker remarks or variance justification..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReviewTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reviewSubmitting}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 disabled:opacity-50"
+                >
+                  {reviewSubmitting ? "Submitting..." : "Submit Review"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
   );
 };
 

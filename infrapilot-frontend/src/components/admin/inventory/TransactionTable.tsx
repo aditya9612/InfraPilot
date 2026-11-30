@@ -1,15 +1,17 @@
 import React from "react";
-import { ArrowDownLeft, ArrowUpRight, ShoppingCart, Activity } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ShoppingCart, Activity, RotateCcw } from "lucide-react";
 import type { MaterialLog } from "../../../types/material";
 
 interface TransactionTableProps {
     transactions: MaterialLog[];
     projectMap?: Record<number, string>;
+    onReverseUsage?: (log: MaterialLog) => void;
 }
 
 const TransactionTable: React.FC<TransactionTableProps> = ({
     transactions,
-    projectMap = {}
+    projectMap = {},
+    onReverseUsage,
 }) => {
     const getTypeConfig = (type: string) => {
         switch (type) {
@@ -33,6 +35,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
                         <th className="px-6 py-4">Quantity</th>
                         <th className="px-6 py-4">Amount</th>
                         <th className="px-6 py-4">Date</th>
+                        {onReverseUsage && <th className="px-6 py-4 text-right">Actions</th>}
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -69,12 +72,27 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
                                         hour: '2-digit', minute: '2-digit'
                                     })}
                                 </td>
+                                {onReverseUsage && (
+                                    <td className="px-6 py-4 text-right">
+                                        {t.type === "USAGE" ? (
+                                            <button
+                                                onClick={() => onReverseUsage(t)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-bold transition-colors"
+                                                title="Reverse Usage Transaction"
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5" /> Reverse
+                                            </button>
+                                        ) : (
+                                            <span className="text-xs text-slate-300">—</span>
+                                        )}
+                                    </td>
+                                )}
                             </tr>
                         );
                     })}
                     {transactions.length === 0 && (
                         <tr>
-                            <td colSpan={7} className="py-12 text-center text-slate-400">
+                            <td colSpan={onReverseUsage ? 8 : 7} className="py-12 text-center text-slate-400">
                                 No transactions found for this project.
                             </td>
                         </tr>

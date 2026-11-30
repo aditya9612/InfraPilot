@@ -9,11 +9,37 @@ interface AdminOTPCancellationModalProps {
   entityId: number;
   entityRef: string;
   projectId?: number;
+  companyId?: number;
   hasLinkedInwards?: boolean;
   existingRequest?: OTPCancellationRequest | null;
-  onRequestOTP: (entityType: "PO" | "INWARD" | "OUTWARD", entityId: number, entityRef: string, reason: string, projectId?: number) => Promise<{ request: OTPCancellationRequest; generatedOtp: string }>;
-  onVerifyOTP: (requestId: number, otp: string, reason: string, expectedOtp?: string) => Promise<void>;
+  onRequestOTP: (
+    entityType: "PO" | "INWARD" | "OUTWARD",
+    entityId: number,
+    entityRef: string,
+    reason: string,
+    projectId?: number,
+    companyId?: number
+  ) => Promise<{ request: OTPCancellationRequest; generatedOtp?: string; message?: string }>;
+  onVerifyOTP: (
+    requestId: number,
+    otp: string,
+    reason: string,
+    expectedOtp?: string,
+    companyId?: number
+  ) => Promise<void>;
 }
+
+const extractModalError = (err: any, fallback: string): string => {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail.map((d: any) => d?.msg || String(d)).join(", ");
+  }
+  if (typeof err?.response?.data?.message === "string" && err.response.data.message.trim()) {
+    return err.response.data.message;
+  }
+  return err?.message || fallback;
+};
 
 const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
   isOpen,
@@ -22,6 +48,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
   entityId,
   entityRef,
   projectId,
+  companyId,
   hasLinkedInwards = false,
   existingRequest = null,
   onRequestOTP,
@@ -32,6 +59,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
   const [otp, setOtp] = useState("");
   const [activeRequest, setActiveRequest] = useState<OTPCancellationRequest | null>(null);
   const [generatedOtpHint, setGeneratedOtpHint] = useState("");
+  const [dispatchMessage, setDispatchMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -43,11 +71,13 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
       setActiveRequest(existingRequest);
       setReason(existingRequest.reason);
       setGeneratedOtpHint(existingRequest.otp_hint || "");
+      setDispatchMessage(existingRequest.message || "");
       setStep("otp");
     } else {
       setActiveRequest(null);
       setReason("");
       setGeneratedOtpHint("");
+      setDispatchMessage("");
       setStep("reason");
     }
   }, [isOpen, existingRequest]);
@@ -67,12 +97,13 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
 
     setSubmitting(true);
     try {
-      const res = await onRequestOTP(entityType, entityId, entityRef, reason.trim(), projectId);
+      const res = await onRequestOTP(entityType, entityId, entityRef, reason.trim(), projectId, companyId);
       setActiveRequest(res.request);
-      setGeneratedOtpHint(res.generatedOtp);
+      setGeneratedOtpHint(res.generatedOtp || res.request?.otp_hint || "");
+      setDispatchMessage(res.message || res.request?.message || "");
       setStep("otp");
     } catch (err: any) {
-      setErrorMsg(err?.message || "Failed to generate cancellation OTP.");
+      setErrorMsg(extractModalError(err, "Failed to generate cancellation OTP."));
     } finally {
       setSubmitting(false);
     }
@@ -89,10 +120,16 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
 
     setSubmitting(true);
     try {
-      await onVerifyOTP(activeRequest.id, otp.trim(), reason.trim(), generatedOtpHint);
+      await onVerifyOTP(
+        activeRequest.id,
+        otp.trim(),
+        reason.trim(),
+        generatedOtpHint || undefined,
+        activeRequest.company_id ?? companyId
+      );
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || "Invalid OTP code.");
+      setErrorMsg(extractModalError(err, "Invalid OTP code."));
     } finally {
       setSubmitting(false);
     }
@@ -144,7 +181,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
               {step === "reason" ? (
                 <form onSubmit={handleRequestOTP} className="space-y-4">
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
-                    Cancelling this {entityType} marks its status as <strong>Pending Admin OTP Approval</strong> and notifies the Admin with a 6-digit verification code.
+                    Cancelling this {entityType} sends an OTP request (<span className="font-mono font-bold">/cancellation/request-otp</span>) and dispatches a 6-digit code to designated Checkers.
                   </div>
 
                   <div>
@@ -179,8 +216,11 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
                   <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs space-y-1">
                     <div className="flex items-center gap-1.5 font-bold">
                       <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                      <span>OTP Dispatched to Admin</span>
+                      <span>OTP Dispatched to Checker (Request #{activeRequest?.id})</span>
                     </div>
+                    <p className="text-[11px] text-blue-800">
+                      {dispatchMessage || "Check the Checker's notification/email for the 6-digit verification OTP."}
+                    </p>
                     {generatedOtpHint && (
                       <p className="font-mono text-xs bg-white/80 px-2.5 py-1 rounded border border-blue-200 w-fit mt-1">
                         Verification Code: <strong className="tracking-widest text-primary">{generatedOtpHint}</strong>

@@ -1,4 +1,4 @@
-import { Edit2, PlusCircle, MinusCircle, Trash2, Eye, History, TrendingUp, Sliders } from "lucide-react";
+import { Edit2, PlusCircle, MinusCircle, Trash2, Eye, History, TrendingUp, Sliders, QrCode } from "lucide-react";
 import type { Material, InwardReceipt, ValuationMethod } from "../../../types/material";
 import { computeMaterialValuation, formatValuationCurrency } from "../../../utils/stockValuationUtils";
 
@@ -12,6 +12,7 @@ interface InventoryTableProps {
   onTransactions: (material: Material) => void;
   onPriceHistory: (material: Material) => void;
   onConfigureThreshold?: (material: Material) => void;
+  onDownloadQR?: (material: Material) => void;
   onEdit: (material: Material) => void;
   onPurchase: (material: Material) => void;
   onUsage: (material: Material) => void;
@@ -28,6 +29,7 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
   onTransactions,
   onPriceHistory,
   onConfigureThreshold,
+  onDownloadQR,
   onEdit,
   onPurchase,
   onUsage,
@@ -121,6 +123,15 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
                     >
                       <Eye className="w-4 h-4" strokeWidth={1.5} />
                     </button>
+                    {onDownloadQR && (
+                      <button
+                        onClick={() => onDownloadQR(item)}
+                        className="p-1.5 text-slate-400 hover:text-violet-600 hover:bg-violet-50 rounded-lg transition-all duration-200"
+                        title="Generate Material QR Code"
+                      >
+                        <QrCode className="w-4 h-4" strokeWidth={1.5} />
+                      </button>
+                    )}
                     {onConfigureThreshold && (
                       <button
                         onClick={() => onConfigureThreshold(item)}
