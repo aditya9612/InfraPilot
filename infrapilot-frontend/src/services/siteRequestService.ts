@@ -39,6 +39,7 @@ export interface ConvertSiteRequestToPOPayload {
     rate?: number;
     quantity?: number;
     po_number?: string;
+    overrun_reason?: string | null;
     items?: Array<{
         site_request_item_id?: number;
         material_master_id?: number;

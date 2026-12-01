@@ -165,6 +165,7 @@ export interface PurchaseOrder {
   delivery_date?: string;
   payment_terms?: string;
   notes?: string;
+  overrun_reason?: string | null;
   attachment_url?: string;
   items?: POLineItem[];
   status: POStatus;
@@ -189,6 +190,7 @@ export interface POCreate {
   delivery_date?: string;
   payment_terms?: string;
   notes?: string;
+  overrun_reason?: string | null;
   status?: POStatus;
   items?: Omit<POLineItem, 'id' | 'received_qty' | 'pending_balance_qty'>[];
 }
@@ -243,8 +245,8 @@ export interface CreateInwardPayload {
   po_id?: number | null;
   supplier_id: number;
   receiving_project_id: number;
-  challan_no: string;
-  delivery_date: string;
+  challan_no?: string;
+  delivery_date?: string;
   vehicle_no?: string;
   idempotency_key?: string;
   remarks?: string;
@@ -494,7 +496,7 @@ export interface StockLedgerEntry {
 
 export interface OTPCancellationRequest {
   id: number;
-  entity_type: 'PO' | 'INWARD' | 'OUTWARD';
+  entity_type: 'PO' | 'INWARD' | 'OUTWARD' | 'DAILY_STOCK';
   entity_id: number;
   entity_ref: string;
   project_id?: number;

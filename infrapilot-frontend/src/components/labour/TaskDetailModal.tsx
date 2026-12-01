@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-    X, FileText, User, Calendar, Clock, CheckSquare, 
-    History, MessageSquare, Play, 
+import {
+    X, FileText, User, Calendar, Clock, CheckSquare,
+    History, MessageSquare, Play,
     MoreHorizontal, Paperclip, Send, Volume2, Info
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -82,7 +82,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
         try {
             let backendStatus = localStatusVal;
             if (localStatusVal === 'Planned') backendStatus = 'Pending';
-            
+
             await onUpdateStatus(task.id, backendStatus);
             setDetailedTask(prev => prev ? { ...prev, status: localStatusVal as any } : null);
         } catch (e) {
@@ -273,7 +273,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
             {/* Task Actions (Update Status & Create Comment Buttons) */}
             <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Task Actions</span>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Update Status Actions */}
                     <div className="space-y-2">
@@ -355,11 +355,10 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
                     </div>
                     <div className="flex-1">
                         <span className="text-xs font-black text-slate-800 block mb-3">Priority</span>
-                        <span className={`px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                            task.priority === 'High' ? 'bg-rose-500 text-white' : 
-                            task.priority === 'Medium' ? 'bg-amber-500 text-white' : 
-                            'bg-blue-500 text-white'
-                        }`}>
+                        <span className={`px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${task.priority === 'High' ? 'bg-rose-500 text-white' :
+                            task.priority === 'Medium' ? 'bg-amber-500 text-white' :
+                                'bg-blue-500 text-white'
+                            }`}>
                             {task.priority || 'LOW'}
                         </span>
                     </div>
@@ -400,12 +399,11 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
                     </div>
                 </div>
                 <div className="flex items-center gap-2 px-1">
-                    <div className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                        task.status === 'Completed' ? 'bg-emerald-500' : 
-                        task.status === 'In Progress' ? 'bg-blue-500' : 
-                        task.status === 'Hold' ? 'bg-amber-500' : 
-                        'bg-slate-400'
-                    }`} />
+                    <div className={`w-2 h-2 rounded-full flex-shrink-0 ${task.status === 'Completed' ? 'bg-emerald-500' :
+                        task.status === 'In Progress' ? 'bg-blue-500' :
+                            task.status === 'Hold' ? 'bg-amber-500' :
+                                'bg-slate-400'
+                        }`} />
                     {onUpdateStatus ? (
                         <select
                             value={task.status === 'Pending' ? 'Planned' : task.status}
@@ -542,8 +540,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
                             <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
                                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-3">Instruction Image</span>
                                 <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-50 border border-slate-100 group">
-                                    <img 
-                                        src={task.imageUrl} 
+                                    <img
+                                        src={task.imageUrl}
                                         alt="Instruction"
                                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                                     />
@@ -638,9 +636,9 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
 
             {/* Chat Input */}
             <div className="relative group">
-                <input 
-                    type="text" 
-                    placeholder="Type a message..." 
+                <input
+                    type="text"
+                    placeholder="Type a message..."
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleAddComment()}
@@ -649,7 +647,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
                 <button className="absolute left-4 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 transition-colors">
                     <Paperclip className="w-5 h-5" />
                 </button>
-                <button 
+                <button
                     onClick={handleAddComment}
                     disabled={isSubmitting || !newComment.trim()}
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-[#0062ff] hover:bg-blue-700 text-white rounded-full flex items-center justify-center transition-all shadow-lg shadow-blue-200 disabled:bg-slate-300 disabled:shadow-none"
@@ -685,11 +683,10 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
-                            className={`px-6 py-2.5 rounded-t-xl text-sm font-bold transition-all ${
-                                activeTab === tab 
-                                    ? 'bg-white text-slate-800 shadow-[0_-4px_10px_-5px_rgba(0,0,0,0.1)]' 
-                                    : 'text-slate-400 hover:text-slate-600'
-                            }`}
+                            className={`px-6 py-2.5 rounded-t-xl text-sm font-bold transition-all ${activeTab === tab
+                                ? 'bg-white text-slate-800 shadow-[0_-4px_10px_-5px_rgba(0,0,0,0.1)]'
+                                : 'text-slate-400 hover:text-slate-600'
+                                }`}
                         >
                             {tab}
                         </button>

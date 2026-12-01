@@ -4,6 +4,7 @@ import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
 import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
+import { formatApiError } from '../../utils/apiError';
 import { settingsService } from '../../services/settingsService';
 import { projectService } from '../../services/projectService';
 import type { UserProfile, UserSettings, UpdateProfileRequest, UpdateSettingsRequest } from '../../types/settings';
@@ -282,10 +283,10 @@ const LabourSettingsPage: React.FC = () => {
             await fetchData(); // Refresh local state
         } catch (error: any) {
             console.error("Save failed:", error);
-            const errorData = error.response?.data;
-            const errorMessage = typeof errorData === 'string'
-                ? errorData
-                : (errorData?.message || errorData?.detail || error.message);
+
+
+
+            const errorMessage = formatApiError(error, 'Failed to update profile');
 
             toast.error(`Failed to save: ${errorMessage}`, { id: saveToast, duration: 5000 });
         } finally {

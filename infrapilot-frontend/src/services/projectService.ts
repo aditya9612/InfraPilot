@@ -756,10 +756,20 @@ export const projectService = {
             try {
               const mems = await projectService.getProjectMembers(p.id);
               const memberList = Array.isArray(mems) ? mems : (mems?.items || mems?.data || []);
+              const directPmIds = [
+                p?.project_manager_id,
+                p?.manager_id,
+                p?.assigned_manager_id,
+                p?.project_manager?.id,
+                p?.manager?.id,
+              ].filter((v) => v != null).map((v) => Number(v));
+              const nestedManagers = Array.isArray(p?.project_managers) ? p.project_managers : [];
               const isAssigned =
                 (p?.client_id != null && Number(p?.client_id) === Number(userId)) ||
                 (p?.client?.id != null && Number(p?.client?.id) === Number(userId)) ||
                 (p?.owner_id != null && Number(p?.owner_id) === Number(userId)) ||
+                directPmIds.includes(Number(userId)) ||
+                nestedManagers.some((m: any) => Number(m?.user_id ?? m?.id ?? m) === Number(userId)) ||
                 memberList.some((m: any) =>
                   String(m?.user_id) === String(userId) ||
                   String(m?.user?.id) === String(userId) ||

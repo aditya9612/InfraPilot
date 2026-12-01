@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Eye, ClipboardCheck, RefreshCw, X, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { Eye, ClipboardCheck, RefreshCw, X, CheckCircle2, AlertTriangle, Loader2, ShieldAlert, KeyRound } from "lucide-react";
 import toast from "react-hot-toast";
 import type { DailyStockRecord } from "../../../types/material";
 import { materialService } from "../../../services/materialService";
@@ -12,6 +12,8 @@ interface DailyStockTableProps {
   onViewDetails?: (dsrId: number) => Promise<DailyStockRecord>;
   onReview?: (dsrId: number, payload: { review_outcome: string; review_notes?: string | null }) => Promise<void>;
   onRecount?: (dsrId: number, payload: { new_physical_count: number; recount_notes?: string | null }) => Promise<void>;
+  onCancelWithOTP?: (rec: DailyStockRecord) => void;
+  onVerifyOTP?: (rec: DailyStockRecord) => void;
 }
 
 const REVIEW_OUTCOMES = [
@@ -29,6 +31,8 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
   onViewDetails,
   onReview,
   onRecount,
+  onCancelWithOTP,
+  onVerifyOTP,
 }) => {
   const [detailRecord, setDetailRecord] = useState<DailyStockRecord | null>(null);
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null);
@@ -63,7 +67,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
     if (s === "APPROVED" || s === "REVIEWED" || s === "RECONCILED" || s === "MATCHED") {
       return "bg-emerald-50 text-emerald-700 border-emerald-200";
     }
-    if (s === "REJECTED") {
+    if (s === "REJECTED" || s === "CANCELLED") {
       return "bg-rose-50 text-rose-700 border-rose-200";
     }
     if (s.includes("VARIANCE") || s.includes("PENDING") || s.includes("RECOUNT")) {
@@ -256,6 +260,28 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                 <ClipboardCheck className="w-3.5 h-3.5" />
                 Review
               </button>
+              {onCancelWithOTP && String(rec.status || "").toUpperCase() !== "CANCELLED" && (
+                <button
+                  type="button"
+                  onClick={() => onCancelWithOTP(rec)}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 text-xs font-bold transition-colors"
+                  title="Generate Cancellation OTP"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  Cancel (OTP)
+                </button>
+              )}
+              {onVerifyOTP && String(rec.status || "").toUpperCase() !== "CANCELLED" && (
+                <button
+                  type="button"
+                  onClick={() => onVerifyOTP(rec)}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-bold transition-colors"
+                  title="Verify Cancellation OTP"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  Verify OTP
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -361,6 +387,27 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                       <ClipboardCheck className="w-3 h-3" />
                       Review
                     </button>
+                    {onCancelWithOTP && String(rec.status || "").toUpperCase() !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        onClick={() => onCancelWithOTP(rec)}
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                        title="Generate Cancellation OTP"
+                      >
+                        <ShieldAlert className="w-4 h-4" />
+                      </button>
+                    )}
+                    {onVerifyOTP && String(rec.status || "").toUpperCase() !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        onClick={() => onVerifyOTP(rec)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold transition-colors"
+                        title="Verify Cancellation OTP"
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        Verify OTP
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

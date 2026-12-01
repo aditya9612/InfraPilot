@@ -11,6 +11,7 @@ import type {
   ValuationMethod,
 } from "../../../types/material";
 import { materialService } from "../../../services/materialService";
+import { masterService } from "../../../services/masterService";
 import { computeMaterialValuation, formatValuationCurrency } from "../../../utils/stockValuationUtils";
 
 export type AdminReportKey =
@@ -32,6 +33,7 @@ interface AdminMaterialReportsModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialReport?: AdminReportKey;
+  initialProjectId?: number | "all";
   materials: Material[];
   pos: PurchaseOrder[];
   inwards: InwardReceipt[];
@@ -45,18 +47,18 @@ interface AdminMaterialReportsModalProps {
 }
 
 const REPORT_DEFS: Array<{ key: AdminReportKey; title: string; subtitle: string; apiReportType: string }> = [
-  { key: "overall_stock", title: "1. Stock Summary Report", subtitle: "GET /inventory/reports/stock-summary", apiReportType: "stock-summary" },
-  { key: "low_stock_alerts", title: "2. Low Stock Alerts", subtitle: "GET /inventory/reports/low-stock-alerts", apiReportType: "low-stock-alerts" },
-  { key: "batch_inventory", title: "3. Batch Inventory", subtitle: "GET /inventory/reports/batch-inventory", apiReportType: "batch-inventory" },
-  { key: "po_report", title: "4. PO Fulfillment", subtitle: "GET /inventory/reports/po-fulfillment", apiReportType: "po-fulfillment" },
-  { key: "inward_report", title: "5. GRN Register", subtitle: "GET /inventory/reports/grn-register", apiReportType: "grn-register" },
-  { key: "outward_report", title: "6. Issue Register", subtitle: "GET /inventory/reports/issue-register", apiReportType: "issue-register" },
-  { key: "daily_stock_variance", title: "7. Daily Stock Variance", subtitle: "GET /inventory/reports/daily-stock-variance", apiReportType: "daily-stock-variance" },
-  { key: "supplier_stock", title: "8. Supplier Stock Report", subtitle: "GET /inventory/reports/supplier-stock", apiReportType: "supplier-stock" },
-  { key: "daily_movement", title: "9. Daily Movement", subtitle: "GET /inventory/reports/daily-movement", apiReportType: "daily-movement" },
-  { key: "material_lifecycle", title: "10. Movement Register", subtitle: "GET /inventory/reports/movement-register", apiReportType: "movement-register" },
-  { key: "combined_movement", title: "11. Combined Movement", subtitle: "GET /inventory/reports/combined-movement", apiReportType: "combined-movement" },
-  { key: "audit_activity", title: "12. Inventory Audit Trail", subtitle: "GET /inventory/reports/audit-trail", apiReportType: "audit-trail" },
+  { key: "overall_stock", title: "1. Stock Summary Report", subtitle: "Current site-wise stock & valuation", apiReportType: "stock-summary" },
+  { key: "low_stock_alerts", title: "2. Low Stock Alerts", subtitle: "Materials below minimum threshold", apiReportType: "low-stock-alerts" },
+  { key: "batch_inventory", title: "3. Batch Inventory", subtitle: "Batch & expiry stock breakdown", apiReportType: "batch-inventory" },
+  { key: "po_report", title: "4. PO Fulfillment", subtitle: "Ordered vs received PO quantities", apiReportType: "po-fulfillment" },
+  { key: "inward_report", title: "5. GRN Register", subtitle: "Goods receipt notes summary", apiReportType: "grn-register" },
+  { key: "outward_report", title: "6. Issue Register", subtitle: "Outward material issue log", apiReportType: "issue-register" },
+  { key: "daily_stock_variance", title: "7. Daily Stock Variance", subtitle: "Physical count vs book stock", apiReportType: "daily-stock-variance" },
+  { key: "supplier_stock", title: "8. Supplier Stock Report", subtitle: "Supplier-wise inward & value", apiReportType: "supplier-stock" },
+  { key: "daily_movement", title: "9. Daily Movement", subtitle: "Daily inward & outward summary", apiReportType: "daily-movement" },
+  { key: "material_lifecycle", title: "10. Movement Register", subtitle: "Material transaction ledger", apiReportType: "movement-register" },
+  { key: "combined_movement", title: "11. Combined Movement", subtitle: "Consolidated stock movement", apiReportType: "combined-movement" },
+  { key: "audit_activity", title: "12. Inventory Audit Trail", subtitle: "Complete activity & user trail", apiReportType: "audit-trail" },
 ];
 
 const extractApiRows = (raw: any): any[] => {
@@ -96,6 +98,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
   isOpen,
   onClose,
   initialReport = "overall_stock",
+  initialProjectId = "all",
   materials,
   pos,
   inwards,
@@ -115,13 +118,20 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
   const [dateTo, setDateTo] = useState<string>("");
 
   const [apiRows, setApiRows] = useState<any[] | null>(null);
-  const [apiEndpointUsed, setApiEndpointUsed] = useState<string>("");
   const [isLoadingApi, setIsLoadingApi] = useState<boolean>(false);
+  const [masterMaterialMap, setMasterMaterialMap] = useState<Record<number, string>>({});
+  const [companyMap, setCompanyMap] = useState<Record<number, string>>({});
   const [isExporting, setIsExporting] = useState<"excel" | "pdf" | null>(null);
 
   useEffect(() => {
     setSelectedReport(initialReport === "site_stock" ? "overall_stock" : initialReport);
   }, [initialReport]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSiteFilter(initialProjectId === "all" || !initialProjectId ? "all" : String(initialProjectId));
+    }
+  }, [isOpen, initialProjectId]);
 
   const projectOptions = useMemo(
     () => Object.entries(projectMap).map(([id, name]) => ({ id: Number(id), name })),
@@ -157,9 +167,8 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     setIsLoadingApi(true);
     try {
       const params = buildQueryParams();
-      const { endpoint, data } = await materialService.fetchInventoryReportByKey(selectedReport, params);
+      const { data } = await materialService.fetchInventoryReportByKey(selectedReport, params);
       const extracted = extractApiRows(data);
-      setApiEndpointUsed(`/api/v1${endpoint}`);
       setApiRows(extracted.length > 0 ? extracted : null);
     } catch {
       setApiRows(null);
@@ -171,6 +180,39 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
   useEffect(() => {
     loadLiveReport();
   }, [loadLiveReport]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    masterService
+      .getEntities("materials")
+      .then((res: any) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : res?.items || res?.data || [];
+        const map: Record<number, string> = {};
+        list.forEach((m: any) => {
+          const id = Number(m?.id);
+          const name = m?.title || m?.name || m?.material_name || "";
+          if (id > 0 && name) map[id] = name;
+        });
+        setMasterMaterialMap(map);
+      })
+      .catch(() => {});
+    materialService
+      .getCompanyOptions()
+      .then((opts) => {
+        if (!active) return;
+        const map: Record<number, string> = {};
+        opts.forEach((c) => {
+          if (c.id > 0 && c.name) map[c.id] = c.name;
+        });
+        setCompanyMap(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const fallbackPayload = useMemo((): { title: string; columns: string[]; rows: any[][] } => {
     const pid = siteFilter === "all" ? null : Number(siteFilter);
@@ -195,7 +237,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                 val: 0,
               };
             }
-            grouped[k].sites.add(projectMap[m.project_id] || `Site #${m.project_id}`);
+            grouped[k].sites.add(projectMap[m.project_id] || "—");
             grouped[k].qty += Number(m.remaining_stock || 0);
             grouped[k].val += v.totalValue;
           });
@@ -221,7 +263,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
           rows: materials
             .filter((m) => (!pid || m.project_id === pid) && matMatch(m.material_name) && Number(m.remaining_stock) <= Number(m.minimum_stock_level))
             .map((m) => [
-              projectMap[m.project_id] || `Site #${m.project_id}`,
+              projectMap[m.project_id] || "—",
               m.material_name,
               m.material_code || `MAT-${m.id}`,
               m.remaining_stock,
@@ -240,9 +282,9 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             .map((m) => {
               const v = computeMaterialValuation(m, inwards, valuationMethod);
               return [
-                projectMap[m.project_id] || `Site #${m.project_id}`,
+                projectMap[m.project_id] || "—",
                 m.material_name,
-                m.supplier_name || supplierMap[m.supplier_id] || `Supplier #${m.supplier_id}`,
+                m.supplier_name || supplierMap[m.supplier_id] || "—",
                 m.quantity_purchased || 0,
                 m.remaining_stock || 0,
                 formatValuationCurrency(m.purchase_rate || 0, maskPrices),
@@ -262,8 +304,8 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
               return [
                 p.po_number || `PO-${p.id}`,
                 p.po_type || (p.project_id ? "SITE_WISE" : "COMMON"),
-                p.project_id ? projectMap[p.project_id] || `Site #${p.project_id}` : "Company-wide",
-                p.supplier_name || supplierMap[p.supplier_id] || `Supplier #${p.supplier_id}`,
+                p.project_id ? projectMap[p.project_id] || "—" : "Company-wide",
+                p.supplier_name || supplierMap[p.supplier_id] || "—",
                 p.material_name,
                 p.quantity,
                 recQty,
@@ -283,8 +325,8 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
               i.receipt_no,
               i.challan_no,
               i.delivery_date,
-              projectMap[i.receiving_project_id] || `Site #${i.receiving_project_id}`,
-              supplierMap[i.supplier_id] || `Supplier #${i.supplier_id}`,
+              projectMap[i.receiving_project_id] || "—",
+              supplierMap[i.supplier_id] || "—",
               i.items.map((x) => `${x.material_name} (${x.received_qty})`).join(", "),
               formatValuationCurrency(i.total_amount, maskPrices),
               i.inspection_status,
@@ -301,7 +343,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             .map((o) => [
               o.issue_slip_no,
               o.issue_date,
-              projectMap[o.project_id] || `Site #${o.project_id}`,
+              projectMap[o.project_id] || "—",
               o.issued_to,
               o.purpose,
               o.items.map((x) => `${x.material_name} (${x.issue_qty})`).join(", "),
@@ -318,7 +360,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             .filter((d) => (!pid || d.project_id === pid) && matMatch(d.material_name))
             .map((d) => [
               d.date,
-              projectMap[d.project_id] || `Site #${d.project_id}`,
+              projectMap[d.project_id] || "—",
               d.material_name,
               d.opening_stock,
               Number(d.opening_stock) + Number(d.inward_qty) - Number(d.outward_qty),
@@ -333,7 +375,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
         materials
           .filter((m) => (!pid || m.project_id === pid) && matMatch(m.material_name))
           .forEach((m) => {
-            const sName = m.supplier_name || supplierMap[m.supplier_id] || `Supplier #${m.supplier_id}`;
+            const sName = m.supplier_name || supplierMap[m.supplier_id] || "—";
             if (!bySupplier[sName]) bySupplier[sName] = { supplier: sName, materials: 0, qty: 0, val: 0, pending: 0 };
             const v = computeMaterialValuation(m, inwards, valuationMethod);
             bySupplier[sName].materials += 1;
@@ -362,7 +404,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             .filter((d) => (!pid || d.project_id === pid) && matMatch(d.material_name))
             .map((d) => [
               d.date,
-              projectMap[d.project_id] || `Site #${d.project_id}`,
+              projectMap[d.project_id] || "—",
               d.material_name,
               d.opening_stock,
               d.inward_qty,
@@ -383,7 +425,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             .map((l) => [
               new Date(l.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
               l.material_name,
-              projectMap[l.project_id] || `Site #${l.project_id}`,
+              projectMap[l.project_id] || "—",
               l.tx_type,
               l.ref_no,
               l.in_qty,
@@ -405,7 +447,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                 .reduce((s, p) => s + Number(p.quantity || 0), 0);
               const val = computeMaterialValuation(m, inwards, valuationMethod);
               return [
-                projectMap[m.project_id] || `Site #${m.project_id}`,
+                projectMap[m.project_id] || "—",
                 m.material_name,
                 poOrdered,
                 m.quantity_purchased || 0,
@@ -427,7 +469,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
               l.user_name || "Admin",
               l.tx_type,
               l.ref_no,
-              projectMap[l.project_id] || `Site #${l.project_id}`,
+              projectMap[l.project_id] || "—",
               l.material_name,
               l.notes || "—",
             ]),
@@ -435,20 +477,132 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     }
   }, [selectedReport, siteFilter, materialFilter, materials, pos, inwards, outwards, dailyStocks, ledger, projectMap, supplierMap, valuationMethod, maskPrices]);
 
+  const invMaterialMap = useMemo(() => {
+    const map: Record<number, string> = {};
+    materials.forEach((m) => {
+      if (m.id && m.material_name) map[Number(m.id)] = m.material_name;
+      if (m.material_master_id && m.material_name && !map[Number(m.material_master_id)]) {
+        map[Number(m.material_master_id)] = m.material_name;
+      }
+    });
+    return map;
+  }, [materials]);
+
+  const poNumberMap = useMemo(() => {
+    const map: Record<number, string> = {};
+    pos.forEach((p) => {
+      if (p.id) map[Number(p.id)] = p.po_number || `PO-${String(p.id).padStart(4, "0")}`;
+    });
+    return map;
+  }, [pos]);
+
   const reportPayload = useMemo(() => {
     if (!apiRows || apiRows.length === 0) {
       return { ...fallbackPayload, isLiveApi: false };
     }
-    const keys = Object.keys(apiRows[0]);
-    const columns = keys.map((k) => k.replace(/_/g, " ").toUpperCase());
-    const rows = apiRows.map((row) => keys.map((k) => formatCellValue(k, row[k], maskPrices)));
+    const rawKeys = Object.keys(apiRows[0]);
+    const keySet = new Set(rawKeys);
+    const hasHumanIdentifier = [
+      "material_name",
+      "receipt_no",
+      "issue_no",
+      "po_number",
+      "slip_no",
+      "code",
+      "material_code",
+      "batch_number",
+      "entity_name",
+    ].some((k) => keySet.has(k));
+
+    const shouldSkipKey = (k: string): boolean => {
+      if (k === "id" && hasHumanIdentifier) return true;
+      if (k === "project_id" && (keySet.has("project_name") || keySet.has("site_name"))) return true;
+      if (k === "receiving_project_id" && keySet.has("receiving_project_name")) return true;
+      if (k === "from_project_id" && keySet.has("from_project_name")) return true;
+      if (k === "to_project_id" && keySet.has("to_project_name")) return true;
+      if (k === "supplier_id" && (keySet.has("supplier_name") || keySet.has("vendor_name"))) return true;
+      if ((k === "material_id" || k === "material_master_id") && keySet.has("material_name")) return true;
+      if (k === "material_master_id" && keySet.has("material_id")) return true;
+      if ((k === "po_id" || k === "purchase_order_id") && (keySet.has("po_number") || keySet.has("po_no"))) return true;
+      if (k === "company_id" && keySet.has("company_name")) return true;
+      if (k === "contractor_id" && keySet.has("contractor_name")) return true;
+      if (k === "work_order_id" && (keySet.has("work_order_no") || keySet.has("work_order_number"))) return true;
+      if (k === "boq_item_id" && keySet.has("boq_item_name")) return true;
+      if ((k === "user_id" || k === "created_by_id") && (keySet.has("user_name") || keySet.has("created_by"))) return true;
+      return false;
+    };
+
+    const displayKeys = rawKeys.filter((k) => !shouldSkipKey(k));
+
+    const headerLabel = (k: string): string => {
+      const labelMap: Record<string, string> = {
+        project_id: "PROJECT",
+        receiving_project_id: "RECEIVING PROJECT",
+        from_project_id: "FROM PROJECT",
+        to_project_id: "TO PROJECT",
+        supplier_id: "SUPPLIER",
+        material_id: "MATERIAL NAME",
+        material_master_id: "MATERIAL NAME",
+        po_id: "PO NUMBER",
+        purchase_order_id: "PO NUMBER",
+        company_id: "COMPANY",
+      };
+      return labelMap[k] || k.replace(/_/g, " ").toUpperCase();
+    };
+
+    const resolveCell = (row: any, k: string): string | number => {
+      const val = row[k];
+      if (k === "project_id") {
+        return row.project_name || row.site_name || projectMap[Number(val)] || (val ? "—" : "All Sites");
+      }
+      if (k === "receiving_project_id") {
+        return row.receiving_project_name || projectMap[Number(val)] || "—";
+      }
+      if (k === "from_project_id") {
+        return row.from_project_name || projectMap[Number(val)] || "—";
+      }
+      if (k === "to_project_id") {
+        return row.to_project_name || projectMap[Number(val)] || "—";
+      }
+      if (k === "supplier_id") {
+        return row.supplier_name || row.vendor_name || supplierMap[Number(val)] || "—";
+      }
+      if (k === "material_id" || k === "material_master_id") {
+        return (
+          row.material_name ||
+          invMaterialMap[Number(row.material_id || val)] ||
+          masterMaterialMap[Number(row.material_master_id || val)] ||
+          "—"
+        );
+      }
+      if (k === "po_id" || k === "purchase_order_id") {
+        return row.po_number || poNumberMap[Number(val)] || (val ? `PO-${String(val).padStart(4, "0")}` : "Direct");
+      }
+      if (k === "company_id") {
+        return row.company_name || companyMap[Number(val)] || "—";
+      }
+      if ((k === "sites" || k === "projects") && Array.isArray(val)) {
+        const resolved = val
+          .map((item: any) =>
+            typeof item === "object"
+              ? item?.project_name || item?.name || projectMap[Number(item?.project_id ?? item?.id)]
+              : projectMap[Number(item)] || String(item)
+          )
+          .filter(Boolean);
+        return resolved.length > 0 ? resolved.join(", ") : "—";
+      }
+      return formatCellValue(k, val, maskPrices);
+    };
+
+    const columns = displayKeys.map(headerLabel);
+    const rows = apiRows.map((row) => displayKeys.map((k) => resolveCell(row, k)));
     return {
       title: fallbackPayload.title,
       columns,
       rows,
       isLiveApi: true,
     };
-  }, [apiRows, fallbackPayload, maskPrices]);
+  }, [apiRows, fallbackPayload, maskPrices, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap]);
 
   const handleExportExcel = async () => {
     setIsExporting("excel");
@@ -458,7 +612,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
         params,
         `${reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.xlsx`
       );
-      toast.success("Excel downloaded from server (/api/v1/inventory/reports/export/excel)");
+      toast.success("Excel downloaded successfully!");
     } catch {
       materialService.exportAdminReportExcel(reportPayload.title, reportPayload.columns, reportPayload.rows);
       toast.success("Excel exported!");
@@ -475,7 +629,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
         params,
         `${reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.pdf`
       );
-      toast.success("PDF downloaded from server (/api/v1/inventory/reports/export/pdf)");
+      toast.success("PDF downloaded successfully!");
     } catch {
       materialService.exportAdminReportPdf(reportPayload.title, scopeLabel, reportPayload.columns, reportPayload.rows);
       toast.success("PDF exported!");
@@ -486,7 +640,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const scopeLabel = siteFilter === "all" ? "All Sites (Company-Wide)" : projectMap[Number(siteFilter)] || `Site #${siteFilter}`;
+  const scopeLabel = siteFilter === "all" ? "All Sites (Company-Wide)" : projectMap[Number(siteFilter)] || "—";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
@@ -498,17 +652,17 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-black text-slate-900">Material & Inventory Report Center (12 Reports)</h2>
-              <p className="text-xs text-slate-500">Live Inventory Reports API integration with site/material/date filters & Excel/PDF export</p>
+              <p className="text-xs text-slate-500">Live inventory reports with site, material & date filters and Excel/PDF export</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {reportPayload.isLiveApi ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Cloud className="w-3.5 h-3.5" /> Live API: {apiEndpointUsed}
+                <Cloud className="w-3.5 h-3.5" /> Live Data
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                <Database className="w-3.5 h-3.5" /> {isLoadingApi ? "Fetching API..." : "Local Preview"}
+                <Database className="w-3.5 h-3.5" /> {isLoadingApi ? "Loading..." : "Local Preview"}
               </span>
             )}
             <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50">
@@ -532,7 +686,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                 }`}
               >
                 <p className="text-xs font-bold">{rep.title}</p>
-                <p className={`text-[10px] mt-0.5 font-mono truncate ${selectedReport === rep.key ? "text-blue-100" : "text-slate-400"}`}>
+                <p className={`text-[10px] mt-0.5 truncate ${selectedReport === rep.key ? "text-blue-100" : "text-slate-400"}`}>
                   {rep.subtitle}
                 </p>
               </button>
@@ -582,7 +736,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                   onClick={loadLiveReport}
                   disabled={isLoadingApi}
                   className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
-                  title="Reload API Data"
+                  title="Refresh Report"
                 >
                   <RefreshCw className={`w-4 h-4 ${isLoadingApi ? "animate-spin text-primary" : ""}`} />
                 </button>

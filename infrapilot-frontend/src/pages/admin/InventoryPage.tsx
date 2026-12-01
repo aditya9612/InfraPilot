@@ -40,6 +40,7 @@ import {
   RotateCcw,
   Download,
   RefreshCw,
+  KeyRound,
 } from "lucide-react";
 import type {
   Material,
@@ -89,6 +90,7 @@ import BulkOutwardModal from "../../components/admin/inventory/BulkOutwardModal"
 import ReturnMaterialModal from "../../components/admin/inventory/ReturnMaterialModal";
 import StockLedgerTable from "../../components/admin/inventory/StockLedgerTable";
 import AdminOTPCancellationModal from "../../components/admin/inventory/AdminOTPCancellationModal";
+import VerifyOTPCancellationModal, { type VerifyOTPTargetContext } from "../../components/admin/inventory/VerifyOTPCancellationModal";
 import AdminMaterialReportsModal, { type AdminReportKey } from "../../components/admin/inventory/AdminMaterialReportsModal";
 import AdminQRCodeModal from "../../components/admin/inventory/AdminQRCodeModal";
 import AdminUsageReverseModal from "../../components/admin/inventory/AdminUsageReverseModal";
@@ -192,6 +194,8 @@ const InventoryPage = () => {
   const [isAdminReportsModalOpen, setIsAdminReportsModalOpen] = useState(false);
   const [initialAdminReport, setInitialAdminReport] = useState<AdminReportKey>("overall_stock");
   const [isProcurementAIModalOpen, setIsProcurementAIModalOpen] = useState(false);
+  const [isVerifyOtpModalOpen, setIsVerifyOtpModalOpen] = useState(false);
+  const [verifyOtpContext, setVerifyOtpContext] = useState<VerifyOTPTargetContext | null>(null);
   const [reverseUsageTarget, setReverseUsageTarget] = useState<InventoryLog | null>(null);
   const [transactionsRefreshTrigger, setTransactionsRefreshTrigger] = useState(0);
   const [qrModalConfig, setQrModalConfig] = useState<{
@@ -212,7 +216,7 @@ const InventoryPage = () => {
   });
   const [otpCancelConfig, setOtpCancelConfig] = useState<{
     isOpen: boolean;
-    entityType: "PO" | "INWARD" | "OUTWARD";
+    entityType: "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK";
     entityId: number;
     entityRef: string;
     projectId?: number;
@@ -316,7 +320,7 @@ const InventoryPage = () => {
     dsrDateFilter?: string,
     dsrStatusFilter?: string
   ) => {
-    const effectiveProjectId = projFilter || Number(localStorage.getItem('infrapilot_selected_project_id')) || undefined;
+    const effectiveProjectId = projFilter && Number(projFilter) > 0 ? Number(projFilter) : undefined;
     const resolvedWo = woFilter !== undefined ? woFilter : outwardWorkOrderId;
     const resolvedMat = matFilter !== undefined ? matFilter : outwardMaterialId;
     const resolvedType = issueTypeFilter !== undefined ? issueTypeFilter : outwardIssueType;
@@ -331,7 +335,11 @@ const InventoryPage = () => {
       materialService.listInwards(effectiveProjectId).catch(() => []),
       materialService.listOutwards(effectiveProjectId, effectiveMatId, effectiveType, effectiveWoId).catch(() => []),
       materialService.listDailyStocks(effectiveProjectId, effectiveDsrDate, effectiveDsrStatus).catch(() => []),
-      effectiveProjectId ? materialService.getStockLedger(effectiveProjectId).catch(() => []) : Promise.resolve([]),
+      effectiveProjectId
+        ? materialService.getStockLedger(effectiveProjectId).catch(() => [])
+        : projectList.length > 0
+          ? Promise.all(projectList.map((p) => materialService.getStockLedger(p.id).catch(() => []))).then((res) => res.flat())
+          : Promise.resolve([]),
       materialService.listPendingCancellations().catch(() => []),
       materialService.getInventoryStockSummaryReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
       materialService.getInventoryLowStockAlertsReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
@@ -434,17 +442,18 @@ const InventoryPage = () => {
   }, [isMaster]);
 
   useEffect(() => {
+    setLogProjectId(inventoryProjectId);
     const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
     fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
     if (inventoryProjectId === "all") {
-      setSummary(null);
+      materialService.getMaterialSummary().then((sum) => setSummary(sum)).catch(() => setSummary(null));
       return;
     }
     materialService
       .getMaterialSummary(inventoryProjectId)
       .then((sum) => setSummary(sum))
-      .catch(() => {});
-  }, [inventoryProjectId, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter]);
+      .catch(() => setSummary(null));
+  }, [inventoryProjectId, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter, projectList.length]);
 
   useEffect(() => {
     let isMounted = true;
@@ -459,13 +468,13 @@ const InventoryPage = () => {
           if (!isMounted) return;
           const backendList = Array.isArray(res) ? res : [];
           const merged = [
-            ...extPOs.filter((ep) => ep.project_id === inventoryProjectId || ep.po_type === "COMMON"),
+            ...extPOs.filter((ep) => Number(ep.project_id) === Number(inventoryProjectId)),
             ...backendList.filter((bp) => !extPOs.some((ep) => ep.id === bp.id)),
           ];
           setPos(merged);
         })
         .catch(() => {
-          if (isMounted) setPos(extPOs.filter((ep) => ep.project_id === inventoryProjectId || ep.po_type === "COMMON"));
+          if (isMounted) setPos(extPOs.filter((ep) => Number(ep.project_id) === Number(inventoryProjectId)));
         });
     } else {
       materialService.listPurchaseOrders()
@@ -488,21 +497,45 @@ const InventoryPage = () => {
   // Filters & Derived Sets
   const filteredInventory = inventory.filter(
     (i) =>
-      (inventoryProjectId === "all" || i.project_id === inventoryProjectId) &&
+      (inventoryProjectId === "all" || Number(i.project_id) === Number(inventoryProjectId)) &&
       ((i.material_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (i.material_code || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (i.category || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (i.supplier_name || "").toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const filteredSuppliers = suppliers.filter(
-    (s) =>
-      (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (s.contactPerson || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (s.contact || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (s.gst || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (s.address || "").toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const projectLinkedSupplierIds = useMemo(() => {
+    if (inventoryProjectId === "all") return null;
+    const pid = Number(inventoryProjectId);
+    const ids = new Set<number>();
+    inventory.forEach((m) => {
+      if (Number(m.project_id) === pid && m.supplier_id) ids.add(Number(m.supplier_id));
+    });
+    pos.forEach((p) => {
+      if (Number(p.project_id) === pid && p.supplier_id) ids.add(Number(p.supplier_id));
+    });
+    inwards.forEach((r) => {
+      if (Number(r.receiving_project_id) === pid && r.supplier_id) ids.add(Number(r.supplier_id));
+    });
+    return ids;
+  }, [inventoryProjectId, inventory, pos, inwards]);
+
+  const filteredSuppliers = suppliers.filter((s: any) => {
+    const sId = Number(s.id ?? s.supplier_id ?? 0);
+    const matchesProject =
+      inventoryProjectId === "all" ||
+      Number(s.project_id || 0) === Number(inventoryProjectId) ||
+      Boolean(projectLinkedSupplierIds?.has(sId));
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      !q ||
+      (s.name || "").toLowerCase().includes(q) ||
+      (s.contactPerson || "").toLowerCase().includes(q) ||
+      (s.contact || "").toLowerCase().includes(q) ||
+      (s.gst || "").toLowerCase().includes(q) ||
+      (s.address || "").toLowerCase().includes(q);
+    return matchesProject && matchesSearch;
+  });
 
   const sortedInventory = useMemo(() => {
     return [...filteredInventory].sort((a, b) => (sortOrder === "latest" ? b.id - a.id : a.id - b.id));
@@ -529,7 +562,7 @@ const InventoryPage = () => {
         (p.material_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (p.po_number || "").toLowerCase().includes(searchTerm.toLowerCase());
       const matchesProject =
-        inventoryProjectId === "all" || p.project_id === inventoryProjectId || p.po_type === "COMMON" || !p.project_id;
+        inventoryProjectId === "all" || Number(p.project_id) === Number(inventoryProjectId);
       return matchesSearch && matchesProject;
     });
     return [...filtered].sort((a, b) => (sortOrder === "latest" ? b.id - a.id : a.id - b.id));
@@ -541,7 +574,9 @@ const InventoryPage = () => {
         t.material?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         t.from_project?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         t.to_project?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesProject = inventoryProjectId === "all" || t.to_project?.id === inventoryProjectId;
+      const fromPid = Number(t.from_project?.id ?? (t as any).from_project_id ?? 0);
+      const toPid = Number(t.to_project?.id ?? (t as any).to_project_id ?? 0);
+      const matchesProject = inventoryProjectId === "all" || fromPid === Number(inventoryProjectId) || toPid === Number(inventoryProjectId);
       return matchesSearch && matchesProject;
     });
     return [...filtered].sort((a, b) => (sortOrder === "latest" ? b.id - a.id : a.id - b.id));
@@ -573,14 +608,16 @@ const InventoryPage = () => {
         }),
       }))
       .filter((r) => {
-        return (
+        const rPid = Number(r.receiving_project_id || (r as any).project_id || 0);
+        const matchesProject = inventoryProjectId === "all" || rPid === Number(inventoryProjectId);
+        const matchesSearch =
           !q ||
           (r.receipt_no || "").toLowerCase().includes(q) ||
           (r.challan_no || "").toLowerCase().includes(q) ||
-          r.items.some((it) => (it.material_name || "").toLowerCase().includes(q))
-        );
+          r.items.some((it) => (it.material_name || "").toLowerCase().includes(q));
+        return matchesProject && matchesSearch;
       });
-  }, [inwards, inventory, searchTerm]);
+  }, [inwards, inventory, searchTerm, inventoryProjectId]);
 
   const filteredOutwards = useMemo(() => {
     const q = searchTerm.toLowerCase();
@@ -606,6 +643,7 @@ const InventoryPage = () => {
         return { ...o, items: enrichedItems, total_value: totalValue };
       })
       .filter((o) => {
+        const matchProject = inventoryProjectId === "all" || Number(o.project_id) === Number(inventoryProjectId);
         const matchWo = outwardWorkOrderId === "all" || o.work_order_id === outwardWorkOrderId;
         const matchSearch =
           !q ||
@@ -613,9 +651,9 @@ const InventoryPage = () => {
           (o.issued_to || "").toLowerCase().includes(q) ||
           (o.purpose || "").toLowerCase().includes(q) ||
           o.items.some((it) => (it.material_name || "").toLowerCase().includes(q));
-        return matchWo && matchSearch;
+        return matchProject && matchWo && matchSearch;
       });
-  }, [outwards, inventory, searchTerm, outwardWorkOrderId]);
+  }, [outwards, inventory, searchTerm, outwardWorkOrderId, inventoryProjectId]);
 
   const filteredDailyStocks = useMemo(() => {
     const q = searchTerm.toLowerCase();
@@ -637,6 +675,7 @@ const InventoryPage = () => {
         };
       })
       .filter((d) => {
+        const matchesProject = inventoryProjectId === "all" || Number(d.project_id) === Number(inventoryProjectId);
         const recordDate = d.date || d.reconciliation_date || "";
         const matchesDate = !dailyDateFilter || recordDate === dailyDateFilter;
         const matchesStatus =
@@ -646,15 +685,27 @@ const InventoryPage = () => {
           !q ||
           (d.material_name || "").toLowerCase().includes(q) ||
           (d.reconciliation_number || "").toLowerCase().includes(q);
-        return matchesDate && matchesStatus && matchesSearch;
+        return matchesProject && matchesDate && matchesStatus && matchesSearch;
       });
-  }, [dailyStocks, inventory, dailyDateFilter, searchTerm]);
+  }, [dailyStocks, inventory, dailyDateFilter, dailyStatusFilter, searchTerm, inventoryProjectId]);
+
+  const filteredLedgerEntries = useMemo(() => {
+    const entries = inventoryProjectId === "all"
+      ? ledgerEntries
+      : ledgerEntries.filter((l) => Number(l.project_id) === Number(inventoryProjectId));
+    return [...entries].sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+  }, [ledgerEntries, inventoryProjectId]);
+
+  const filteredOtpRequests = useMemo(() => {
+    if (inventoryProjectId === "all") return otpRequests;
+    return otpRequests.filter((r) => !r.project_id || Number(r.project_id) === Number(inventoryProjectId));
+  }, [otpRequests, inventoryProjectId]);
 
   const pendingPOApprovalsCount = useMemo(
-    () => pos.filter((p) => p.status === "DRAFT" || p.status === "SUBMITTED" || p.status === "PENDING").length,
-    [pos]
+    () => sortedPOs.filter((p) => p.status === "DRAFT" || p.status === "SUBMITTED" || p.status === "PENDING").length,
+    [sortedPOs]
   );
-  const pendingOtpCount = useMemo(() => otpRequests.filter((r) => r.status === "PENDING_OTP").length, [otpRequests]);
+  const pendingOtpCount = useMemo(() => filteredOtpRequests.filter((r) => r.status === "PENDING_OTP").length, [filteredOtpRequests]);
 
   const refreshLogs = async () => {
     setIsLogsRefreshing(true);
@@ -691,7 +742,7 @@ const InventoryPage = () => {
 
   useEffect(() => {
     if (activeTab === "logs") refreshLogs();
-  }, [logProjectId, logType, activeTab]);
+  }, [logProjectId, logType, activeTab, projectList.length]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1130,7 +1181,7 @@ const InventoryPage = () => {
                     type="button"
                     onClick={() => {
                       if (pendingOtpCount > 0) {
-                        const req = otpRequests.find((r) => r.status === "PENDING_OTP");
+                        const req = filteredOtpRequests.find((r) => r.status === "PENDING_OTP");
                         if (req) {
                           setOtpCancelConfig({
                             isOpen: true,
@@ -1216,6 +1267,16 @@ const InventoryPage = () => {
                   <FileDown className="w-4 h-4 text-indigo-600" /> Procurement PDF
                 </button>
                 <button
+                  type="button"
+                  onClick={() => {
+                    setVerifyOtpContext(null);
+                    setIsVerifyOtpModalOpen(true);
+                  }}
+                  className="px-3.5 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20 hover:bg-rose-700 flex items-center gap-1.5"
+                >
+                  <KeyRound className="w-4 h-4" /> Verify OTP
+                </button>
+                <button
                   onClick={() => {
                     setInitialAdminReport("overall_stock");
                     setIsAdminReportsModalOpen(true);
@@ -1260,7 +1321,7 @@ const InventoryPage = () => {
         {/* Overview Alert Banner & Stats */}
         {!isMaster && activeTab === "overview" && (
           <div className="flex flex-col gap-6 mb-6">
-            {(apiLowStockAlerts.length > 0 || filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level)).length > 0) && (
+            {(apiLowStockAlerts.filter((a: any) => inventoryProjectId === "all" || !a.project_id || Number(a.project_id) === Number(inventoryProjectId)).length > 0 || filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level)).length > 0) && (
               <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-4 shadow-sm">
                 <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
                   <span className="text-rose-500 font-bold text-xl">⚠️</span>
@@ -1283,10 +1344,14 @@ const InventoryPage = () => {
                     Items below or equal to configured minimum threshold across sites (auto-clears upon inward replenishment):
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {(apiLowStockAlerts.length > 0
-                      ? apiLowStockAlerts
-                      : filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level))
-                    ).map((lowItem: any, idx: number) => (
+                    {(() => {
+                      const scopedAlerts = apiLowStockAlerts.filter(
+                        (a: any) => inventoryProjectId === "all" || !a.project_id || Number(a.project_id) === Number(inventoryProjectId)
+                      );
+                      return scopedAlerts.length > 0
+                        ? scopedAlerts
+                        : filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level));
+                    })().map((lowItem: any, idx: number) => (
                       <button
                         key={lowItem.id || lowItem.material_id || idx}
                         onClick={() => {
@@ -1341,8 +1406,8 @@ const InventoryPage = () => {
                     />
                     <StatCard
                       title="PO / Inward / Outward"
-                      value={`${pos.length} / ${inwards.length} / ${outwards.length}`}
-                      sub="Tracked audit transactions"
+                      value={`${sortedPOs.length} / ${filteredInwards.length} / ${filteredOutwards.length}`}
+                      sub={inventoryProjectId === "all" ? "All projects transactions" : "Project transactions"}
                       accent="text-indigo-600"
                     />
                   </>
@@ -1382,13 +1447,17 @@ const InventoryPage = () => {
                       onChange={(e) => {
                         setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
                         setMaterialPage(0);
+                        setPoPage(0);
+                        setSupplierPage(0);
+                        setTransferPage(0);
+                        setLogsPage(0);
                         setTransactionsPage(0);
                       }}
                       className="w-full sm:w-auto px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer"
                     >
                       <option value="all">All Projects (Company-Wide)</option>
                       {projectList.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
+                        <option key={p.id} value={p.id}>{p.name || (p as any).project_name || `Project #${p.id}`}</option>
                       ))}
                     </select>
                   )}
@@ -1490,17 +1559,6 @@ const InventoryPage = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setBulkDailyStep("commit");
-                          setIsBulkDailyStockOpen(true);
-                        }}
-                        className="px-3.5 py-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold hover:bg-emerald-100 flex items-center justify-center gap-1.5"
-                        title="POST /api/v1/daily-stock/bulk-upload/commit"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Commit Bulk Stock
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setIsCreateDailyStockOpen(true)}
                         className="col-span-2 sm:col-span-1 px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600 flex items-center justify-center gap-1.5 shadow-sm"
                         title="POST /api/v1/daily-stock/record"
@@ -1543,29 +1601,23 @@ const InventoryPage = () => {
                       onChange={(e) => {
                         setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
                         setMaterialPage(0);
+                        setPoPage(0);
+                        setSupplierPage(0);
+                        setTransferPage(0);
+                        setLogsPage(0);
                         setTransactionsPage(0);
                       }}
                       className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer"
                     >
                       <option value="all">All Projects (Company-Wide)</option>
                       {projectList.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
+                        <option key={p.id} value={p.id}>{p.name || (p as any).project_name || `Project #${p.id}`}</option>
                       ))}
                     </select>
                   )}
 
                   {activeTab === "logs" && (
                     <div className="flex items-center gap-2">
-                      <select
-                        value={logProjectId}
-                        onChange={(e) => setLogProjectId(e.target.value === "all" ? "all" : Number(e.target.value))}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
-                      >
-                        <option value="all">All Projects</option>
-                        {projectList.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
-                        ))}
-                      </select>
                       <select
                         value={logType}
                         onChange={(e) => setLogType(e.target.value)}
@@ -1667,17 +1719,6 @@ const InventoryPage = () => {
                         title="POST /api/v1/outward/bulk-upload/preview"
                       >
                         <Upload className="w-3.5 h-3.5" /> Preview Bulk Outward
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBulkOutwardStep("commit");
-                          setIsBulkOutwardOpen(true);
-                        }}
-                        className="px-3.5 py-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold hover:bg-emerald-100 flex items-center gap-1.5"
-                        title="POST /api/v1/outward/bulk-upload/commit"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Commit Bulk Outward
                       </button>
                     </div>
                   )}
@@ -1794,6 +1835,25 @@ const InventoryPage = () => {
                       const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
                       await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
                     }}
+                    onCancelWithOTP={(rec) => {
+                      setOtpCancelConfig({
+                        isOpen: true,
+                        entityType: "DAILY_STOCK",
+                        entityId: rec.id,
+                        entityRef: rec.reconciliation_number || `DSR #${rec.id}`,
+                        projectId: rec.project_id,
+                        companyId: (rec as any).company_id || undefined,
+                      });
+                    }}
+                    onVerifyOTP={(rec) => {
+                      setVerifyOtpContext({
+                        entityType: "DAILY_STOCK",
+                        entityId: rec.id,
+                        entityRef: rec.reconciliation_number || `DSR #${rec.id}`,
+                        companyId: (rec as any).company_id || undefined,
+                      });
+                      setIsVerifyOtpModalOpen(true);
+                    }}
                   />
                 )}
 
@@ -1816,7 +1876,12 @@ const InventoryPage = () => {
                           setIsCreateInwardOpen(true);
                         }}
                         onCancelWithOTP={(po) => {
-                          const hasInward = inwards.some((i) => i.po_id === po.id && i.status === "POSTED");
+                          const poStatus = String(po.status || "").toUpperCase();
+                          const hasInward =
+                            inwards.some((i) => i.po_id === po.id && (i.status === "POSTED" || i.status === "QC_POSTED")) ||
+                            poStatus === "RECEIVED" ||
+                            poStatus === "FULLY_RECEIVED" ||
+                            poStatus === "PARTIALLY_RECEIVED";
                           setOtpCancelConfig({
                             isOpen: true,
                             entityType: "PO",
@@ -1826,6 +1891,15 @@ const InventoryPage = () => {
                             companyId: (po as any).company_id || undefined,
                             hasLinkedInwards: hasInward,
                           });
+                        }}
+                        onVerifyOTP={(po) => {
+                          setVerifyOtpContext({
+                            entityType: "PO",
+                            entityId: po.id,
+                            entityRef: po.po_number || `PO-${po.id}`,
+                            companyId: (po as any).company_id || undefined,
+                          });
+                          setIsVerifyOtpModalOpen(true);
                         }}
                         onEdit={(po) => {
                           setSelectedPO(po);
@@ -1922,22 +1996,41 @@ const InventoryPage = () => {
                                   </button>
                                 )}
                                 {(rec.status === "POSTED" || rec.status === "QC_POSTED") && (
-                                  <button
-                                    onClick={() =>
-                                      setOtpCancelConfig({
-                                        isOpen: true,
-                                        entityType: "INWARD",
-                                        entityId: rec.id,
-                                        entityRef: rec.receipt_no,
-                                        projectId: rec.receiving_project_id,
-                                        companyId: (rec as any).company_id || undefined,
-                                      })
-                                    }
-                                    className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                                    title="Cancel Inward (Admin OTP)"
-                                  >
-                                    <ShieldAlert className="w-4 h-4" />
-                                  </button>
+                                  <>
+                                    <button
+                                      onClick={() =>
+                                        setOtpCancelConfig({
+                                          isOpen: true,
+                                          entityType: "INWARD",
+                                          entityId: rec.id,
+                                          entityRef: rec.receipt_no,
+                                          projectId: rec.receiving_project_id,
+                                          companyId: (rec as any).company_id || undefined,
+                                        })
+                                      }
+                                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                                      title="Generate Cancellation OTP"
+                                    >
+                                      <ShieldAlert className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVerifyOtpContext({
+                                          entityType: "INWARD",
+                                          entityId: rec.id,
+                                          entityRef: rec.receipt_no,
+                                          companyId: (rec as any).company_id || undefined,
+                                        });
+                                        setIsVerifyOtpModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold"
+                                      title="Verify Cancellation OTP"
+                                    >
+                                      <KeyRound className="w-3 h-3" />
+                                      Verify OTP
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             </td>
@@ -2031,22 +2124,41 @@ const InventoryPage = () => {
                                   </button>
                                 )}
                                 {(out.status === "POSTED" || out.status === "ISSUED") && (
-                                  <button
-                                    onClick={() =>
-                                      setOtpCancelConfig({
-                                        isOpen: true,
-                                        entityType: "OUTWARD",
-                                        entityId: out.id,
-                                        entityRef: out.issue_slip_no,
-                                        projectId: out.project_id,
-                                        companyId: (out as any).company_id || undefined,
-                                      })
-                                    }
-                                    className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                                    title="Reverse Outward Issue (Admin OTP)"
-                                  >
-                                    <ShieldAlert className="w-4 h-4" />
-                                  </button>
+                                  <>
+                                    <button
+                                      onClick={() =>
+                                        setOtpCancelConfig({
+                                          isOpen: true,
+                                          entityType: "OUTWARD",
+                                          entityId: out.id,
+                                          entityRef: out.issue_slip_no,
+                                          projectId: out.project_id,
+                                          companyId: (out as any).company_id || undefined,
+                                        })
+                                      }
+                                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                                      title="Generate Cancellation OTP"
+                                    >
+                                      <ShieldAlert className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVerifyOtpContext({
+                                          entityType: "OUTWARD",
+                                          entityId: out.id,
+                                          entityRef: out.issue_slip_no,
+                                          companyId: (out as any).company_id || undefined,
+                                        });
+                                        setIsVerifyOtpModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold"
+                                      title="Verify Cancellation OTP"
+                                    >
+                                      <KeyRound className="w-3 h-3" />
+                                      Verify OTP
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             </td>
@@ -2067,9 +2179,9 @@ const InventoryPage = () => {
                 {activeTab === "ledger" && (
                   <StockLedgerTable
                     materials={filteredInventory}
-                    entries={ledgerEntries}
+                    entries={filteredLedgerEntries}
                     projectMap={projectMap}
-                    inwards={inwards}
+                    inwards={filteredInwards}
                     valuationMethod={valuationMethod}
                     maskPrices={maskPrices}
                   />
@@ -2149,11 +2261,11 @@ const InventoryPage = () => {
                     </div>
                   ) : (
                     <div className="space-y-6">
-                      {!isMaster && otpRequests.length > 0 && (
+                      {!isMaster && filteredOtpRequests.length > 0 && (
                         <div className="px-5 pt-4">
                           <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2">OTP Cancellation Approval Trail</h3>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {otpRequests.map((req) => (
+                            {filteredOtpRequests.map((req) => (
                               <div key={req.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
                                 <div>
                                   <p className="font-bold text-slate-900">{req.entity_type} {req.entity_ref}</p>
@@ -2558,6 +2670,7 @@ const InventoryPage = () => {
         isOpen={isAdminReportsModalOpen}
         onClose={() => setIsAdminReportsModalOpen(false)}
         initialReport={initialAdminReport}
+        initialProjectId={inventoryProjectId}
         materials={inventory}
         pos={pos}
         inwards={inwards}
@@ -2601,6 +2714,29 @@ const InventoryPage = () => {
         projects={projectList}
         inventory={inventory}
         onSubmit={handleReturnSubmit}
+      />
+      <VerifyOTPCancellationModal
+        isOpen={isVerifyOtpModalOpen}
+        onClose={() => {
+          setIsVerifyOtpModalOpen(false);
+          setVerifyOtpContext(null);
+        }}
+        pendingRequests={otpRequests}
+        targetContext={verifyOtpContext}
+        onVerified={async (updated) => {
+          setOtpRequests((prev) => {
+            const exists = prev.some((r) => r.id === updated.id);
+            return exists ? prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)) : [updated, ...prev];
+          });
+          toast.success(
+            updated.reversal_id
+              ? `OTP verified & reversal ${updated.reversal_id} executed!`
+              : "Cancellation OTP verified & stock reversal executed!"
+          );
+          await fetchData();
+          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+          await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
+        }}
       />
       <AdminProcurementAIModal
         isOpen={isProcurementAIModalOpen}

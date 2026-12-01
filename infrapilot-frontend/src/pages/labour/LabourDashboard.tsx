@@ -264,7 +264,7 @@ const LabourDashboard: React.FC = () => {
                     }
 
                     // Recent activity
-                    const rawActivities = d.recent_activity || d.recent_activities || [];
+                    const rawActivities = (dashData as any)?.recent_activity || (dashData as any)?.recent_activities || [];
                     setRecentActivities(rawActivities.map((a: any) => ({
                         title: a.title || a.type || a.activity_type || 'Activity',
                         description: a.description || a.message || a.details || '',
@@ -338,7 +338,7 @@ const LabourDashboard: React.FC = () => {
                 } else if (tasksResponse) {
                     // Fallback to project tasks only if dashboard endpoint failed, filtering strictly for this worker
                     const rawProjectTasks = Array.isArray(tasksResponse) ? tasksResponse : (tasksResponse?.items || tasksResponse?.data || []);
-                    rawTasks = rawProjectTasks.filter((t: any) => 
+                    rawTasks = rawProjectTasks.filter((t: any) =>
                         (user?.id && (t.assigned_to_id === user.id || t.assigned_to === user.id || t.labour_id === user.id || (t.labour_ids && t.labour_ids.includes(user.id)))) ||
                         (user?.name && t.assigned_to === user.name)
                     );
@@ -364,8 +364,8 @@ const LabourDashboard: React.FC = () => {
                     else if (sLower === 'cancelled' || sLower === 'canceled') formattedStatus = 'Cancelled';
                     else formattedStatus = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
 
-                    const progVal = t.progress !== undefined 
-                        ? Number(t.progress) 
+                    const progVal = t.progress !== undefined
+                        ? Number(t.progress)
                         : (t.progress_percent !== undefined ? Number(t.progress_percent) : (sLower === 'completed' ? 100 : 0));
 
                     return {
@@ -395,7 +395,7 @@ const LabourDashboard: React.FC = () => {
                 setTasks(sortedTasks);
 
                 // Synthesize recent activities with newly assigned tasks displayed at top
-                const rawActivities = d.recent_activity || d.recent_activities || [];
+                const rawActivities = (dashData as any)?.recent_activity || (dashData as any)?.recent_activities || [];
                 const apiActivities = rawActivities.map((a: any) => ({
                     title: a.title || a.type || a.activity_type || 'Activity',
                     description: a.description || a.message || a.details || '',
@@ -537,11 +537,10 @@ const LabourDashboard: React.FC = () => {
                             </div>
                             <button
                                 onClick={() => navigate('/labour/attendance')}
-                                className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-lg hover:shadow-xl active:scale-95 ${
-                                    isCheckedIn
-                                        ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-200'
-                                        : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-200'
-                                }`}
+                                className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-lg hover:shadow-xl active:scale-95 ${isCheckedIn
+                                    ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-200'
+                                    : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-200'
+                                    }`}
                             >
                                 {isCheckedIn ? 'CHECK OUT' : 'CHECK IN'}
                             </button>
@@ -689,19 +688,17 @@ const LabourDashboard: React.FC = () => {
                                 <div className="border-t border-slate-100 pt-4 grid grid-cols-2 gap-4">
                                     <div>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Payment Status</p>
-                                        <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                                            paymentStatus?.toLowerCase() === 'paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                        <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${paymentStatus?.toLowerCase() === 'paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
                                             paymentStatus?.toLowerCase() === 'partial' ? 'bg-blue-50 text-blue-600 border-blue-200' :
-                                            'bg-slate-50 text-slate-500 border-slate-200'
-                                        }`}>
+                                                'bg-slate-50 text-slate-500 border-slate-200'
+                                            }`}>
                                             {paymentStatus || '-'}
                                         </span>
                                     </div>
                                     <div>
                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Is Overdue</p>
-                                        <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                                            isOverdue ? 'bg-red-50 text-red-600 border-red-200' : 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                                        }`}>
+                                        <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${isOverdue ? 'bg-red-50 text-red-600 border-red-200' : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                                            }`}>
                                             {isOverdue ? 'Yes' : 'No'}
                                         </span>
                                     </div>

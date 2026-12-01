@@ -1,5 +1,5 @@
 import React from "react";
-import { Edit2, Eye, CheckCircle2, Trash2, Globe, Building2 } from "lucide-react";
+import { Edit2, Eye, CheckCircle2, Trash2, Globe, Building2, ShieldAlert, KeyRound } from "lucide-react";
 import type { PurchaseOrder } from "../../../types/material";
 
 interface PurchaseOrderTableProps {
@@ -11,6 +11,7 @@ interface PurchaseOrderTableProps {
   onApprove?: (po: PurchaseOrder) => void;
   onCreateInward?: (po: PurchaseOrder) => void;
   onCancelWithOTP?: (po: PurchaseOrder) => void;
+  onVerifyOTP?: (po: PurchaseOrder) => void;
   onDelete: (id: number) => void;
 }
 
@@ -21,6 +22,8 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
   onEdit,
   onView,
   onApprove,
+  onCancelWithOTP,
+  onVerifyOTP,
   onDelete,
 }) => {
   const getStatusStyle = (status: string) => {
@@ -102,7 +105,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                   {po.items && po.items.length > 1 && (
                     <p className="text-[11px] font-semibold text-primary">{po.items.length} line items</p>
                   )}
-                  {(po.site_request_id || po.boq_item_id) && (
+                  {(po.site_request_id || po.boq_item_id || po.overrun_reason) && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {po.site_request_id && (
                         <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">
@@ -112,6 +115,11 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                       {po.boq_item_id && (
                         <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-bold">
                           BOQ #{po.boq_item_id}
+                        </span>
+                      )}
+                      {po.overrun_reason && (
+                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold" title={po.overrun_reason}>
+                          Overrun Reason: {po.overrun_reason}
                         </span>
                       )}
                     </div>
@@ -179,6 +187,27 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
+                    {onCancelWithOTP && String(po.status || "").toUpperCase() !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        onClick={() => onCancelWithOTP(po)}
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
+                        title="Generate Cancellation OTP"
+                      >
+                        <ShieldAlert className="w-4 h-4" />
+                      </button>
+                    )}
+                    {onVerifyOTP && String(po.status || "").toUpperCase() !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        onClick={() => onVerifyOTP(po)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold transition-all"
+                        title="Verify Cancellation OTP"
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        Verify OTP
+                      </button>
+                    )}
                     <button
                       onClick={() => onDelete(po.id)}
                       className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-all"

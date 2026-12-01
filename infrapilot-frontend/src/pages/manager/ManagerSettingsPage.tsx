@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { toast } from "react-hot-toast";
-import { User, Settings as SettingsIcon, Bell, Globe, Upload, Trash2, ShieldAlert } from "lucide-react";
+import { User, Settings as SettingsIcon, Bell, Globe, Upload, Trash2, ShieldAlert, ChevronDown } from "lucide-react";
 import Navbar from "../../components/common/Navbar";
 import { settingsService } from "../../services/settingsService";
+import { projectService } from "../../services/projectService";
 import type { UserSettings } from "../../types/settings";
 import PageTransition from "../../components/common/PageTransition";
 import Toggle from "../../components/common/Toggle";
@@ -23,7 +24,8 @@ const ManagerSettingsPage: React.FC = () => {
     const { user, refreshUser } = useAuth();
     const isAdmin = user?.role === "Admin";
     const initialJoiningDateRef = useRef<string | null>(null);
-    const { assignedProjects } = useProject();
+    const { assignedProjects, selectedProjectId, setSelectedProjectId, refreshProjects } = useProject();
+    const [projectsList, setProjectsList] = useState<any[]>([]);
     const [activeTab, setActiveTab] = useState<"general" | "personal">("general");
     const [settings, setSettings] = useState<UserSettings | null>(null);
     const [profile, setProfile] = useState<any>(null);
@@ -49,10 +51,14 @@ const ManagerSettingsPage: React.FC = () => {
     const fetchData = async () => {
         setIsLoading(true);
         try {
-            const [settingsData, profileData] = await Promise.all([
+            const [settingsData, profileData, rawProjectsRes] = await Promise.all([
                 settingsService.getSettings(),
-                settingsService.getProfile()
+                settingsService.getProfile(),
+                projectService.getProjects(100, 0).catch(() => [])
             ]);
+            const rawProjectsList = Array.isArray(rawProjectsRes)
+                ? rawProjectsRes
+                : ((rawProjectsRes as any)?.items || (rawProjectsRes as any)?.data || []);
 
             setSettings(settingsData);
             // Normalize profile fields
@@ -84,7 +90,91 @@ const ManagerSettingsPage: React.FC = () => {
             const savedNotifs = savedPrefs.notifications;
             setNotifications(savedNotifs || { email: true, push: true, sms: false, dsr: true, issues: true, materials: false });
             setPreferences(savedPrefs.ui || { autoSave: true, compactView: false, showWeather: true });
-            setSelectedProject(settingsData.default_project_id || null);
+
+            // Resolve projects assigned to this Project Manager from backend
+            let authorizedProjects = rawProjectsList;
+            if (!isAdmin) {
+                const uid = Number((profileData as any)?.user_id || (user as any)?.user_id || user?.id || 0);
+                let assignedByMembers: any[] = [];
+                if (uid > 0) {
+                    try {
+                        assignedByMembers = await projectService.getAssignedProjects(uid, true);
+                    } catch (e) {
+                        console.warn("Failed to load PM assigned projects:", e);
+                    }
+                }
+
+                const assignedIds = new Set<number>();
+                (Array.isArray(assignedByMembers) ? assignedByMembers : []).forEach((p: any) => {
+                    const pid = Number(p?.id || p?.project_id);
+                    if (pid > 0) assignedIds.add(pid);
+                });
+                (Array.isArray(assignedProjects) ? assignedProjects : []).forEach((p: any) => {
+                    const pid = Number(p?.id || p?.project_id);
+                    if (pid > 0) assignedIds.add(pid);
+                });
+                if ((user as any)?.project_id) assignedIds.add(Number((user as any).project_id));
+                if ((profileData as any)?.project_id) assignedIds.add(Number((profileData as any).project_id));
+                if (Array.isArray((user as any)?.assigned_projects)) {
+                    (user as any).assigned_projects.forEach((ap: any) => {
+                        const pid = Number(ap?.id ?? ap?.project_id ?? ap);
+                        if (pid > 0) assignedIds.add(pid);
+                    });
+                }
+                if (Array.isArray((profileData as any)?.assigned_projects)) {
+                    (profileData as any).assigned_projects.forEach((ap: any) => {
+                        const pid = Number(ap?.id ?? ap?.project_id ?? ap);
+                        if (pid > 0) assignedIds.add(pid);
+                    });
+                }
+
+                const userAddr = ((profileData as any)?.address || (user as any)?.address || "").toLowerCase().trim();
+                const addrParts = userAddr.split(/[,;\n]+/).map((part: string) => part.trim()).filter(Boolean);
+
+                const projectMap = new Map<number, any>();
+                (Array.isArray(assignedByMembers) ? assignedByMembers : []).forEach((p: any) => {
+                    const pid = Number(p?.id || p?.project_id);
+                    if (pid > 0) projectMap.set(pid, p);
+                });
+                (Array.isArray(assignedProjects) ? assignedProjects : []).forEach((p: any) => {
+                    const pid = Number(p?.id || p?.project_id);
+                    if (pid > 0 && !projectMap.has(pid)) projectMap.set(pid, p);
+                });
+                rawProjectsList.forEach((p: any) => {
+                    const pid = Number(p?.id || p?.project_id);
+                    if (!pid) return;
+                    const pName = (p?.project_name || p?.name || "").toLowerCase().trim();
+                    const directPmMatch = uid > 0 && (
+                        Number(p?.project_manager_id || 0) === uid ||
+                        Number(p?.manager_id || 0) === uid ||
+                        Number(p?.assigned_manager_id || 0) === uid
+                    );
+                    const addrMatch = addrParts.some((part: string) =>
+                        part === pName ||
+                        (part.length >= 3 && pName.includes(part)) ||
+                        (pName.length >= 3 && part.includes(pName))
+                    );
+                    if ((assignedIds.has(pid) || directPmMatch || addrMatch) && !projectMap.has(pid)) {
+                        projectMap.set(pid, p);
+                    }
+                });
+
+                authorizedProjects = Array.from(projectMap.values());
+            }
+
+            setProjectsList(authorizedProjects);
+
+            const validIds = authorizedProjects.map((p: any) => Number(p?.id || p?.project_id)).filter((id: number) => id > 0);
+            let initialSelected = settingsData.default_project_id || selectedProjectId;
+            if (validIds.length > 0) {
+                if (!initialSelected || !validIds.includes(Number(initialSelected))) {
+                    initialSelected = validIds[0];
+                }
+                setSelectedProject(Number(initialSelected));
+                setSelectedProjectId(Number(initialSelected));
+            } else {
+                setSelectedProject(settingsData.default_project_id || null);
+            }
         } catch (error) {
             console.error("Fetch Settings Error:", error);
             toast.error("Failed to load settings");
@@ -153,6 +243,8 @@ const ManagerSettingsPage: React.FC = () => {
                 settingsService.updateSettings(settingsData),
                 settingsService.updateProfile(profileData)
             ]);
+            setSelectedProjectId(selectedProject);
+            refreshProjects().catch(() => {});
             localStorage.setItem("user_date_format", dateFormat);
 
             if (profileData.full_name) {
@@ -256,16 +348,29 @@ const ManagerSettingsPage: React.FC = () => {
                                 <div className="relative">
                                     <select
                                         value={selectedProject || ""}
-                                        onChange={(e) => setSelectedProject(e.target.value ? Number(e.target.value) : null)}
-                                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-primary transition-all appearance-none cursor-pointer"
+                                        onChange={(e) => {
+                                            const val = e.target.value ? Number(e.target.value) : null;
+                                            setSelectedProject(val);
+                                            setSelectedProjectId(val);
+                                        }}
+                                        className="w-full px-4 py-3 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-primary transition-all appearance-none cursor-pointer"
                                     >
-                                        <option value="">Consolidated Portfolio</option>
-                                        {assignedProjects.map(p => (
-                                            <option key={p.id} value={p.id}>{p.project_name || `Project #${p.id}`}</option>
-                                        ))}
+                                        {(projectsList.length > 0 ? projectsList : assignedProjects).length === 0 ? (
+                                            <option value="">No Assigned Projects Found</option>
+                                        ) : (
+                                            <option value="">Select Active Project</option>
+                                        )}
+                                        {(projectsList.length > 0 ? projectsList : assignedProjects).map((p: any) => {
+                                            const pid = p.id || p.project_id;
+                                            return (
+                                                <option key={pid} value={pid}>
+                                                    {p.project_name || p.name || `Project #${pid}`}
+                                                </option>
+                                            );
+                                        })}
                                     </select>
                                     <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                                        <SettingsIcon className="w-3 h-3" />
+                                        <ChevronDown className="w-4 h-4" />
                                     </div>
                                 </div>
                                 <p className="text-[10px] text-slate-400 font-medium mt-1">Select a project to set it as your default for all reporting and dashboard views.</p>

@@ -5,7 +5,7 @@ import type { OTPCancellationRequest } from "../../../types/material";
 interface AdminOTPCancellationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  entityType: "PO" | "INWARD" | "OUTWARD";
+  entityType: "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK";
   entityId: number;
   entityRef: string;
   projectId?: number;
@@ -13,7 +13,7 @@ interface AdminOTPCancellationModalProps {
   hasLinkedInwards?: boolean;
   existingRequest?: OTPCancellationRequest | null;
   onRequestOTP: (
-    entityType: "PO" | "INWARD" | "OUTWARD",
+    entityType: "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK",
     entityId: number,
     entityRef: string,
     reason: string,
@@ -181,7 +181,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
               {step === "reason" ? (
                 <form onSubmit={handleRequestOTP} className="space-y-4">
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
-                    Cancelling this {entityType} sends an OTP request (<span className="font-mono font-bold">/cancellation/request-otp</span>) and dispatches a 6-digit code to designated Checkers.
+                    Cancelling this {entityType === "DAILY_STOCK" ? "Daily Stock Entry" : entityType} sends an OTP request (<span className="font-mono font-bold">/cancellation/request-otp</span>) and dispatches a 6-digit code to designated Checkers.
                   </div>
 
                   <div>

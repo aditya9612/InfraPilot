@@ -93,6 +93,9 @@ const ManagerProcurementPage = () => {
     const [convertRate, setConvertRate] = useState<number | "">("");
     const [convertQuantity, setConvertQuantity] = useState<number | "">("");
     const [convertPoNumber, setConvertPoNumber] = useState<string>("");
+    const [convertOverrunReason, setConvertOverrunReason] = useState<string>("");
+    const [convertOverrunRequired, setConvertOverrunRequired] = useState<boolean>(false);
+    const [convertOverrunError, setConvertOverrunError] = useState<string>("");
     const [convertDraftItems, setConvertDraftItems] = useState<Array<{ site_request_item_id?: number; label: string; material_master_id: number | ""; rate: number | ""; quantity: number | "" }>>([]);
     const [isConvertingPO, setIsConvertingPO] = useState(false);
 
@@ -101,6 +104,8 @@ const ManagerProcurementPage = () => {
     const [fulfillIssuedTo, setFulfillIssuedTo] = useState("Site Team");
     const [fulfillWorkOrderId, setFulfillWorkOrderId] = useState<number | "">("");
     const [fulfillRemarks, setFulfillRemarks] = useState("");
+    const [fulfillRemarksRequired, setFulfillRemarksRequired] = useState(false);
+    const [fulfillErrorMsg, setFulfillErrorMsg] = useState("");
     const [isFulfillingStore, setIsFulfillingStore] = useState(false);
 
     // ── DATA FETCH ────────────────────────────────────────────────
@@ -412,6 +417,11 @@ const ManagerProcurementPage = () => {
             toast.error("Rate must be greater than 0 for single-item conversion.");
             return;
         }
+        if (convertOverrunRequired && !convertOverrunReason.trim()) {
+            setConvertOverrunError("BOQ budget / BOM limit exceeded. Please enter Overrun Reason.");
+            return;
+        }
+        setConvertOverrunError("");
         setIsConvertingPO(true);
         try {
             const payload: any = {
@@ -419,6 +429,7 @@ const ManagerProcurementPage = () => {
                 rate: convertRate !== "" ? Number(convertRate) : undefined,
                 quantity: convertQuantity !== "" ? Number(convertQuantity) : undefined,
                 po_number: convertPoNumber.trim() || undefined,
+                overrun_reason: convertOverrunReason.trim() || null,
             };
             if (hasItems) {
                 payload.items = convertDraftItems.map((it) => ({
@@ -434,7 +445,13 @@ const ManagerProcurementPage = () => {
             setConvertRequestTarget(null);
             fetchData();
         } catch (err: any) {
-            toast.error(err?.response?.data?.detail || "Failed to convert site request to PO");
+            const detail = err?.response?.data?.detail;
+            const msg = typeof detail === "string" ? detail : detail?.message || "Failed to convert site request to PO";
+            if (/exceeds remaining boq|boq budget|boq bom|overrun_reason|overrun reason/i.test(msg)) {
+                setConvertOverrunRequired(true);
+            }
+            setConvertOverrunError(msg);
+            toast.error(msg);
         } finally {
             setIsConvertingPO(false);
         }
@@ -442,6 +459,11 @@ const ManagerProcurementPage = () => {
 
     const handleFulfillFromStore = async () => {
         if (!fulfillRequestTarget) return;
+        if (fulfillRemarksRequired && !fulfillRemarks.trim()) {
+            setFulfillErrorMsg("BOQ BOM limit exceeded. Please provide Remarks before issuing stock.");
+            return;
+        }
+        setFulfillErrorMsg("");
         setIsFulfillingStore(true);
         try {
             await siteRequestService.fulfillFromStore(fulfillRequestTarget.id, {
@@ -454,7 +476,13 @@ const ManagerProcurementPage = () => {
             setFulfillRequestTarget(null);
             fetchData();
         } catch (err: any) {
-            toast.error(err?.response?.data?.detail || "Failed to fulfill from store");
+            const detail = err?.response?.data?.detail;
+            const msg = typeof detail === "string" ? detail : detail?.message || "Failed to fulfill from store";
+            if (/exceeds boq bom|bom limit|provide 'remarks'|remarks/i.test(msg)) {
+                setFulfillRemarksRequired(true);
+            }
+            setFulfillErrorMsg(msg);
+            toast.error(msg);
         } finally {
             setIsFulfillingStore(false);
         }
@@ -740,6 +768,9 @@ const ManagerProcurementPage = () => {
                                                                     setConvertRate("");
                                                                     setConvertQuantity(item.quantity ?? "");
                                                                     setConvertPoNumber(`PO-${String(item.id).padStart(5, "0")}`);
+                                                                    setConvertOverrunReason("");
+                                                                    setConvertOverrunRequired(false);
+                                                                    setConvertOverrunError("");
                                                                     const reqItems = Array.isArray(item.items) && item.items.length > 0 ? item.items : [];
                                                                     setConvertDraftItems(
                                                                         reqItems.map((it) => ({
@@ -762,6 +793,8 @@ const ManagerProcurementPage = () => {
                                                                     setFulfillWorkOrderId(item.work_order_id || "");
                                                                     setFulfillIssuedTo("Site Team");
                                                                     setFulfillRemarks("");
+                                                                    setFulfillRemarksRequired(false);
+                                                                    setFulfillErrorMsg("");
                                                                 }}
                                                                 className="px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-all"
                                                                 title="Fulfill directly from Store"
@@ -1190,6 +1223,12 @@ const ManagerProcurementPage = () => {
                                 </div>
                             </div>
                         </div>
+                        {(selectedPO as any).overrun_reason && (
+                            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                                <p className="text-[10px] font-black text-amber-900 uppercase tracking-wider">BOQ Budget / BOM Overrun Reason</p>
+                                <p className="text-sm font-semibold text-amber-950 mt-1">{(selectedPO as any).overrun_reason}</p>
+                            </div>
+                        )}
                         <div className="grid grid-cols-2 gap-4">
                             {[
                                 ["Quantity", `${selectedPO.quantity} Units`],
@@ -1389,6 +1428,11 @@ const ManagerProcurementPage = () => {
                         <p className="text-xs text-slate-600">
                             Converting Approved Indent <strong>{convertRequestTarget.description}</strong> into a formal Purchase Order.
                         </p>
+                        {convertOverrunError && (
+                            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                                {convertOverrunError}
+                            </div>
+                        )}
 
                         {/* Exact Sequence of Request Body: supplier_id, rate, quantity, po_number */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1445,6 +1489,20 @@ const ManagerProcurementPage = () => {
                                     onChange={(e) => setConvertPoNumber(e.target.value)}
                                     placeholder="e.g. PO-00025"
                                     className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                    Overrun Reason {convertOverrunRequired ? <span className="text-rose-500">* (Required for BOQ Overrun)</span> : <span className="text-slate-400 font-normal normal-case">(Optional)</span>}
+                                </label>
+                                <input
+                                    type="text"
+                                    maxLength={500}
+                                    required={convertOverrunRequired}
+                                    value={convertOverrunReason}
+                                    onChange={(e) => setConvertOverrunReason(e.target.value)}
+                                    placeholder={convertOverrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit..." : "Optional reason if exceeding BOQ budget / BOM limit"}
+                                    className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold ${convertOverrunRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "border-slate-200 bg-slate-50"}`}
                                 />
                             </div>
                         </div>
@@ -1546,6 +1604,11 @@ const ManagerProcurementPage = () => {
                 {fulfillRequestTarget && (
                     <div className="p-6 space-y-4">
                         <p className="text-xs text-slate-600">Issue stock directly via Outward/MIN for Indent <strong>#{fulfillRequestTarget.id}</strong> ({fulfillRequestTarget.description}).</p>
+                        {fulfillErrorMsg && (
+                            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                                {fulfillErrorMsg}
+                            </div>
+                        )}
                         <div>
                             <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Issued To</label>
                             <input type="text" value={fulfillIssuedTo} onChange={e => setFulfillIssuedTo(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" />
@@ -1558,8 +1621,10 @@ const ManagerProcurementPage = () => {
                             </select>
                         </div>
                         <div>
-                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Remarks</label>
-                            <input type="text" value={fulfillRemarks} onChange={e => setFulfillRemarks(e.target.value)} placeholder="Store issue remarks" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" />
+                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                Remarks {fulfillRemarksRequired && <span className="text-rose-500">* (Required for BOM Overrun)</span>}
+                            </label>
+                            <input type="text" required={fulfillRemarksRequired} value={fulfillRemarks} onChange={e => setFulfillRemarks(e.target.value)} placeholder={fulfillRemarksRequired ? "Mandatory reason for exceeding BOQ BOM limit..." : "Store issue remarks"} className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold ${fulfillRemarksRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "border-slate-200"}`} />
                         </div>
                         <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                             <button type="button" onClick={() => setFulfillRequestTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>

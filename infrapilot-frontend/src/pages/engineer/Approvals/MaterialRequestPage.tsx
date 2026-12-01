@@ -93,6 +93,9 @@ const MaterialRequestPage = () => {
     const [convertRate, setConvertRate] = useState<number | "">("");
     const [convertQuantity, setConvertQuantity] = useState<number | "">("");
     const [convertPoNumber, setConvertPoNumber] = useState<string>("");
+    const [convertOverrunReason, setConvertOverrunReason] = useState<string>("");
+    const [convertOverrunRequired, setConvertOverrunRequired] = useState<boolean>(false);
+    const [convertOverrunError, setConvertOverrunError] = useState<string>("");
     const [convertItems, setConvertItems] = useState<Array<{ site_request_item_id?: number; label: string; material_master_id: number | ""; rate: number | ""; quantity: number | "" }>>([]);
     const [isConvertingPO, setIsConvertingPO] = useState(false);
 
@@ -340,6 +343,9 @@ const MaterialRequestPage = () => {
         setConvertRate("");
         setConvertQuantity(req.quantity !== undefined && req.quantity !== "" ? Number(req.quantity) : "");
         setConvertPoNumber(`PO-${String(req.id).padStart(5, "0")}`);
+        setConvertOverrunReason("");
+        setConvertOverrunRequired(false);
+        setConvertOverrunError("");
         const reqItems = Array.isArray(req.items) && req.items.length > 0 ? req.items : [];
         setConvertItems(
             reqItems.map((it) => ({
@@ -363,6 +369,11 @@ const MaterialRequestPage = () => {
             toast.error("Please enter Rate greater than 0.");
             return;
         }
+        if (convertOverrunRequired && !convertOverrunReason.trim()) {
+            setConvertOverrunError("BOQ budget / BOM limit exceeded. Please enter Overrun Reason.");
+            return;
+        }
+        setConvertOverrunError("");
         setIsConvertingPO(true);
         try {
             const payload: any = {
@@ -370,6 +381,7 @@ const MaterialRequestPage = () => {
                 rate: convertRate !== "" ? Number(convertRate) : undefined,
                 quantity: convertQuantity !== "" ? Number(convertQuantity) : undefined,
                 po_number: convertPoNumber.trim() || undefined,
+                overrun_reason: convertOverrunReason.trim() || null,
             };
             if (hasItems) {
                 payload.items = convertItems.map((it) => ({
@@ -386,7 +398,12 @@ const MaterialRequestPage = () => {
             fetchRequests();
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
-            toast.error(typeof detail === "string" ? detail : "Failed to convert site request to PO.");
+            const msg = typeof detail === "string" ? detail : detail?.message || "Failed to convert site request to PO.";
+            if (/exceeds remaining boq|boq budget|boq bom|overrun_reason|overrun reason/i.test(msg)) {
+                setConvertOverrunRequired(true);
+            }
+            setConvertOverrunError(msg);
+            toast.error(msg);
         } finally {
             setIsConvertingPO(false);
         }
@@ -1315,6 +1332,11 @@ const MaterialRequestPage = () => {
                         <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-slate-700">
                             Converting Approved Request: <strong>{convertTarget.description}</strong>
                         </div>
+                        {convertOverrunError && (
+                            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                                {convertOverrunError}
+                            </div>
+                        )}
 
                         {/* Exact Sequence of POST /site-requests/{id}/convert-to-po: supplier_id, rate, quantity, po_number */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1369,6 +1391,20 @@ const MaterialRequestPage = () => {
                                     onChange={(e) => setConvertPoNumber(e.target.value)}
                                     placeholder="e.g. PO-00025"
                                     className={inputClasses()}
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className={labelClasses}>
+                                    Overrun Reason {convertOverrunRequired ? <span className="text-rose-500">* (Required for BOQ Overrun)</span> : <span className="text-slate-400 font-normal">(Optional)</span>}
+                                </label>
+                                <input
+                                    type="text"
+                                    maxLength={500}
+                                    required={convertOverrunRequired}
+                                    value={convertOverrunReason}
+                                    onChange={(e) => setConvertOverrunReason(e.target.value)}
+                                    placeholder={convertOverrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit (max 500 chars)..." : "Optional reason if exceeding BOQ budget / BOM limit"}
+                                    className={`${inputClasses()} ${convertOverrunRequired ? "!bg-amber-50 !border-amber-400 ring-2 ring-amber-200" : ""}`}
                                 />
                             </div>
                         </div>

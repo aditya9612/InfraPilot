@@ -70,16 +70,16 @@ const AllInvoicesPage = () => {
   const [isAddDropdownOpen, setIsAddDropdownOpen] = useState(false);
   const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
   const initialTab = useMemo<"invoices" | "quotations" | "dummy_quotations">(() => {
+    const typeParam = searchParams.get("type");
+    if (typeParam === "labour" || typeParam === "material" || typeParam === "invoice") {
+      return "invoices";
+    }
     const tabParam = searchParams.get("tab");
     if (tabParam === "dummy_quotations" || tabParam === "draft" || tabParam === "draft_quotations") {
       return "dummy_quotations";
     }
     if (tabParam === "quotations") {
       return "quotations";
-    }
-    const sessionTab = sessionStorage.getItem("admin_invoices_active_tab");
-    if (sessionTab === "dummy_quotations" || sessionTab === "quotations" || sessionTab === "invoices") {
-      return sessionTab as any;
     }
     return "invoices";
   }, [searchParams]);
@@ -107,14 +107,22 @@ const AllInvoicesPage = () => {
   }, [searchParams]);
 
   useEffect(() => {
+    const typeParam = searchParams.get("type");
     const tabParam = searchParams.get("tab");
+
+    if (typeParam === "labour" || typeParam === "material" || typeParam === "invoice") {
+      setActiveTab("invoices");
+      sessionStorage.setItem("admin_invoices_active_tab", "invoices");
+      return;
+    }
+
     if (tabParam === "dummy_quotations" || tabParam === "draft" || tabParam === "draft_quotations") {
       setActiveTab("dummy_quotations");
       sessionStorage.setItem("admin_invoices_active_tab", "dummy_quotations");
     } else if (tabParam === "quotations") {
       setActiveTab("quotations");
       sessionStorage.setItem("admin_invoices_active_tab", "quotations");
-    } else if (tabParam === "invoices") {
+    } else {
       setActiveTab("invoices");
       sessionStorage.setItem("admin_invoices_active_tab", "invoices");
     }
@@ -551,8 +559,18 @@ const AllInvoicesPage = () => {
 
     const finalFiltered = combined.filter(item => {
       if (typeFilter === "all") return true;
-      if (typeFilter === "invoice") return item.type !== "labour" && item.type !== "material";
-      return item.type?.toLowerCase() === typeFilter.toLowerCase();
+      const itemType = String(item.type || (item as any).invoice_type || "").toLowerCase();
+      const desc = String(item.description || "").toLowerCase();
+      if (typeFilter === "labour") {
+        return itemType === "labour" || itemType === "labor" || (!itemType && (desc.includes("labour") || desc.includes("labor")));
+      }
+      if (typeFilter === "material") {
+        return itemType === "material" || (!itemType && desc.includes("material"));
+      }
+      if (typeFilter === "invoice") {
+        return itemType !== "labour" && itemType !== "labor" && itemType !== "material";
+      }
+      return itemType === typeFilter.toLowerCase();
     });
 
     return finalFiltered.sort((a, b) => {
@@ -645,7 +663,13 @@ const AllInvoicesPage = () => {
               <h1 className="text-2xl font-bold text-slate-800">
                 {typeFilter === "labour" ? "Labour Invoices" : typeFilter === "material" ? "Material Invoices" : "Invoice Portfolio"}
               </h1>
-              <p className="text-sm text-slate-500">Track and manage all client estimates and final invoices.</p>
+              <p className="text-sm text-slate-500">
+                {typeFilter === "labour"
+                  ? "View and manage all labour invoices, payment breakdown, and cost details."
+                  : typeFilter === "material"
+                    ? "View and manage all material invoices, payment breakdown, and cost details."
+                    : "Track and manage all client estimates and final invoices."}
+              </p>
             </div>
             <div className="flex gap-3">
               {/* 
@@ -704,7 +728,8 @@ const AllInvoicesPage = () => {
 
 
 
-          {/* TABS */}
+          {/* TABS (hidden on dedicated Labour / Material sidebar views) */}
+          {typeFilter !== "labour" && typeFilter !== "material" && (
           <div className="flex items-center gap-1 bg-white border border-slate-100 rounded-2xl p-1.5 shadow-sm w-fit">
             <button
               onClick={() => {
@@ -770,6 +795,7 @@ const AllInvoicesPage = () => {
                 }`}>{dummyQuotations.length}</span>
             </button>
           </div>
+          )}
 
           {/* STATS */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

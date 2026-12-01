@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
 import toast from 'react-hot-toast';
+import { formatApiDetail } from '../../utils/apiError';
 import { useAuth } from '../../context/AuthContext';
 import { useLabourProjectId } from '../../hooks/useLabourProjectId';
 import { projectService } from '../../services/projectService';
@@ -72,7 +73,7 @@ const TaskRequestsPage: React.FC = () => {
             }
             const cachedByName = localStorage.getItem(`task_req_att_name_${url}`);
             if (cachedByName) return cachedByName;
-        } catch (_) {}
+        } catch (_) { }
 
         if (url.startsWith('http://') || url.startsWith('https://')) {
             return url;
@@ -190,7 +191,7 @@ const TaskRequestsPage: React.FC = () => {
                             if (found) {
                                 resolvedName = found.project_name || found.name || `Project ${activeProjectId}`;
                             }
-                        } catch (_) {}
+                        } catch (_) { }
                     }
                     if (!resolvedName) resolvedName = `Project ${activeProjectId}`;
                     resolvedProjects = [{ id: Number(activeProjectId), name: resolvedName }];
@@ -286,7 +287,7 @@ const TaskRequestsPage: React.FC = () => {
                         });
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
 
             // 3. Fallback: try userService.getAllUsers if allowed
             if (memberMap.size === 0) {
@@ -303,7 +304,7 @@ const TaskRequestsPage: React.FC = () => {
                             });
                         }
                     });
-                } catch (_) {}
+                } catch (_) { }
             }
 
             const formatted = Array.from(memberMap.values());
@@ -354,7 +355,7 @@ const TaskRequestsPage: React.FC = () => {
         }
         if (detail && typeof detail === 'object') {
             try {
-                return JSON.stringify(detail);
+            return formatApiDetail(detail, fallback);
             } catch (_) {
                 return fallback;
             }
@@ -683,16 +684,14 @@ const TaskRequestsPage: React.FC = () => {
                                             key={lvl}
                                             type="button"
                                             onClick={() => setPriority(lvl)}
-                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-                                                priority === lvl
-                                                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                    : 'text-slate-600 hover:bg-white'
-                                            }`}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${priority === lvl
+                                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
+                                                : 'text-slate-600 hover:bg-white'
+                                                }`}
                                         >
-                                            <div className={`w-2 h-2 rounded-full ${
-                                                lvl === 'Low' ? 'bg-emerald-400' :
+                                            <div className={`w-2 h-2 rounded-full ${lvl === 'Low' ? 'bg-emerald-400' :
                                                 lvl === 'Medium' ? 'bg-amber-400' : 'bg-rose-400'
-                                            } ${priority === lvl ? 'bg-white' : ''}`} />
+                                                } ${priority === lvl ? 'bg-white' : ''}`} />
                                             {lvl}
                                         </button>
                                     ))}
@@ -893,11 +892,10 @@ const TaskRequestsPage: React.FC = () => {
                                                             )}
                                                         </div>
 
-                                                        <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${
-                                                            isHigh ? 'bg-rose-50 text-rose-600 border-rose-100' :
+                                                        <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${isHigh ? 'bg-rose-50 text-rose-600 border-rose-100' :
                                                             isMedium ? 'bg-amber-50 text-amber-600 border-amber-100' :
-                                                            'bg-emerald-50 text-emerald-600 border-emerald-100'
-                                                        }`}>
+                                                                'bg-emerald-50 text-emerald-600 border-emerald-100'
+                                                            }`}>
                                                             <div className={`w-1.5 h-1.5 rounded-full ${isHigh ? 'bg-rose-500' : isMedium ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                                                             <span>{req.priority || 'Normal'}</span>
                                                         </div>

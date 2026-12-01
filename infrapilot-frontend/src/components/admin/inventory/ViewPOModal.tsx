@@ -1,6 +1,6 @@
 import React from "react";
 import type { PurchaseOrder, InwardReceipt } from "../../../types/material";
-import { FileText, MapPin, Package, Globe, Building2, CheckCircle2, PackagePlus, ShieldCheck, Clock } from "lucide-react";
+import { FileText, MapPin, Package, Globe, Building2, CheckCircle2, PackagePlus, ShieldCheck, Clock, AlertTriangle } from "lucide-react";
 
 interface ViewPOModalProps {
   isOpen: boolean;
@@ -127,6 +127,16 @@ const ViewPOModal: React.FC<ViewPOModalProps> = ({
               <p className="text-lg font-black text-primary">₹{(Number(po.total_amount) || 0).toLocaleString("en-IN")}</p>
             </div>
           </div>
+
+          {po.overrun_reason && (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[11px] font-black text-amber-900 uppercase tracking-wider">BOQ Budget / BOM Overrun Reason</p>
+                <p className="text-sm font-semibold text-amber-950 mt-0.5">{po.overrun_reason}</p>
+              </div>
+            </div>
+          )}
 
           {/* Line Items & Balance Table */}
           <div className="border border-slate-200 rounded-2xl overflow-hidden">

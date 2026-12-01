@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { Calendar, AlertTriangle, X } from "lucide-react";
-import api from "../../../services/api";
+import { materialService } from "../../../services/materialService";
 import type { Material, DailyStockRecord, InwardReceipt, OutwardIssue } from "../../../types/material";
 
 interface CreateDailyStockModalProps {
@@ -29,10 +29,10 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
   onSubmit,
 }) => {
   const [companyId, setCompanyId] = useState<number>(0);
-  const [companyName, setCompanyName] = useState<string>("");
+  const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [projectId, setProjectId] = useState<number>(projects[0]?.id || 0);
   const [materialId, setMaterialId] = useState<number>(0);
-  const [physicalCount, setPhysicalCount] = useState<number>(0);
+  const [physicalCount, setPhysicalCount] = useState<number | "">("");
   const [reconciliationDate, setReconciliationDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [remarks, setRemarks] = useState<string>("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
@@ -44,37 +44,18 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
     setErrorMsg("");
     setProjectId(projects[0]?.id || 0);
     setMaterialId(0);
-    setPhysicalCount(0);
+    setPhysicalCount("");
     setReconciliationDate(new Date().toISOString().split("T")[0]);
     setRemarks("");
     setIdempotencyKey(generateDailyIdempotencyKey());
 
-    let cid = 0;
-    let cname = "";
-    try {
-      const raw = localStorage.getItem("infrapilot_user");
-      if (raw) {
-        const u = JSON.parse(raw);
-        cid = Number(u?.company_id ?? u?.tenant_id ?? u?.data?.company_id ?? 0);
-        cname = u?.company_name || u?.company?.name || u?.tenant_name || u?.data?.company_name || "";
-      }
-    } catch {
-      // ignore storage errors
-    }
-    if (cid > 0) setCompanyId(cid);
-    if (cname) setCompanyName(cname);
-    if (!cid || !cname) {
-      api
-        .get<any>("/users/me")
-        .then((res) => {
-          const d = res?.data;
-          const fetchedCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
-          const fetchedCname = d?.company_name || d?.company?.name || d?.tenant_name || "";
-          if (fetchedCid > 0) setCompanyId(fetchedCid);
-          if (fetchedCname) setCompanyName(fetchedCname);
-        })
-        .catch(() => {});
-    }
+    let active = true;
+    materialService.getCompanyOptions().then((opts) => {
+      if (!active) return;
+      setCompanyOptions(opts);
+      if (opts.length > 0) setCompanyId(opts[0].id);
+    });
+    return () => { active = false; };
   }, [isOpen, projects]);
 
   const siteMaterials = useMemo(
@@ -87,11 +68,6 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
     [siteMaterials, materialId]
   );
 
-  useEffect(() => {
-    if (selectedMaterial) {
-      setPhysicalCount(Number(selectedMaterial.remaining_stock || 0));
-    }
-  }, [selectedMaterial]);
 
   if (!isOpen) return null;
 
@@ -107,8 +83,8 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
       setErrorMsg("Please select Material.");
       return;
     }
-    if (Number(physicalCount) < 0) {
-      setErrorMsg("Physical Count cannot be negative.");
+    if (physicalCount === "" || Number(physicalCount) < 0) {
+      setErrorMsg("Please enter a valid Physical Count (0 or greater).");
       return;
     }
 
@@ -180,12 +156,16 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
             {/* 1. company_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Company</label>
-              <input
-                type="text"
-                readOnly
-                value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
-                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed outline-none"
-              />
+              <select
+                value={companyId || ""}
+                onChange={(e) => setCompanyId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              >
+                <option value="">Select Company</option>
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
             </div>
 
             {/* 2. project_id */}
@@ -239,8 +219,9 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                 min={0}
                 step="any"
                 required
+                placeholder="Enter physical count"
                 value={physicalCount}
-                onChange={(e) => setPhysicalCount(Math.max(0, Number(e.target.value)))}
+                onChange={(e) => setPhysicalCount(e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
               />
             </div>

@@ -1072,6 +1072,22 @@ interface SidebarProps {
   onClose?: () => void;
 }
 
+const isSidebarLinkActive = (
+  itemPath: string,
+  baseActive: boolean,
+  pathname: string,
+  search: string
+) => {
+  const hasQueryParams = itemPath.includes("?");
+  const fullCurrentPath = pathname + search;
+  if (hasQueryParams) {
+    return fullCurrentPath === itemPath;
+  }
+  const currentType = new URLSearchParams(search).get("type");
+  const isTypeScoped = currentType === "labour" || currentType === "material";
+  return baseActive && !isTypeScoped;
+};
+
 const SidebarItem = ({
   item,
   onClose,
@@ -1166,12 +1182,7 @@ const SidebarItem = ({
       }
       onClick={onClose}
       className={({ isActive: baseActive }) => {
-        // More specific active check for paths with query parameters
-        const hasQueryParams = item.path.includes("?");
-        const fullCurrentPath = location.pathname + location.search;
-        const isActive = hasQueryParams
-          ? fullCurrentPath === item.path
-          : baseActive;
+        const isActive = isSidebarLinkActive(item.path, baseActive, location.pathname, location.search);
 
         return `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors mb-0.5 ${isActive
           ? "text-primary bg-blue-50 font-semibold shadow-sm shadow-blue-100/50"
@@ -1180,11 +1191,7 @@ const SidebarItem = ({
       }}
     >
       {({ isActive: baseActive }) => {
-        const hasQueryParams = item.path.includes("?");
-        const fullCurrentPath = location.pathname + location.search;
-        const isActive = hasQueryParams
-          ? fullCurrentPath === item.path
-          : baseActive;
+        const isActive = isSidebarLinkActive(item.path, baseActive, location.pathname, location.search);
 
         return (
           <>

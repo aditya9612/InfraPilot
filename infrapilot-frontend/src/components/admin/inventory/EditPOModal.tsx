@@ -48,6 +48,8 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
   const [isCompanyWide, setIsCompanyWide] = useState<boolean>(false);
   const [boqItemId, setBoqItemId] = useState<number>(0);
   const [poNumber, setPoNumber] = useState<string>("");
+  const [overrunReason, setOverrunReason] = useState<string>("");
+  const [overrunRequired, setOverrunRequired] = useState<boolean>(false);
   const [items, setItems] = useState<DraftEditPOItem[]>([emptyItem()]);
 
   const [boqItems, setBoqItems] = useState<any[]>([]);
@@ -77,6 +79,8 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
     setIsCompanyWide(Boolean(po.is_company_wide ?? (po.po_type === "COMMON" || !po.project_id)));
     setBoqItemId(po.boq_item_id || 0);
     setPoNumber(po.po_number || "");
+    setOverrunReason(po.overrun_reason || "");
+    setOverrunRequired(false);
 
     if (po.items && po.items.length > 0) {
       setItems(
@@ -218,6 +222,10 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
       setErrorMsg("Please enter at least one item with material_name and quantity > 0.");
       return;
     }
+    if (overrunRequired && !overrunReason.trim()) {
+      setErrorMsg("BOQ budget / BOM limit exceeded. Please enter Overrun Reason before saving.");
+      return;
+    }
 
     const primary = validItems[0];
     setLoading(true);
@@ -228,6 +236,7 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
         is_company_wide: isCompanyWide,
         boq_item_id: !isCompanyWide && boqItemId ? boqItemId : null,
         po_number: poNumber.trim() || null,
+        overrun_reason: overrunReason.trim() || null,
         items: validItems.map((r) => ({
           material_master_id: r.material_master_id ? Number(r.material_master_id) : null,
           material_id: r.material_id ? Number(r.material_id) : null,
@@ -249,13 +258,18 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
       onClose();
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(
+      const msg =
         typeof detail === "string"
           ? detail
+          : detail?.message
+          ? detail.message
           : Array.isArray(detail)
           ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : err?.message || "Failed to update Purchase Order."
-      );
+          : err?.message || "Failed to update Purchase Order.";
+      if (/exceeds remaining boq|boq budget|boq bom|overrun_reason|overrun reason/i.test(msg)) {
+        setOverrunRequired(true);
+      }
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }
@@ -379,7 +393,7 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
             </div>
 
             {/* 5. po_number */}
-            <div className="md:col-span-2">
+            <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 PO Number
               </label>
@@ -389,6 +403,22 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
                 onChange={(e) => setPoNumber(e.target.value)}
                 placeholder="Enter PO Number"
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              />
+            </div>
+
+            {/* 6. overrun_reason */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Overrun Reason {overrunRequired ? <span className="text-rose-500">* (Required for BOQ Overrun)</span> : <span className="text-slate-400 font-normal normal-case">(Optional)</span>}
+              </label>
+              <input
+                type="text"
+                maxLength={500}
+                required={overrunRequired}
+                value={overrunReason}
+                onChange={(e) => setOverrunReason(e.target.value)}
+                placeholder={overrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit..." : "Optional reason if exceeding BOQ budget / BOM limit"}
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${overrunRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "bg-slate-50 border-slate-200"}`}
               />
             </div>
           </div>

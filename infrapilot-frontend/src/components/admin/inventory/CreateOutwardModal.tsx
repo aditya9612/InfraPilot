@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { ArrowUpRight, X, AlertTriangle } from "lucide-react";
-import api from "../../../services/api";
+import { materialService } from "../../../services/materialService";
 import { boqService } from "../../../services/boqService";
 import { contractorService } from "../../../services/contractorService";
 import { workOrderService, type WorkOrder } from "../../../services/workOrderService";
@@ -38,10 +38,10 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
   onSubmit,
 }) => {
   const [companyId, setCompanyId] = useState<number>(0);
-  const [companyName, setCompanyName] = useState<string>("");
+  const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [projectId, setProjectId] = useState<number>(projects[0]?.id || 0);
   const [materialId, setMaterialId] = useState<number>(0);
-  const [quantity, setQuantity] = useState<number>(1);
+  const [quantity, setQuantity] = useState<number | "">("");
   const [issueType, setIssueType] = useState<string>("SITE_CONSUMPTION");
   const [issuedTo, setIssuedTo] = useState<string>("");
   const [contractorId, setContractorId] = useState<number>(0);
@@ -53,6 +53,7 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
   const [contractors, setContractors] = useState<any[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [boqItems, setBoqItems] = useState<any[]>([]);
+  const [bomRemarksRequired, setBomRemarksRequired] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
 
@@ -61,7 +62,7 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
     setErrorMsg("");
     setProjectId(projects[0]?.id || 0);
     setMaterialId(0);
-    setQuantity(1);
+    setQuantity("");
     setIssueType("SITE_CONSUMPTION");
     setIssuedTo("");
     setContractorId(0);
@@ -69,33 +70,15 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
     setBoqItemId(0);
     setIdempotencyKey(generateIdempotencyKey());
     setRemarks("");
+    setBomRemarksRequired(false);
 
-    let cid = 0;
-    let cname = "";
-    try {
-      const raw = localStorage.getItem("infrapilot_user");
-      if (raw) {
-        const u = JSON.parse(raw);
-        cid = Number(u?.company_id ?? u?.tenant_id ?? u?.data?.company_id ?? 0);
-        cname = u?.company_name || u?.company?.name || u?.tenant_name || u?.data?.company_name || "";
-      }
-    } catch {
-      // ignore storage errors
-    }
-    if (cid > 0) setCompanyId(cid);
-    if (cname) setCompanyName(cname);
-    if (!cid || !cname) {
-      api
-        .get<any>("/users/me")
-        .then((res) => {
-          const d = res?.data;
-          const fetchedCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
-          const fetchedCname = d?.company_name || d?.company?.name || d?.tenant_name || "";
-          if (fetchedCid > 0) setCompanyId(fetchedCid);
-          if (fetchedCname) setCompanyName(fetchedCname);
-        })
-        .catch(() => {});
-    }
+    let active = true;
+    materialService.getCompanyOptions().then((opts) => {
+      if (!active) return;
+      setCompanyOptions(opts);
+      if (opts.length > 0) setCompanyId(opts[0].id);
+    });
+    return () => { active = false; };
   }, [isOpen, projects]);
 
   useEffect(() => {
@@ -152,7 +135,7 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
   );
 
   const availableStock = Number(selectedMaterial?.remaining_stock || 0);
-  const isOverStock = selectedMaterial ? quantity > availableStock : false;
+  const isOverStock = selectedMaterial && quantity !== "" ? Number(quantity) > availableStock : false;
 
   if (!isOpen) return null;
 
@@ -178,6 +161,10 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
     }
     if (!issuedTo.trim()) {
       setErrorMsg("Issued To is required.");
+      return;
+    }
+    if (bomRemarksRequired && !remarks.trim()) {
+      setErrorMsg("BOQ BOM limit exceeded. Please fill Remarks explaining the reason before submitting.");
       return;
     }
 
@@ -210,13 +197,18 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
       onClose();
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(
+      const msg =
         typeof detail === "string"
           ? detail
+          : detail?.message
+          ? detail.message
           : Array.isArray(detail)
           ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : err?.message || "Failed to record outward issue."
-      );
+          : err?.message || "Failed to record outward issue.";
+      if (/exceeds boq bom|bom limit|provide 'remarks'|remarks/i.test(msg)) {
+        setBomRemarksRequired(true);
+      }
+      setErrorMsg(msg);
     } finally {
       setSubmitting(false);
     }
@@ -253,12 +245,16 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
             {/* 1. company_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Company</label>
-              <input
-                type="text"
-                readOnly
-                value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
-                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed outline-none"
-              />
+              <select
+                value={companyId || ""}
+                onChange={(e) => setCompanyId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              >
+                <option value="">Select Company</option>
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
             </div>
 
             {/* 2. project_id */}
@@ -315,8 +311,9 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                 min={0.01}
                 step="any"
                 required
+                placeholder="Enter quantity"
                 value={quantity}
-                onChange={(e) => setQuantity(Math.max(0, Number(e.target.value)))}
+                onChange={(e) => setQuantity(e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))}
                 className={`w-full px-3 py-2.5 bg-slate-50 border rounded-xl text-sm font-bold outline-none ${isOverStock ? "border-rose-400 text-rose-700" : "border-slate-200 text-slate-800"}`}
               />
             </div>
@@ -434,13 +431,16 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
 
             {/* 11. remarks */}
             <div className="sm:col-span-2">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Remarks</label>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Remarks {bomRemarksRequired && <span className="text-rose-500">* (Mandatory for BOQ BOM Overrun)</span>}
+              </label>
               <textarea
                 rows={2}
+                required={bomRemarksRequired}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
-                placeholder="Issue notes / site purpose..."
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800"
+                placeholder={bomRemarksRequired ? "Mandatory: Enter reason for exceeding BOQ BOM limit..." : "Issue notes / site purpose..."}
+                className={`w-full px-3 py-2 border rounded-xl text-sm text-slate-800 ${bomRemarksRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "bg-slate-50 border-slate-200"}`}
               />
             </div>
           </div>

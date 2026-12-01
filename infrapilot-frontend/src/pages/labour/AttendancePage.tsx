@@ -21,14 +21,15 @@ import {
 } from 'lucide-react';
 import { attendanceService, type AttendanceRecord, type TodayStatusResponse } from '../../services/attendanceService';
 import toast from 'react-hot-toast';
+import { formatApiError } from '../../utils/apiError';
 import CheckInModal from '../../components/labour/CheckInModal';
 import CheckOutModal from '../../components/labour/CheckOutModal';
 import { useAuth } from '../../context/AuthContext';
 import { useLabourProjectId } from '../../hooks/useLabourProjectId';
-import { 
-    getLocalDateString, 
+import {
+    getLocalDateString,
     getISTDateString,
-    formatToIST, 
+    formatToIST,
     parseUTCToDate,
     formatDateBySettings
 } from '../../utils/dateUtils';
@@ -161,9 +162,9 @@ const AttendancePage: React.FC = () => {
                     : status.attendance.check_out_image;
 
                 const todayDate = extractDateString(status.attendance) || getISTDateString();
-                
+
                 // Ensure today's active record from status is present in normalizedList
-                const existingIndex = normalizedList.findIndex((r: any) => 
+                const existingIndex = normalizedList.findIndex((r: any) =>
                     (status.attendance?.id && r.id === status.attendance.id) ||
                     (extractDateString(r) === todayDate)
                 );
@@ -376,8 +377,8 @@ const AttendancePage: React.FC = () => {
             await fetchData(true);
         } catch (error: any) {
             console.error('Check-out error:', error);
-            const msg = error?.response?.data?.detail || error?.message || 'Check-out failed';
-            toast.error(typeof msg === 'string' ? msg : 'Check-out failed');
+            toast.error(formatApiError(error, 'Check-out failed'));
+
         } finally {
             setIsActionLoading(false);
             setIsCheckOutModalOpen(false);
@@ -562,7 +563,7 @@ const AttendancePage: React.FC = () => {
                                                                 {statusData?.attendance?.work_location_type === 'wfo' || statusData?.attendance?.work_location_type === 'office' ? 'Work From Office' : (statusData?.attendance?.work_location_type || 'Work From Office')}
                                                             </div>
                                                         </div>
-                                                         <p className="text-2xl font-black text-slate-800">
+                                                        <p className="text-2xl font-black text-slate-800">
                                                             {formatToIST(statusData?.attendance?.in_time || statusData?.attendance?.check_in_time)}
                                                         </p>
                                                     </div>
@@ -717,8 +718,8 @@ const AttendancePage: React.FC = () => {
                                                     key={filter}
                                                     onClick={() => setHistoryFilter(filter)}
                                                     className={`px-5 py-2 rounded-xl text-[11px] font-black transition-all ${historyFilter === filter
-                                                            ? 'bg-[#0062ff] text-white shadow-lg shadow-blue-100'
-                                                            : 'bg-white border border-slate-100 text-slate-500 hover:bg-slate-50'
+                                                        ? 'bg-[#0062ff] text-white shadow-lg shadow-blue-100'
+                                                        : 'bg-white border border-slate-100 text-slate-500 hover:bg-slate-50'
                                                         }`}
                                                 >
                                                     {filter}
@@ -727,8 +728,8 @@ const AttendancePage: React.FC = () => {
                                             <button
                                                 onClick={() => setHistoryFilter('Date')}
                                                 className={`px-4 py-2 rounded-xl text-[11px] font-black transition-all flex items-center gap-2 ${historyFilter === 'Date'
-                                                        ? 'bg-[#0062ff] text-white shadow-lg shadow-blue-100'
-                                                        : 'bg-white border border-slate-100 text-slate-500 hover:bg-slate-50'
+                                                    ? 'bg-[#0062ff] text-white shadow-lg shadow-blue-100'
+                                                    : 'bg-white border border-slate-100 text-slate-500 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 <Calendar className="w-3.5 h-3.5" />
@@ -924,11 +925,10 @@ const AttendancePage: React.FC = () => {
                                                 <button
                                                     key={pageNum}
                                                     onClick={() => setCurrentPage(pageNum)}
-                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${
-                                                        currentPage === pageNum
-                                                            ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                    }`}
+                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === pageNum
+                                                        ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
+                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
+                                                        }`}
                                                 >
                                                     {pageNum}
                                                 </button>
@@ -937,11 +937,10 @@ const AttendancePage: React.FC = () => {
                                             <>
                                                 <button
                                                     onClick={() => setCurrentPage(1)}
-                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${
-                                                        currentPage === 1
-                                                            ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                    }`}
+                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === 1
+                                                        ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
+                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
+                                                        }`}
                                                 >
                                                     1
                                                 </button>
@@ -956,11 +955,10 @@ const AttendancePage: React.FC = () => {
                                                         <button
                                                             key={pageNum}
                                                             onClick={() => setCurrentPage(pageNum)}
-                                                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${
-                                                                currentPage === pageNum
-                                                                    ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                            }`}
+                                                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === pageNum
+                                                                ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
+                                                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
+                                                                }`}
                                                         >
                                                             {pageNum}
                                                         </button>
@@ -972,11 +970,10 @@ const AttendancePage: React.FC = () => {
 
                                                 <button
                                                     onClick={() => setCurrentPage(totalPages)}
-                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${
-                                                        currentPage === totalPages
-                                                            ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                    }`}
+                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === totalPages
+                                                        ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
+                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
+                                                        }`}
                                                 >
                                                     {totalPages}
                                                 </button>

@@ -108,12 +108,13 @@ const CANCELLATION_DOC_TYPE_MAP: Record<string, string> = {
   DAILY_STOCK: "DAILY_STOCK",
 };
 
-const REVERSE_CANCELLATION_DOC_TYPE_MAP: Record<string, "PO" | "INWARD" | "OUTWARD"> = {
+const REVERSE_CANCELLATION_DOC_TYPE_MAP: Record<string, "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK"> = {
   PO: "PO",
   GRN: "INWARD",
   INWARD: "INWARD",
   MIN: "OUTWARD",
   OUTWARD: "OUTWARD",
+  DAILY_STOCK: "DAILY_STOCK",
 };
 
 let cachedCompanyId: number | null = null;
@@ -219,8 +220,8 @@ const mapDailyStock = (r: any): DailyStockRecord => {
     rawSource === "MANUAL" || rawSource === "BULK_UPLOAD" || rawSource === "ADJUSTMENT" || rawSource === "AUTO_TX"
       ? (rawSource as DailyStockRecord["entry_source"])
       : variance !== 0
-      ? "ADJUSTMENT"
-      : "AUTO_TX";
+        ? "ADJUSTMENT"
+        : "AUTO_TX";
 
   return {
     ...r,
@@ -259,29 +260,29 @@ const mapDailyStock = (r: any): DailyStockRecord => {
 const mapGrnToInward = (r: any): InwardReceipt => {
   const items = Array.isArray(r.items)
     ? r.items.map((it: any) => {
-        const recvQty = Number(it.received_quantity ?? it.received_qty ?? 0);
-        const rate = Number(it.unit_rate ?? it.rate ?? 0);
-        return {
-          id: it.id,
-          po_item_id: it.po_item_id ?? null,
-          material_master_id: it.material_master_id,
-          material_id: Number(it.material_id ?? it.material_master_id ?? 0),
-          material_name:
-            it.material_name ||
-            it.material?.material_name ||
-            it.material?.name ||
-            `Material #${it.material_id ?? it.material_master_id ?? it.id}`,
-          material_code: it.material_code,
-          unit: it.unit || it.unit_name || "Units",
-          received_qty: recvQty,
-          accepted_quantity: it.accepted_quantity !== undefined ? Number(it.accepted_quantity) : recvQty,
-          rejected_quantity: it.rejected_quantity !== undefined ? Number(it.rejected_quantity) : 0,
-          rate,
-          total: Number(it.total_amount ?? it.total ?? recvQty * rate),
-          batch_number: it.batch_number ?? null,
-          qc_remarks: it.qc_remarks ?? null,
-        };
-      })
+      const recvQty = Number(it.received_quantity ?? it.received_qty ?? 0);
+      const rate = Number(it.unit_rate ?? it.rate ?? 0);
+      return {
+        id: it.id,
+        po_item_id: it.po_item_id ?? null,
+        material_master_id: it.material_master_id,
+        material_id: Number(it.material_id ?? it.material_master_id ?? 0),
+        material_name:
+          it.material_name ||
+          it.material?.material_name ||
+          it.material?.name ||
+          `Material #${it.material_id ?? it.material_master_id ?? it.id}`,
+        material_code: it.material_code,
+        unit: it.unit || it.unit_name || "Units",
+        received_qty: recvQty,
+        accepted_quantity: it.accepted_quantity !== undefined ? Number(it.accepted_quantity) : recvQty,
+        rejected_quantity: it.rejected_quantity !== undefined ? Number(it.rejected_quantity) : 0,
+        rate,
+        total: Number(it.total_amount ?? it.total ?? recvQty * rate),
+        batch_number: it.batch_number ?? null,
+        qc_remarks: it.qc_remarks ?? null,
+      };
+    })
     : [];
 
   const totalAmount =
@@ -318,22 +319,22 @@ const mapMinToOutward = (r: any): OutwardIssue => {
   const items = Array.isArray(r.items)
     ? r.items
     : [
-        {
-          material_id: Number(r.material_id || 0),
-          material_name: r.material_name || r.material?.material_name || r.material?.name || `Material #${r.material_id || r.id}`,
-          material_code: r.material_code,
-          unit: r.unit || r.unit_name || "Units",
-          issue_qty: qty,
-          rate: avgUnitRate,
-        },
-      ];
+      {
+        material_id: Number(r.material_id || 0),
+        material_name: r.material_name || r.material?.material_name || r.material?.name || `Material #${r.material_id || r.id}`,
+        material_code: r.material_code,
+        unit: r.unit || r.unit_name || "Units",
+        issue_qty: qty,
+        rate: avgUnitRate,
+      },
+    ];
 
   const totalValue =
     r.total_value !== undefined
       ? Number(r.total_value)
       : allocTotal > 0
-      ? allocTotal
-      : items.reduce((s: number, it: any) => s + Number(it.issue_qty || 0) * Number(it.rate || 0), 0);
+        ? allocTotal
+        : items.reduce((s: number, it: any) => s + Number(it.issue_qty || 0) * Number(it.rate || 0), 0);
 
   return {
     ...r,
@@ -403,6 +404,7 @@ const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
     delivery_date: po.delivery_date,
     payment_terms: po.payment_terms,
     notes: po.notes,
+    overrun_reason: po.overrun_reason ?? null,
     created_by: po.created_by || 'Admin',
     created_at: po.created_at || new Date().toISOString(),
   };
@@ -745,14 +747,14 @@ export const materialService = {
     const rawItems = (data.items && data.items.length > 0)
       ? data.items
       : [
-          {
-            material_id: data.material_id,
-            material_name: (data as any).material_name || 'Material',
-            ordered_qty: data.quantity,
-            rate: data.rate,
-            unit: (data as any).unit || 'Units',
-          },
-        ];
+        {
+          material_id: data.material_id,
+          material_name: (data as any).material_name || 'Material',
+          ordered_qty: data.quantity,
+          rate: data.rate,
+          unit: (data as any).unit || 'Units',
+        },
+      ];
 
     const itemsPayload = rawItems.map((it: any) => ({
       material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
@@ -771,6 +773,7 @@ export const materialService = {
       boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
       site_request_id: data.site_request_id ? Number(data.site_request_id) : null,
       po_number: (data as any).po_number || null,
+      overrun_reason: data.overrun_reason?.trim() || null,
       items: itemsPayload,
     };
 
@@ -826,13 +829,13 @@ export const materialService = {
     const isCompanyWide = Boolean(data.is_company_wide ?? (data.po_type === 'COMMON' || !data.project_id));
     const rawItems = Array.isArray(data.items) && data.items.length > 0
       ? data.items.map((it: any) => ({
-          material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
-          material_id: it.material_id ? Number(it.material_id) : null,
-          material_name: it.material_name || 'Material',
-          quantity: Number(it.quantity ?? it.ordered_qty ?? 1),
-          rate: Number(it.rate ?? 0),
-          unit: it.unit || 'Units',
-        }))
+        material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
+        material_id: it.material_id ? Number(it.material_id) : null,
+        material_name: it.material_name || 'Material',
+        quantity: Number(it.quantity ?? it.ordered_qty ?? 1),
+        rate: Number(it.rate ?? 0),
+        unit: it.unit || 'Units',
+      }))
       : [];
     const first = rawItems[0];
     const payload = {
@@ -841,6 +844,7 @@ export const materialService = {
       is_company_wide: isCompanyWide,
       boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
       po_number: data.po_number || null,
+      overrun_reason: data.overrun_reason?.trim() || null,
       items: rawItems,
       material_id: data.material_id ? Number(data.material_id) : (first?.material_id ?? null),
       material_master_id: data.material_master_id ? Number(data.material_master_id) : (first?.material_master_id ?? null),
@@ -1182,12 +1186,15 @@ export const materialService = {
       if (error?.response && error.response.status < 500) {
         throw new Error(extractCancellationError(error, "Failed to create GRN inward receipt."));
       }
-      const duplicateChallan = existing.find(
-        (r) =>
-          r.status === "POSTED" &&
-          r.supplier_id === payload.supplier_id &&
-          r.challan_no.trim().toLowerCase() === payload.challan_no.trim().toLowerCase()
-      );
+      const challanTrim = (payload.challan_no || "").trim().toLowerCase();
+      const duplicateChallan = challanTrim
+        ? existing.find(
+          (r) =>
+            r.status === "POSTED" &&
+            r.supplier_id === payload.supplier_id &&
+            (r.challan_no || "").trim().toLowerCase() === challanTrim
+        )
+        : undefined;
       if (duplicateChallan) {
         throw new Error(`Duplicate Invoice/Challan No. "${payload.challan_no}" already recorded for this supplier.`);
       }
@@ -1198,8 +1205,8 @@ export const materialService = {
         po_id: payload.po_id || null,
         supplier_id: payload.supplier_id,
         receiving_project_id: payload.receiving_project_id,
-        challan_no: payload.challan_no,
-        delivery_date: payload.delivery_date,
+        challan_no: payload.challan_no || "",
+        delivery_date: payload.delivery_date || new Date().toISOString().split("T")[0],
         vehicle_no: payload.vehicle_no,
         transporter: payload.transporter,
         driver_contact: payload.driver_contact,
@@ -1794,7 +1801,7 @@ export const materialService = {
 
   // POST /api/v1/cancellation/request-otp
   async requestOTPCancellation(
-    entityType: "PO" | "INWARD" | "OUTWARD",
+    entityType: "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK",
     entityId: number,
     entityRef: string,
     reason: string,
@@ -1821,8 +1828,8 @@ export const materialService = {
         statusRaw === "VERIFIED" || statusRaw === "APPROVED"
           ? "APPROVED"
           : statusRaw === "REJECTED" || statusRaw === "EXPIRED"
-          ? "REJECTED"
-          : "PENDING_OTP";
+            ? "REJECTED"
+            : "PENDING_OTP";
 
       const normalized: OTPCancellationRequest = {
         id: requestId,
@@ -1894,7 +1901,7 @@ export const materialService = {
       const existing = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
       const prevTarget = existing.find((r) => r.id === requestId);
       const docTypeKey = String(raw.document_type || "").toUpperCase();
-      const mappedEntityType: "PO" | "INWARD" | "OUTWARD" =
+      const mappedEntityType: "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK" =
         REVERSE_CANCELLATION_DOC_TYPE_MAP[docTypeKey] || prevTarget?.entity_type || "PO";
 
       const updatedReq: OTPCancellationRequest = {
@@ -2002,6 +2009,12 @@ export const materialService = {
           }));
           writeLocalStore("infrapilot_admin_ledger", [...revEntries, ...ledger]);
         }
+      } else if (target.entity_type === "DAILY_STOCK") {
+        const dsrs = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
+        writeLocalStore(
+          "infrapilot_admin_daily_stock",
+          dsrs.map((d) => (d.id === target.entity_id ? { ...d, status: "CANCELLED" } : d))
+        );
       }
 
       return updatedReq;
@@ -2269,7 +2282,7 @@ export const materialService = {
     transactionId: number,
     payload: MaterialUsageReversePayload,
     idempotencyKey?: string
-  ): Promise<{ message?: string; [key: string]: any }> {
+  ): Promise<{ message?: string;[key: string]: any }> {
     const headers: Record<string, string> = {};
     if (idempotencyKey && idempotencyKey.trim()) {
       headers["Idempotency-Key"] = idempotencyKey.trim();
@@ -2308,6 +2321,70 @@ export const materialService = {
     a.click();
     a.remove();
     window.URL.revokeObjectURL(url);
+  },
+
+  async getCompanyOptions(): Promise<Array<{ id: number; name: string }>> {
+    const map = new Map<number, string>();
+    const addEntry = (idVal: any, nameVal: any) => {
+      const cid = Number(idVal);
+      const cname = typeof nameVal === "string" ? nameVal.trim() : "";
+      if (cid > 0 && cname && !map.has(cid)) {
+        map.set(cid, cname);
+      }
+    };
+
+    try {
+      const compRes = await api.get<any>("/settings/company");
+      const raw = compRes?.data?.data ?? compRes?.data;
+      const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      for (const c of list) {
+        addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name);
+      }
+    } catch {
+      // ignore settings/company fetch errors
+    }
+
+    try {
+      const rawUser = localStorage.getItem("infrapilot_user");
+      if (rawUser) {
+        const u = JSON.parse(rawUser);
+        const companies = u?.companies ?? u?.data?.companies;
+        if (Array.isArray(companies)) {
+          for (const c of companies) addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name);
+        }
+        addEntry(
+          u?.company_id ?? u?.tenant_id ?? u?.company?.id ?? u?.data?.company_id,
+          u?.company_name ?? u?.company?.name ?? u?.tenant_name ?? u?.data?.company_name
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    try {
+      const meRes = await api.get<any>("/users/me");
+      const d = meRes?.data?.data ?? meRes?.data;
+      const companies = d?.companies;
+      if (Array.isArray(companies)) {
+        for (const c of companies) addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name);
+      }
+      addEntry(
+        d?.company_id ?? d?.tenant_id ?? d?.company?.id,
+        d?.company_name ?? d?.company?.name ?? d?.tenant_name
+      );
+    } catch {
+      // ignore /users/me errors
+    }
+
+    if (map.size === 0) {
+      const cid = await resolveCompanyId();
+      if (cid > 0) map.set(cid, `Company #${cid}`);
+    } else {
+      const firstId = Array.from(map.keys())[0];
+      if (firstId > 0) cachedCompanyId = firstId;
+    }
+
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   },
 
   // 19. POST /api/v1/materials/ai-recommendation

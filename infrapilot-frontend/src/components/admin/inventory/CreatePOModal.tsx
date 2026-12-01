@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import type { Material, Supplier, POCreate, POLineItem } from "../../../types/material";
-import api from "../../../services/api";
 import { boqService } from "../../../services/boqService";
+import { materialService } from "../../../services/materialService";
 import { masterService } from "../../../services/masterService";
 import { siteRequestService, type SiteRequestResponse } from "../../../services/siteRequestService";
 import { Plus, Trash2, X, AlertTriangle } from "lucide-react";
@@ -20,8 +20,8 @@ interface DraftPOItem {
   material_master_id: number;
   material_id: number;
   material_name: string;
-  quantity: number;
-  rate: number;
+  quantity: number | "";
+  rate: number | "";
   unit: string;
 }
 
@@ -29,8 +29,8 @@ const emptyItem = (): DraftPOItem => ({
   material_master_id: 0,
   material_id: 0,
   material_name: "",
-  quantity: 1,
-  rate: 1,
+  quantity: "",
+  rate: "",
   unit: "",
 });
 
@@ -44,13 +44,15 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
   masterMaterials = [],
 }) => {
   const [companyId, setCompanyId] = useState<number>(0);
-  const [companyName, setCompanyName] = useState<string>("");
+  const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [supplierId, setSupplierId] = useState<number>(0);
   const [projectId, setProjectId] = useState<number>(0);
   const [isCompanyWide, setIsCompanyWide] = useState<boolean>(false);
   const [boqItemId, setBoqItemId] = useState<number>(0);
   const [siteRequestId, setSiteRequestId] = useState<number>(0);
   const [poNumber, setPoNumber] = useState<string>("");
+  const [overrunReason, setOverrunReason] = useState<string>("");
+  const [overrunRequired, setOverrunRequired] = useState<boolean>(false);
   const [items, setItems] = useState<DraftPOItem[]>([emptyItem()]);
 
   const [boqItems, setBoqItems] = useState<any[]>([]);
@@ -66,6 +68,8 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
     setBoqItemId(0);
     setSiteRequestId(0);
     setPoNumber("");
+    setOverrunReason("");
+    setOverrunRequired(false);
     setItems([emptyItem()]);
     setErrorMsg("");
   };
@@ -74,49 +78,23 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
     if (!isOpen) return;
     resetForm();
 
-    // Resolve Company ID & Company Name from user session / /users/me
-    let storedCompanyId = 0;
-    let storedCompanyName = "";
-    try {
-      const raw = localStorage.getItem("infrapilot_user");
-      if (raw) {
-        const u = JSON.parse(raw);
-        storedCompanyId = Number(u?.company_id ?? u?.tenant_id ?? u?.data?.company_id ?? 0);
-        storedCompanyName =
-          u?.company_name ||
-          u?.company?.name ||
-          u?.tenant_name ||
-          u?.data?.company_name ||
-          "";
-      }
-    } catch {
-      // ignore storage errors
-    }
-    if (storedCompanyId > 0) setCompanyId(storedCompanyId);
-    if (storedCompanyName) setCompanyName(storedCompanyName);
-
-    if (!storedCompanyId || !storedCompanyName) {
-      api
-        .get<any>("/users/me")
-        .then((res) => {
-          const d = res?.data;
-          const cid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
-          const cname = d?.company_name || d?.company?.name || d?.tenant_name || "";
-          if (cid > 0) setCompanyId(cid);
-          if (cname) setCompanyName(cname);
-        })
-        .catch(() => {});
-    }
+    let active = true;
+    materialService.getCompanyOptions().then((opts) => {
+      if (!active) return;
+      setCompanyOptions(opts);
+      if (opts.length > 0) setCompanyId(opts[0].id);
+    });
 
     if (masterMaterials.length === 0) {
       masterService
         .getEntities("materials")
         .then((res: any) => {
           const list = Array.isArray(res) ? res : res?.items || res?.data || [];
-          setLocalMasters(list);
+          if (active) setLocalMasters(list);
         })
-        .catch(() => setLocalMasters([]));
+        .catch(() => { if (active) setLocalMasters([]); });
     }
+    return () => { active = false; };
   }, [isOpen, masterMaterials.length]);
 
   useEffect(() => {
@@ -194,7 +172,10 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
       material_id: matchedInv ? Number(matchedInv.id) : items[index]?.material_id || 0,
       material_name: masterName,
       unit: mm.unit_name || mm.unit || matchedInv?.unit_name || matchedInv?.unit || items[index]?.unit || "Units",
-      rate: Number(matchedInv?.purchase_rate || matchedInv?.avg_rate || mm.standard_rate || mm.rate || items[index]?.rate || 1),
+      rate: (() => {
+        const r = Number(matchedInv?.purchase_rate || matchedInv?.avg_rate || mm.standard_rate || mm.rate || 0);
+        return r > 0 ? r : (items[index]?.rate ?? "");
+      })(),
     });
   };
 
@@ -218,7 +199,10 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
       material_master_id: resolvedMasterId || items[index]?.material_master_id || 0,
       material_name: mat.material_name || mat.material_master_name || "",
       unit: mat.unit_name || mat.unit || "Units",
-      rate: Number(mat.purchase_rate || mat.avg_rate || 1),
+      rate: (() => {
+        const r = Number(mat.purchase_rate || mat.avg_rate || 0);
+        return r > 0 ? r : (items[index]?.rate ?? "");
+      })(),
     });
   };
 
@@ -241,8 +225,8 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
             material_master_id: Number(it.material_master_id || inv?.material_master_id || 0),
             material_id: Number(inv?.id || 0),
             material_name: mm?.title || mm?.name || inv?.material_name || it.description || "",
-            quantity: Number(it.quantity || 1),
-            rate: Number(inv?.purchase_rate || inv?.avg_rate || 1),
+            quantity: Number(it.quantity) > 0 ? Number(it.quantity) : "",
+            rate: Number(inv?.purchase_rate || inv?.avg_rate || 0) > 0 ? Number(inv?.purchase_rate || inv?.avg_rate) : "",
             unit: it.unit || mm?.unit || inv?.unit_name || inv?.unit || "Units",
           };
         })
@@ -259,8 +243,8 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
           material_master_id: Number(sr.material_master_id || inv?.material_master_id || 0),
           material_id: Number(inv?.id || 0),
           material_name: mm?.title || mm?.name || inv?.material_name || sr.description || "",
-          quantity: Number(sr.quantity || 1),
-          rate: Number(inv?.purchase_rate || inv?.avg_rate || 1),
+          quantity: Number(sr.quantity) > 0 ? Number(sr.quantity) : "",
+          rate: Number(inv?.purchase_rate || inv?.avg_rate || 0) > 0 ? Number(inv?.purchase_rate || inv?.avg_rate) : "",
           unit: sr.unit || mm?.unit || inv?.unit_name || inv?.unit || "Units",
         },
       ]);
@@ -285,9 +269,13 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
       return;
     }
 
-    const validItems = items.filter((r) => r.material_name.trim() !== "" && Number(r.quantity) > 0);
+    const validItems = items.filter((r) => r.material_name.trim() !== "" && r.quantity !== "" && Number(r.quantity) > 0 && r.rate !== "" && Number(r.rate) >= 0);
     if (validItems.length === 0) {
-      setErrorMsg("Please select/enter at least one item with material_name and quantity > 0.");
+      setErrorMsg("Please select/enter at least one item with material name, quantity > 0, and rate.");
+      return;
+    }
+    if (overrunRequired && !overrunReason.trim()) {
+      setErrorMsg("BOQ budget / BOM limit exceeded. Please enter Overrun Reason before submitting.");
       return;
     }
 
@@ -313,6 +301,7 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
         boq_item_id: !isCompanyWide && boqItemId ? boqItemId : null,
         site_request_id: !isCompanyWide && siteRequestId ? siteRequestId : null,
         po_number: poNumber.trim() || undefined,
+        overrun_reason: overrunReason.trim() || null,
         material_id: primary.material_id || primary.material_master_id || 0,
         quantity: validItems.reduce((s, x) => s + Number(x.quantity), 0),
         rate: Number(primary.rate),
@@ -325,13 +314,18 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
       onClose();
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(
+      const msg =
         typeof detail === "string"
           ? detail
+          : detail?.message
+          ? detail.message
           : Array.isArray(detail)
           ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : err?.message || "Failed to create Purchase Order."
-      );
+          : err?.message || "Failed to create Purchase Order.";
+      if (/exceeds remaining boq|boq budget|boq bom|overrun_reason|overrun reason/i.test(msg)) {
+        setOverrunRequired(true);
+      }
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }
@@ -364,12 +358,18 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Company
               </label>
-              <input
-                type="text"
-                readOnly
-                value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
-                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 outline-none cursor-not-allowed"
-              />
+              <select
+                value={companyId || ""}
+                onChange={(e) => setCompanyId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              >
+                <option value="">Select Company</option>
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* 2. supplier_id */}
@@ -491,7 +491,7 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
             </div>
 
             {/* 7. po_number */}
-            <div className="md:col-span-2 lg:col-span-3">
+            <div className="md:col-span-1">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 PO Number
               </label>
@@ -501,6 +501,22 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                 onChange={(e) => setPoNumber(e.target.value)}
                 placeholder="Enter PO Number"
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              />
+            </div>
+
+            {/* 8. overrun_reason */}
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Overrun Reason {overrunRequired ? <span className="text-rose-500">* (Required for BOQ Overrun)</span> : <span className="text-slate-400 font-normal normal-case">(Optional)</span>}
+              </label>
+              <input
+                type="text"
+                maxLength={500}
+                required={overrunRequired}
+                value={overrunReason}
+                onChange={(e) => setOverrunReason(e.target.value)}
+                placeholder={overrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit (max 500 chars)..." : "Optional reason if exceeding BOQ budget / BOM limit"}
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${overrunRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "bg-slate-50 border-slate-200"}`}
               />
             </div>
           </div>
@@ -582,11 +598,12 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                       <td className="px-3 py-2.5">
                         <input
                           type="number"
-                          min={1}
+                          min={0.01}
                           step="any"
                           required
+                          placeholder="Qty"
                           value={row.quantity}
-                          onChange={(e) => updateRow(idx, { quantity: Math.max(0, Number(e.target.value)) })}
+                          onChange={(e) => updateRow(idx, { quantity: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)) })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
                         />
                       </td>
@@ -598,8 +615,9 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                           min={0}
                           step="any"
                           required
+                          placeholder="Rate"
                           value={row.rate}
-                          onChange={(e) => updateRow(idx, { rate: Math.max(0, Number(e.target.value)) })}
+                          onChange={(e) => updateRow(idx, { rate: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)) })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
                         />
                       </td>

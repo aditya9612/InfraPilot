@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { PackagePlus, Plus, Trash2, X, AlertTriangle } from "lucide-react";
-import api from "../../../services/api";
 import { masterService } from "../../../services/masterService";
+import { materialService } from "../../../services/materialService";
 import type { PurchaseOrder, Supplier, Material, CreateInwardPayload, InwardReceiptItem } from "../../../types/material";
 
 interface CreateInwardModalProps {
@@ -22,8 +22,8 @@ const emptyGrnItem = (): InwardReceiptItem => ({
   material_id: 0,
   material_name: "",
   unit: "Units",
-  received_qty: 0,
-  rate: 0,
+  received_qty: "" as any,
+  rate: "" as any,
   batch_number: "",
   qc_remarks: "",
   total: 0,
@@ -48,12 +48,12 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
   onSubmit,
 }) => {
   const [companyId, setCompanyId] = useState<number>(0);
-  const [companyName, setCompanyName] = useState<string>("");
+  const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [projectId, setProjectId] = useState<number>(0);
   const [supplierId, setSupplierId] = useState<number>(0);
   const [purchaseOrderId, setPurchaseOrderId] = useState<number>(0);
   const [challanNumber, setChallanNumber] = useState<string>("");
-  const [challanDate, setChallanDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [challanDate, setChallanDate] = useState<string>("");
   const [vehicleNumber, setVehicleNumber] = useState<string>("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [remarks, setRemarks] = useState<string>("");
@@ -88,38 +88,15 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
     if (!isOpen) return;
     setErrorMsg("");
     setChallanNumber("");
-    setChallanDate(new Date().toISOString().split("T")[0]);
+    setChallanDate("");
     setVehicleNumber("");
     setIdempotencyKey(generateIdempotencyKey());
     setRemarks("");
 
-    // Resolve company_id and companyName
-    let cid = 0;
-    let cname = "";
-    try {
-      const raw = localStorage.getItem("infrapilot_user");
-      if (raw) {
-        const u = JSON.parse(raw);
-        cid = Number(u?.company_id ?? u?.tenant_id ?? u?.data?.company_id ?? 0);
-        cname = u?.company_name || u?.company?.name || u?.tenant_name || u?.data?.company_name || "";
-      }
-    } catch {
-      // ignore storage errors
-    }
-    if (cid > 0) setCompanyId(cid);
-    if (cname) setCompanyName(cname);
-    if (!cid || !cname) {
-      api
-        .get<any>("/users/me")
-        .then((res) => {
-          const d = res?.data;
-          const fetchedCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
-          const fetchedCname = d?.company_name || d?.company?.name || d?.tenant_name || "";
-          if (fetchedCid > 0) setCompanyId(fetchedCid);
-          if (fetchedCname) setCompanyName(fetchedCname);
-        })
-        .catch(() => {});
-    }
+    materialService.getCompanyOptions().then((opts) => {
+      setCompanyOptions(opts);
+      if (opts.length > 0) setCompanyId(opts[0].id);
+    });
 
     if (masterMaterials.length === 0) {
       masterService
@@ -221,8 +198,8 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       material_id: Number(li.material_id || 0),
       material_name: li.material_name || matchedInv?.material_name || "",
       unit: li.unit || matchedInv?.unit || "Units",
-      received_qty: Number(li.pending_balance_qty ?? li.ordered_qty ?? 0),
-      rate: Number(li.rate || 0),
+      received_qty: Number(li.pending_balance_qty ?? li.ordered_qty ?? 0) > 0 ? Number(li.pending_balance_qty ?? li.ordered_qty) : ("" as any),
+      rate: Number(li.rate || 0) > 0 ? Number(li.rate) : ("" as any),
     });
   };
 
@@ -243,7 +220,10 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       material_id: matchedInv ? Number(matchedInv.id) : items[index]?.material_id || 0,
       material_name: masterName,
       unit: mm.unit_name || mm.unit || matchedInv?.unit_name || matchedInv?.unit || "Units",
-      rate: Number(matchedInv?.purchase_rate || matchedInv?.avg_rate || mm.standard_rate || mm.rate || items[index]?.rate || 0),
+      rate: (() => {
+        const r = Number(matchedInv?.purchase_rate || matchedInv?.avg_rate || mm.standard_rate || mm.rate || 0);
+        return r > 0 ? r : (items[index]?.rate ?? ("" as any));
+      })(),
     });
   };
 
@@ -265,7 +245,10 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       material_master_id: resolvedMasterId || items[index]?.material_master_id || 0,
       material_name: mat.material_name || "",
       unit: mat.unit_name || mat.unit || "Units",
-      rate: Number(mat.purchase_rate || mat.avg_rate || 0),
+      rate: (() => {
+        const r = Number(mat.purchase_rate || mat.avg_rate || 0);
+        return r > 0 ? r : (items[index]?.rate ?? ("" as any));
+      })(),
     });
   };
 
@@ -281,15 +264,27 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       setErrorMsg("Please select Supplier.");
       return;
     }
-    if (!challanNumber.trim()) {
-      setErrorMsg("Challan Number is required.");
+    if (!purchaseOrderId && !remarks.trim()) {
+      setErrorMsg("Remarks are mandatory for Direct Inward (when no Purchase Order is selected).");
       return;
     }
-    const validItems = items.filter(
-      (it) => (it.material_id > 0 || (it.material_master_id || 0) > 0) && Number(it.received_qty) > 0
-    );
+    const validItems = items
+      .filter(
+        (it) =>
+          (it.material_id > 0 || (it.material_master_id || 0) > 0) &&
+          (it.received_qty as any) !== "" &&
+          Number(it.received_qty) > 0 &&
+          (it.rate as any) !== "" &&
+          Number(it.rate) >= 0
+      )
+      .map((it) => ({
+        ...it,
+        received_qty: Number(it.received_qty),
+        rate: Number(it.rate),
+        total: Number((Number(it.received_qty) * Number(it.rate)).toFixed(2)),
+      }));
     if (validItems.length === 0) {
-      setErrorMsg("Please add at least one item with material and received_quantity > 0.");
+      setErrorMsg("Please add at least one item with Material, Received Quantity > 0, and Unit Rate.");
       return;
     }
 
@@ -300,8 +295,8 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
         receiving_project_id: projectId,
         supplier_id: supplierId,
         po_id: purchaseOrderId ? purchaseOrderId : null,
-        challan_no: challanNumber.trim(),
-        delivery_date: challanDate,
+        challan_no: challanNumber.trim() || undefined,
+        delivery_date: challanDate || undefined,
         vehicle_no: vehicleNumber.trim() || undefined,
         idempotency_key: idempotencyKey.trim() || undefined,
         remarks: remarks.trim() || undefined,
@@ -357,12 +352,18 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Company
               </label>
-              <input
-                type="text"
-                readOnly
-                value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
-                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed outline-none"
-              />
+              <select
+                value={companyId || ""}
+                onChange={(e) => setCompanyId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              >
+                <option value="">Select Company</option>
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* 2. project_id */}
@@ -427,12 +428,11 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             {/* 5. challan_number */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Challan Number <span className="text-rose-500">*</span>
+                Challan Number
               </label>
               <input
                 type="text"
-                required
-                placeholder="e.g. CHL-2026-001"
+                placeholder="e.g. CHL-2026-001 (Optional)"
                 value={challanNumber}
                 onChange={(e) => setChallanNumber(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
@@ -442,11 +442,10 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             {/* 6. challan_date */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Challan Date <span className="text-rose-500">*</span>
+                Challan Date
               </label>
               <input
                 type="date"
-                required
                 value={challanDate}
                 onChange={(e) => setChallanDate(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
@@ -484,11 +483,12 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             {/* 9. remarks */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Remarks
+                Remarks {!purchaseOrderId && <span className="text-rose-500">*</span>}
               </label>
               <input
                 type="text"
-                placeholder="Delivery / inward remarks..."
+                required={!purchaseOrderId}
+                placeholder={!purchaseOrderId ? "Required for Direct Inward (No PO)..." : "Delivery / inward remarks (Optional)..."}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
@@ -584,8 +584,9 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                           min={0.01}
                           step="any"
                           required
+                          placeholder="Qty"
                           value={it.received_qty}
-                          onChange={(e) => updateRow(idx, { received_qty: Math.max(0, Number(e.target.value)) })}
+                          onChange={(e) => updateRow(idx, { received_qty: e.target.value === "" ? ("" as any) : Math.max(0, Number(e.target.value)) })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
                         />
                       </td>
@@ -597,8 +598,9 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                           min={0}
                           step="any"
                           required
+                          placeholder="Rate"
                           value={it.rate}
-                          onChange={(e) => updateRow(idx, { rate: Math.max(0, Number(e.target.value)) })}
+                          onChange={(e) => updateRow(idx, { rate: e.target.value === "" ? ("" as any) : Math.max(0, Number(e.target.value)) })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
                         />
                       </td>

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { formatApiDetail } from "../utils/apiError";
 
 // Ensure API_BASE_URL doesn't have double slashes when used with relative paths
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
@@ -124,6 +125,17 @@ api.interceptors.response.use(
         console.warn("Auth Interceptor: 401 for ignored endpoint, skipping logout:", url);
       }
     }
+    const rawDetail = error.response?.data?.detail;
+    if (
+      rawDetail &&
+      typeof rawDetail === "object" &&
+      !Array.isArray(rawDetail) &&
+      ("missing" in rawDetail || "required" in rawDetail || typeof rawDetail.message === "string")
+    ) {
+      error.response.data.detail_raw = rawDetail;
+      error.response.data.detail = formatApiDetail(rawDetail, "Request failed");
+    }
+
     return Promise.reject(error);
   },
 );
