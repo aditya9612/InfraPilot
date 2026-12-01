@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { PackagePlus, X, AlertTriangle, Paperclip } from "lucide-react";
+import { PackagePlus, Plus, Trash2, X, AlertTriangle } from "lucide-react";
+import api from "../../../services/api";
+import { masterService } from "../../../services/masterService";
 import type { PurchaseOrder, Supplier, Material, CreateInwardPayload, InwardReceiptItem } from "../../../types/material";
 
 interface CreateInwardModalProps {
@@ -10,8 +12,29 @@ interface CreateInwardModalProps {
   suppliers: Supplier[];
   projects: Array<{ id: number; name?: string; project_name?: string }>;
   inventory: Material[];
+  masterMaterials?: any[];
   onSubmit: (payload: CreateInwardPayload) => Promise<void>;
 }
+
+const emptyGrnItem = (): InwardReceiptItem => ({
+  po_item_id: null,
+  material_master_id: 0,
+  material_id: 0,
+  material_name: "",
+  unit: "Units",
+  received_qty: 0,
+  rate: 0,
+  batch_number: "",
+  qc_remarks: "",
+  total: 0,
+});
+
+const generateIdempotencyKey = () => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `grn-${crypto.randomUUID()}`;
+  }
+  return `grn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+};
 
 const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
   isOpen,
@@ -21,172 +44,281 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
   suppliers,
   projects,
   inventory,
+  masterMaterials = [],
   onSubmit,
 }) => {
-  const [isDirectInward, setIsDirectInward] = useState(false);
-  const [justification, setJustification] = useState("");
-  const [selectedPOId, setSelectedPOId] = useState<number>(0);
+  const [companyId, setCompanyId] = useState<number>(0);
+  const [companyName, setCompanyName] = useState<string>("");
+  const [projectId, setProjectId] = useState<number>(0);
   const [supplierId, setSupplierId] = useState<number>(0);
-  const [receivingProjectId, setReceivingProjectId] = useState<number>(0);
-  const [challanNo, setChallanNo] = useState("");
-  const [deliveryDate, setDeliveryDate] = useState(new Date().toISOString().split("T")[0]);
-  const [vehicleNo, setVehicleNo] = useState("");
-  const [transporter, setTransporter] = useState("");
-  const [driverContact, setDriverContact] = useState("");
-  const [inspectionStatus, setInspectionStatus] = useState<"PENDING" | "PASSED" | "PARTIAL" | "REJECTED">("PASSED");
-  const [allowOverDelivery, setAllowOverDelivery] = useState(false);
-  const [attachmentName, setAttachmentName] = useState("");
-  const [items, setItems] = useState<InwardReceiptItem[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+  const [purchaseOrderId, setPurchaseOrderId] = useState<number>(0);
+  const [challanNumber, setChallanNumber] = useState<string>("");
+  const [challanDate, setChallanDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [vehicleNumber, setVehicleNumber] = useState<string>("");
+  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
+  const [remarks, setRemarks] = useState<string>("");
+  const [items, setItems] = useState<InwardReceiptItem[]>([emptyGrnItem()]);
+
+  const [localMasters, setLocalMasters] = useState<any[]>([]);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string>("");
 
   const activePOs = useMemo(
     () =>
-      pos.filter(
-        (p) => p.status !== "CANCELLED" && p.status !== "FULLY_RECEIVED" && p.status !== "COMPLETED" && p.status !== "CLOSED"
-      ),
+      pos.filter((p) => {
+        const st = String(p.status || "").toUpperCase();
+        return st === "APPROVED" || st === "PARTIALLY_RECEIVED";
+      }),
     [pos]
   );
 
-  const selectedPO = useMemo(() => pos.find((p) => p.id === selectedPOId) || null, [pos, selectedPOId]);
-  const isSiteLocked = Boolean(selectedPO && selectedPO.po_type !== "COMMON" && selectedPO.project_id);
+  const selectedPO = useMemo(
+    () => pos.find((p) => p.id === purchaseOrderId) || null,
+    [pos, purchaseOrderId]
+  );
+
+  const effectiveMasters = masterMaterials.length > 0 ? masterMaterials : localMasters;
+
+  const projectMaterials = useMemo(() => {
+    const filtered = inventory.filter((m) => !projectId || m.project_id === projectId);
+    return filtered.length > 0 ? filtered : inventory;
+  }, [inventory, projectId]);
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg("");
-    setAllowOverDelivery(false);
-    setChallanNo("");
-    setVehicleNo("");
-    setTransporter("");
-    setDriverContact("");
-    setAttachmentName("");
-    setJustification("");
+    setChallanNumber("");
+    setChallanDate(new Date().toISOString().split("T")[0]);
+    setVehicleNumber("");
+    setIdempotencyKey(generateIdempotencyKey());
+    setRemarks("");
+
+    // Resolve company_id and companyName
+    let cid = 0;
+    let cname = "";
+    try {
+      const raw = localStorage.getItem("infrapilot_user");
+      if (raw) {
+        const u = JSON.parse(raw);
+        cid = Number(u?.company_id ?? u?.tenant_id ?? u?.data?.company_id ?? 0);
+        cname = u?.company_name || u?.company?.name || u?.tenant_name || u?.data?.company_name || "";
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (cid > 0) setCompanyId(cid);
+    if (cname) setCompanyName(cname);
+    if (!cid || !cname) {
+      api
+        .get<any>("/users/me")
+        .then((res) => {
+          const d = res?.data;
+          const fetchedCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
+          const fetchedCname = d?.company_name || d?.company?.name || d?.tenant_name || "";
+          if (fetchedCid > 0) setCompanyId(fetchedCid);
+          if (fetchedCname) setCompanyName(fetchedCname);
+        })
+        .catch(() => {});
+    }
+
+    if (masterMaterials.length === 0) {
+      masterService
+        .getEntities("materials")
+        .then((res: any) => {
+          const list = Array.isArray(res) ? res : res?.items || res?.data || [];
+          setLocalMasters(list);
+        })
+        .catch(() => setLocalMasters([]));
+    }
 
     if (initialPO) {
-      setIsDirectInward(false);
-      setSelectedPOId(initialPO.id);
+      setPurchaseOrderId(initialPO.id);
+      setProjectId(initialPO.project_id || projects[0]?.id || 0);
+      setSupplierId(initialPO.supplier_id || suppliers[0]?.id || 0);
     } else {
-      setIsDirectInward(false);
-      setSelectedPOId(0);
+      setPurchaseOrderId(0);
+      setProjectId(projects[0]?.id || 0);
       setSupplierId(suppliers[0]?.id || 0);
-      setReceivingProjectId(projects[0]?.id || 0);
-      setItems([]);
+      setItems([emptyGrnItem()]);
     }
   }, [isOpen, initialPO]);
 
   useEffect(() => {
-    if (isDirectInward) {
-      setSelectedPOId(0);
-      if (items.length === 0 && inventory.length > 0) {
-        const m = inventory[0];
-        setItems([
-          {
-            material_id: m.id,
-            material_name: m.material_name,
-            material_code: m.material_code,
-            unit: m.unit_name || m.unit || "Units",
-            received_qty: 1,
-            rate: Number(m.purchase_rate || 0),
-            total: Number(m.purchase_rate || 0),
-          },
-        ]);
-      }
-      return;
+    if (!isOpen || !selectedPO) return;
+    if (selectedPO.supplier_id) setSupplierId(selectedPO.supplier_id);
+    if (selectedPO.po_type !== "COMMON" && selectedPO.project_id) {
+      setProjectId(selectedPO.project_id);
     }
 
-    if (selectedPO) {
-      setSupplierId(selectedPO.supplier_id);
-      if (selectedPO.po_type !== "COMMON" && selectedPO.project_id) {
-        setReceivingProjectId(selectedPO.project_id);
-      } else {
-        setReceivingProjectId(projects[0]?.id || 0);
-      }
+    const poItems =
+      selectedPO.items && selectedPO.items.length > 0
+        ? selectedPO.items
+        : [
+            {
+              id: undefined,
+              material_master_id: (selectedPO as any).material_master_id || 0,
+              material_id: selectedPO.material_id,
+              material_name: selectedPO.material_name,
+              unit: "Units",
+              ordered_qty: selectedPO.quantity,
+              received_qty: 0,
+              pending_balance_qty: selectedPO.quantity,
+              rate: selectedPO.rate,
+            },
+          ];
 
-      const poItems =
-        selectedPO.items && selectedPO.items.length > 0
-          ? selectedPO.items
-          : [
-              {
-                material_id: selectedPO.material_id,
-                material_name: selectedPO.material_name,
-                unit: "Units",
-                ordered_qty: selectedPO.quantity,
-                received_qty: 0,
-                pending_balance_qty: selectedPO.quantity,
-                rate: selectedPO.rate,
-              },
-            ];
-
-      setItems(
-        poItems.map((li) => ({
-          material_id: li.material_id,
-          material_name: li.material_name,
-          unit: li.unit || "Units",
+    setItems(
+      poItems.map((li: any) => {
+        const matchedInv = inventory.find(
+          (m) => m.id === li.material_id || m.material_id === li.material_id
+        );
+        const masterId = Number(
+          li.material_master_id || matchedInv?.material_master_id || 0
+        );
+        const qty = Number(li.pending_balance_qty ?? li.ordered_qty ?? 0);
+        const rate = Number(li.rate || 0);
+        return {
+          po_item_id: li.id || null,
+          material_master_id: masterId,
+          material_id: Number(li.material_id || 0),
+          material_name: li.material_name || matchedInv?.material_name || "",
+          unit: li.unit || matchedInv?.unit_name || matchedInv?.unit || "Units",
           ordered_qty: li.ordered_qty,
           pending_qty: li.pending_balance_qty ?? li.ordered_qty,
-          received_qty: li.pending_balance_qty ?? li.ordered_qty,
-          rate: li.rate,
-          total: Number(((li.pending_balance_qty ?? li.ordered_qty) * li.rate).toFixed(2)),
-        }))
-      );
-    }
-  }, [selectedPO, isDirectInward]);
+          received_qty: qty,
+          rate,
+          batch_number: "",
+          qc_remarks: "",
+          total: Number((qty * rate).toFixed(2)),
+        };
+      })
+    );
+  }, [selectedPO, isOpen]);
 
   if (!isOpen) return null;
 
-  const hasOverDelivery = !isDirectInward && items.some((it) => it.pending_qty !== undefined && it.received_qty > it.pending_qty);
+  const updateRow = (index: number, patch: Partial<InwardReceiptItem>) => {
+    setItems((prev) =>
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const next = { ...row, ...patch };
+        next.total = Number(((Number(next.received_qty) || 0) * (Number(next.rate) || 0)).toFixed(2));
+        return next;
+      })
+    );
+  };
+
+  const handlePOItemPick = (index: number, poItemId: number) => {
+    const li = selectedPO?.items?.find((x) => Number(x.id) === poItemId);
+    if (!li) {
+      updateRow(index, { po_item_id: poItemId || null });
+      return;
+    }
+    const matchedInv = inventory.find((m) => m.id === li.material_id || m.material_id === li.material_id);
+    updateRow(index, {
+      po_item_id: Number(li.id || poItemId),
+      material_master_id: Number(li.material_master_id || matchedInv?.material_master_id || 0),
+      material_id: Number(li.material_id || 0),
+      material_name: li.material_name || matchedInv?.material_name || "",
+      unit: li.unit || matchedInv?.unit || "Units",
+      received_qty: Number(li.pending_balance_qty ?? li.ordered_qty ?? 0),
+      rate: Number(li.rate || 0),
+    });
+  };
+
+  const handleMasterPick = (index: number, masterId: number) => {
+    const mm = effectiveMasters.find((m: any) => Number(m.id) === masterId);
+    if (!mm) {
+      updateRow(index, { material_master_id: 0 });
+      return;
+    }
+    const masterName = mm.title || mm.name || mm.material_name || "";
+    const matchedInv = projectMaterials.find(
+      (inv) =>
+        Number(inv.material_master_id || 0) === masterId ||
+        (inv.material_name || "").toLowerCase() === masterName.toLowerCase()
+    );
+    updateRow(index, {
+      material_master_id: masterId,
+      material_id: matchedInv ? Number(matchedInv.id) : items[index]?.material_id || 0,
+      material_name: masterName,
+      unit: mm.unit_name || mm.unit || matchedInv?.unit_name || matchedInv?.unit || "Units",
+      rate: Number(matchedInv?.purchase_rate || matchedInv?.avg_rate || mm.standard_rate || mm.rate || items[index]?.rate || 0),
+    });
+  };
+
+  const handleInventoryPick = (index: number, matId: number) => {
+    const mat = projectMaterials.find((m) => Number(m.id) === matId);
+    if (!mat) {
+      updateRow(index, { material_id: 0 });
+      return;
+    }
+    let resolvedMasterId = Number(mat.material_master_id || 0);
+    if (!resolvedMasterId && effectiveMasters.length > 0) {
+      const mm = effectiveMasters.find(
+        (m: any) => (m.title || m.name || m.material_name || "").toLowerCase() === (mat.material_name || "").toLowerCase()
+      );
+      if (mm) resolvedMasterId = Number(mm.id || 0);
+    }
+    updateRow(index, {
+      material_id: Number(mat.id),
+      material_master_id: resolvedMasterId || items[index]?.material_master_id || 0,
+      material_name: mat.material_name || "",
+      unit: mat.unit_name || mat.unit || "Units",
+      rate: Number(mat.purchase_rate || mat.avg_rate || 0),
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
 
-    if (!challanNo.trim()) {
-      setErrorMsg("Invoice / Challan Number is required.");
+    if (!projectId) {
+      setErrorMsg("Please select Project.");
       return;
     }
-    if (!receivingProjectId) {
-      setErrorMsg("Receiving Project Site is required.");
+    if (!supplierId) {
+      setErrorMsg("Please select Supplier.");
       return;
     }
-    if (isDirectInward && !justification.trim()) {
-      setErrorMsg("Mandatory justification is required for Direct Inward without a PO.");
+    if (!challanNumber.trim()) {
+      setErrorMsg("Challan Number is required.");
       return;
     }
-    if (!isDirectInward && !selectedPOId) {
-      setErrorMsg("Please select an active Purchase Order or toggle Direct Inward.");
-      return;
-    }
-    if (hasOverDelivery && !allowOverDelivery) {
-      setErrorMsg("Received quantity exceeds PO pending balance. Enable 'Authorize Over-Delivery' to proceed.");
-      return;
-    }
-    const validItems = items.filter((it) => it.material_id > 0 && it.received_qty > 0);
+    const validItems = items.filter(
+      (it) => (it.material_id > 0 || (it.material_master_id || 0) > 0) && Number(it.received_qty) > 0
+    );
     if (validItems.length === 0) {
-      setErrorMsg("Please enter a valid received quantity for at least one item.");
+      setErrorMsg("Please add at least one item with material and received_quantity > 0.");
       return;
     }
 
     setSubmitting(true);
     try {
       await onSubmit({
-        po_id: isDirectInward ? null : selectedPOId,
+        company_id: companyId || undefined,
+        receiving_project_id: projectId,
         supplier_id: supplierId,
-        receiving_project_id: receivingProjectId,
-        challan_no: challanNo.trim(),
-        delivery_date: deliveryDate,
-        vehicle_no: vehicleNo.trim() || undefined,
-        transporter: transporter.trim() || undefined,
-        driver_contact: driverContact.trim() || undefined,
-        inspection_status: inspectionStatus,
-        is_direct_inward: isDirectInward,
-        justification: isDirectInward ? justification.trim() : undefined,
-        allow_over_delivery: allowOverDelivery,
-        attachment_name: attachmentName || undefined,
+        po_id: purchaseOrderId ? purchaseOrderId : null,
+        challan_no: challanNumber.trim(),
+        delivery_date: challanDate,
+        vehicle_no: vehicleNumber.trim() || undefined,
+        idempotency_key: idempotencyKey.trim() || undefined,
+        remarks: remarks.trim() || undefined,
+        inspection_status: "PENDING",
+        is_direct_inward: !purchaseOrderId,
         items: validItems,
       });
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || "Failed to post inward receipt.");
+      const detail = err?.response?.data?.detail;
+      setErrorMsg(
+        typeof detail === "string"
+          ? detail
+          : Array.isArray(detail)
+          ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
+          : err?.message || "Failed to create GRN inward receipt."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -194,15 +326,15 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
-      <div className="bg-white rounded-[28px] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-[28px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
         <div className="px-6 py-5 border-b border-slate-100 bg-emerald-50/50 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
               <PackagePlus className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-slate-900">Record Goods Inward Receipt</h2>
-              <p className="text-xs text-slate-500">PO-linked receipt or justified direct inward with atomic stock increment</p>
+              <h2 className="text-lg font-black text-slate-900">Record Goods Inward Receipt (GRN)</h2>
+              <p className="text-xs text-slate-500">Creates a Goods Receipt Note in DRAFT status</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50">
@@ -218,243 +350,296 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             </div>
           )}
 
-          {/* Direct Inward Toggle */}
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
-            <div>
-              <p className="text-xs font-bold text-slate-800">Direct Inward (Without PO)</p>
-              <p className="text-[11px] text-slate-500">Emergency site procurement bypassing PO (requires justification reason)</p>
-            </div>
-            <label className="inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isDirectInward}
-                onChange={(e) => setIsDirectInward(e.target.checked)}
-                className="w-4 h-4 accent-primary"
-              />
-              <span className="ml-2 text-xs font-bold text-slate-700">Enable Direct Inward</span>
-            </label>
-          </div>
-
+          {/* Header Fields in Exact Sequence of POST /inward/grn/create */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {!isDirectInward ? (
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                  Select Active PO <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={selectedPOId || ""}
-                  onChange={(e) => setSelectedPOId(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-                >
-                  <option value="">Select PO...</option>
-                  {activePOs.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.po_number || `PO-${String(p.id).padStart(4, "0")}`} ({p.po_type === "COMMON" || !p.project_id ? "Common" : "Site"}) — {p.material_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                  Supplier <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={supplierId || ""}
-                  onChange={(e) => setSupplierId(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-                >
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
+            {/* 1. company_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Receiving Site <span className="text-rose-500">*</span>
+                Company
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
+                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed outline-none"
+              />
+            </div>
+
+            {/* 2. project_id */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Project <span className="text-rose-500">*</span>
               </label>
               <select
-                disabled={isSiteLocked}
-                value={receivingProjectId || ""}
-                onChange={(e) => setReceivingProjectId(Number(e.target.value))}
-                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 ${
-                  isSiteLocked ? "opacity-60 cursor-not-allowed" : ""
-                }`}
+                required
+                value={projectId || ""}
+                onChange={(e) => setProjectId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
               >
-                <option value="">Select Site...</option>
+                <option value="">Select Project</option>
                 {projects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name || p.project_name}</option>
+                  <option key={p.id} value={p.id}>
+                    {p.name || p.project_name}
+                  </option>
                 ))}
               </select>
-              {isSiteLocked && <p className="text-[10px] text-slate-500 mt-0.5">Locked to Site-wise PO project</p>}
             </div>
 
+            {/* 3. supplier_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Invoice / Challan No. <span className="text-rose-500">*</span>
+                Supplier <span className="text-rose-500">*</span>
+              </label>
+              <select
+                required
+                value={supplierId || ""}
+                onChange={(e) => setSupplierId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              >
+                <option value="">Select Supplier</option>
+                {suppliers.map((s: any) => (
+                  <option key={s.id ?? s.supplier_id} value={s.id ?? s.supplier_id}>
+                    {s.name || s.supplier_name || s.contactPerson}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 4. purchase_order_id */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Purchase Order
+              </label>
+              <select
+                value={purchaseOrderId || ""}
+                onChange={(e) => setPurchaseOrderId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              >
+                <option value="">Direct Inward (No Purchase Order)</option>
+                {activePOs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.po_number || `PO-${String(p.id).padStart(4, "0")}`} — {p.material_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 5. challan_number */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Challan Number <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. CHL-2026-089"
-                value={challanNo}
-                onChange={(e) => setChallanNo(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                placeholder="e.g. CHL-2026-001"
+                value={challanNumber}
+                onChange={(e) => setChallanNumber(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
               />
             </div>
 
+            {/* 6. challan_date */}
             <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Delivery Date</label>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Challan Date <span className="text-rose-500">*</span>
+              </label>
               <input
                 type="date"
-                value={deliveryDate}
-                onChange={(e) => setDeliveryDate(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                required
+                value={challanDate}
+                onChange={(e) => setChallanDate(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
               />
             </div>
 
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Vehicle No. & Transporter</label>
-              <input
-                type="text"
-                placeholder="MH-12-AB-1234 / Transporter"
-                value={vehicleNo}
-                onChange={(e) => setVehicleNo(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Quality Inspection</label>
-              <select
-                value={inspectionStatus}
-                onChange={(e) => setInspectionStatus(e.target.value as any)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-              >
-                <option value="PASSED">Passed (Accepted)</option>
-                <option value="PARTIAL">Partial Pass</option>
-                <option value="PENDING">Pending Lab Check</option>
-                <option value="REJECTED">Rejected</option>
-              </select>
-            </div>
-          </div>
-
-          {isDirectInward && (
+            {/* 7. vehicle_number */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Justification Reason (Mandatory for Direct Inward) <span className="text-rose-500">*</span>
+                Vehicle Number
               </label>
               <input
                 type="text"
-                required
-                placeholder="Explain urgent site need or why PO was bypassed..."
-                value={justification}
-                onChange={(e) => setJustification(e.target.value)}
-                className="w-full px-3 py-2.5 bg-amber-50/50 border border-amber-200 rounded-xl text-sm font-semibold text-slate-800"
+                placeholder="e.g. MH-12-AB-1234"
+                value={vehicleNumber}
+                onChange={(e) => setVehicleNumber(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
               />
             </div>
-          )}
 
-          {/* Items Table */}
-          <div className="border border-slate-200 rounded-2xl overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
-                <tr>
-                  <th className="px-4 py-3">Material</th>
-                  {!isDirectInward && <th className="px-4 py-3 text-right">Pending PO Qty</th>}
-                  <th className="px-4 py-3 w-32 text-right">Receiving Qty *</th>
-                  <th className="px-4 py-3 w-28 text-right">Rate (₹)</th>
-                  <th className="px-4 py-3 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((it, idx) => (
-                  <tr key={idx}>
-                    <td className="px-4 py-2.5 font-bold text-slate-900">
-                      {isDirectInward ? (
-                        <select
-                          value={it.material_id}
-                          onChange={(e) => {
-                            const mat = inventory.find((m) => m.id === Number(e.target.value));
-                            if (!mat) return;
-                            setItems((prev) =>
-                              prev.map((r, i) =>
-                                i === idx
-                                  ? {
-                                      ...r,
-                                      material_id: mat.id,
-                                      material_name: mat.material_name,
-                                      unit: mat.unit_name || mat.unit || "Units",
-                                      rate: Number(mat.purchase_rate || 0),
-                                      total: r.received_qty * Number(mat.purchase_rate || 0),
-                                    }
-                                  : r
-                              )
-                            );
-                          }}
-                          className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold"
-                        >
-                          {inventory.map((m) => (
-                            <option key={m.id} value={m.id}>{m.material_name}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        `${it.material_name} (${it.unit || "Units"})`
-                      )}
-                    </td>
-                    {!isDirectInward && (
-                      <td className="px-4 py-2.5 text-right font-bold text-amber-600">{it.pending_qty ?? it.ordered_qty}</td>
-                    )}
-                    <td className="px-4 py-2.5">
-                      <input
-                        type="number"
-                        min={0}
-                        value={it.received_qty}
-                        onChange={(e) => {
-                          const qty = Math.max(0, Number(e.target.value));
-                          setItems((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, received_qty: qty, total: Number((qty * r.rate).toFixed(2)) } : r))
-                          );
-                        }}
-                        className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
-                      />
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-semibold">₹{Number(it.rate).toLocaleString("en-IN")}</td>
-                    <td className="px-4 py-2.5 text-right font-black text-slate-900">
-                      ₹{Number(it.total).toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                ))}
-                {items.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400 font-bold">
-                      Select an active PO to load pending items.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+            {/* 8. idempotency_key */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Idempotency Key
+              </label>
+              <input
+                type="text"
+                value={idempotencyKey}
+                onChange={(e) => setIdempotencyKey(e.target.value)}
+                placeholder="Auto-generated unique key"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-bold text-slate-700 outline-none focus:border-primary"
+              />
+            </div>
+
+            {/* 9. remarks */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                Remarks
+              </label>
+              <input
+                type="text"
+                placeholder="Delivery / inward remarks..."
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+              />
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
-              <Paperclip className="w-4 h-4 text-primary" />
-              <span>{attachmentName || "Attach Delivery Challan Scan"}</span>
-              <input type="file" className="hidden" onChange={(e) => setAttachmentName(e.target.files?.[0]?.name || "")} />
-            </label>
+          {/* 10. items[] in Exact Column Sequence */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Items</h3>
+              <button
+                type="button"
+                onClick={() => setItems((prev) => [...prev, emptyGrnItem()])}
+                className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white rounded-xl text-xs font-bold flex items-center gap-1 transition-all"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Item
+              </button>
+            </div>
 
-            {hasOverDelivery && (
-              <label className="flex items-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowOverDelivery}
-                  onChange={(e) => setAllowOverDelivery(e.target.checked)}
-                />
-                Authorize Over-Delivery Override
-              </label>
-            )}
+            <div className="border border-slate-200 rounded-2xl overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
+                  <tr>
+                    <th className="px-3 py-3">PO Item</th>
+                    <th className="px-3 py-3">Material Master</th>
+                    <th className="px-3 py-3">Material</th>
+                    <th className="px-3 py-3 w-28">Received Quantity *</th>
+                    <th className="px-3 py-3 w-28">Unit Rate *</th>
+                    <th className="px-3 py-3 w-32">Batch Number</th>
+                    <th className="px-3 py-3 w-36">QC Remarks</th>
+                    <th className="px-3 py-3 w-10"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((it, idx) => (
+                    <tr key={idx}>
+                      {/* 1. po_item_id */}
+                      <td className="px-3 py-2.5 min-w-[150px]">
+                        <select
+                          disabled={!selectedPO}
+                          value={it.po_item_id || ""}
+                          onChange={(e) => handlePOItemPick(idx, Number(e.target.value))}
+                          className={`w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-700 ${
+                            !selectedPO ? "opacity-50 cursor-not-allowed" : ""
+                          }`}
+                        >
+                          <option value="">{selectedPO ? "Select PO Item" : "No PO"}</option>
+                          {(selectedPO?.items || []).map((li: any) => (
+                            <option key={li.id || li.material_id} value={li.id || ""}>
+                              {li.material_name} ({li.ordered_qty} {li.unit || ""})
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      {/* 2. material_master_id */}
+                      <td className="px-3 py-2.5 min-w-[170px]">
+                        <select
+                          value={it.material_master_id || ""}
+                          onChange={(e) => handleMasterPick(idx, Number(e.target.value))}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                        >
+                          <option value="">Select Material Master</option>
+                          {effectiveMasters.map((mm: any) => (
+                            <option key={mm.id} value={mm.id}>
+                              {mm.title || mm.name || mm.material_name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      {/* 3. material_id */}
+                      <td className="px-3 py-2.5 min-w-[170px]">
+                        <select
+                          value={it.material_id || ""}
+                          onChange={(e) => handleInventoryPick(idx, Number(e.target.value))}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                        >
+                          <option value="">Select Material</option>
+                          {projectMaterials.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.material_name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      {/* 4. received_quantity */}
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="number"
+                          min={0.01}
+                          step="any"
+                          required
+                          value={it.received_qty}
+                          onChange={(e) => updateRow(idx, { received_qty: Math.max(0, Number(e.target.value)) })}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
+                        />
+                      </td>
+
+                      {/* 5. unit_rate */}
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          required
+                          value={it.rate}
+                          onChange={(e) => updateRow(idx, { rate: Math.max(0, Number(e.target.value)) })}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
+                        />
+                      </td>
+
+                      {/* 6. batch_number */}
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          placeholder="Batch #"
+                          value={it.batch_number || ""}
+                          onChange={(e) => updateRow(idx, { batch_number: e.target.value })}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-semibold"
+                        />
+                      </td>
+
+                      {/* 7. qc_remarks */}
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          placeholder="QC remarks..."
+                          value={it.qc_remarks || ""}
+                          onChange={(e) => updateRow(idx, { qc_remarks: e.target.value })}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-semibold"
+                        />
+                      </td>
+
+                      <td className="px-3 py-2.5 text-right">
+                        <button
+                          type="button"
+                          disabled={items.length <= 1}
+                          onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 disabled:opacity-30"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
@@ -466,7 +651,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
               disabled={submitting}
               className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 disabled:opacity-50"
             >
-              {submitting ? "Posting Receipt..." : "Post Inward & Update Stock"}
+              {submitting ? "Creating GRN..." : "Create GRN (DRAFT)"}
             </button>
           </div>
         </form>

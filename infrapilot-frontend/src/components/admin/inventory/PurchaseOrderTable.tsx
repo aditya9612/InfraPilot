@@ -1,5 +1,5 @@
 import React from "react";
-import { Edit2, Eye, CheckCircle2, PackagePlus, ShieldAlert, Globe, Building2 } from "lucide-react";
+import { Edit2, Eye, CheckCircle2, Trash2, Globe, Building2 } from "lucide-react";
 import type { PurchaseOrder } from "../../../types/material";
 
 interface PurchaseOrderTableProps {
@@ -21,8 +21,6 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
   onEdit,
   onView,
   onApprove,
-  onCreateInward,
-  onCancelWithOTP,
   onDelete,
 }) => {
   const getStatusStyle = (status: string) => {
@@ -51,7 +49,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
       <table className="w-full text-left whitespace-nowrap">
         <thead>
           <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-            <th className="px-5 py-4 font-bold text-slate-800">PO # & Type</th>
+            <th className="px-5 py-4 font-bold text-slate-800">PO # &amp; Type</th>
             <th className="px-5 py-4 font-bold text-slate-800">Site / Scope</th>
             <th className="px-5 py-4 font-bold text-slate-800">Materials</th>
             <th className="px-5 py-4 font-bold text-slate-800">Supplier</th>
@@ -74,8 +72,8 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                 ? orderedTotal
                 : 0;
             const progressPct = orderedTotal > 0 ? Math.min(100, Math.round((receivedTotal / orderedTotal) * 100)) : 0;
-            const canApprove = po.status === "DRAFT" || po.status === "SUBMITTED" || po.status === "PENDING" || po.status === "CREATED";
-            const canInward = po.status !== "CANCELLED" && po.status !== "FULLY_RECEIVED" && po.status !== "COMPLETED" && po.status !== "CLOSED";
+            const upperStatus = (po.status || "").toUpperCase();
+            const isAlreadyApproved = ["APPROVED", "FULLY_RECEIVED", "COMPLETED", "CANCELLED"].includes(upperStatus);
 
             return (
               <tr key={po.id} className="hover:bg-slate-50/70 transition-colors">
@@ -103,6 +101,20 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                   <p className="font-bold text-slate-900">{po.material_name}</p>
                   {po.items && po.items.length > 1 && (
                     <p className="text-[11px] font-semibold text-primary">{po.items.length} line items</p>
+                  )}
+                  {(po.site_request_id || po.boq_item_id) && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {po.site_request_id && (
+                        <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">
+                          SR #{po.site_request_id}
+                        </span>
+                      )}
+                      {po.boq_item_id && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-bold">
+                          BOQ #{po.boq_item_id}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </td>
                 <td className="px-5 py-4">
@@ -146,22 +158,18 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                         <Eye className="w-4 h-4" />
                       </button>
                     )}
-                    {onApprove && canApprove && (
+                    {onApprove && (
                       <button
                         onClick={() => onApprove(po)}
-                        className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"
-                        title="Approve PO"
+                        disabled={isAlreadyApproved}
+                        className={`p-1.5 rounded-lg transition-all ${
+                          isAlreadyApproved
+                            ? "text-emerald-300 cursor-not-allowed"
+                            : "text-emerald-600 hover:bg-emerald-50"
+                        }`}
+                        title={isAlreadyApproved ? "Already Approved" : "Approve PO"}
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                      </button>
-                    )}
-                    {onCreateInward && canInward && (
-                      <button
-                        onClick={() => onCreateInward(po)}
-                        className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
-                        title="Record Inward Against PO"
-                      >
-                        <PackagePlus className="w-4 h-4" />
                       </button>
                     )}
                     <button
@@ -171,24 +179,13 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
-                    {onCancelWithOTP && po.status !== "CANCELLED" && (
-                      <button
-                        onClick={() => onCancelWithOTP(po)}
-                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
-                        title="Cancel PO (Requires Admin OTP)"
-                      >
-                        <ShieldAlert className="w-4 h-4" />
-                      </button>
-                    )}
-                    {!onCancelWithOTP && (
-                      <button
-                        onClick={() => onDelete(po.id)}
-                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
-                        title="Delete PO"
-                      >
-                        <ShieldAlert className="w-4 h-4" />
-                      </button>
-                    )}
+                    <button
+                      onClick={() => onDelete(po.id)}
+                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+                      title="Delete PO"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </td>
               </tr>

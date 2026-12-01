@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Truck, FileText, ShieldAlert, X, CheckCircle2, ClipboardCheck } from "lucide-react";
 import toast from "react-hot-toast";
-import type { InwardReceipt } from "../../../types/material";
+import type { InwardReceipt, Material } from "../../../types/material";
 
 interface ViewInwardModalProps {
   isOpen: boolean;
@@ -9,6 +9,8 @@ interface ViewInwardModalProps {
   receipt: InwardReceipt | null;
   projectMap: Record<number, string>;
   supplierMap: Record<number, string>;
+  inventory?: Material[];
+  masterMaterials?: any[];
   initialQcMode?: boolean;
   onQcPost?: (
     grnId: number,
@@ -23,15 +25,28 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
   receipt,
   projectMap,
   supplierMap,
+  inventory = [],
+  masterMaterials = [],
   initialQcMode = false,
   onQcPost,
   onCancelWithOTP,
 }) => {
   const [qcMode, setQcMode] = useState(false);
   const [qcInputs, setQcInputs] = useState<
-    Array<{ item_id: number; material_name: string; received_qty: number; accepted_quantity: number; rejected_quantity: number; qc_remarks: string }>
+    Array<{ item_id: number; material_name: string; unit: string; received_qty: number; accepted_quantity: number; rejected_quantity: number; qc_remarks: string }>
   >([]);
   const [qcSubmitting, setQcSubmitting] = useState(false);
+
+  const resolveMaterialName = (it: any) => {
+    if (it.material_name && !String(it.material_name).startsWith("Material #")) {
+      return it.material_name;
+    }
+    const inv = inventory.find((m) => m.id === it.material_id || m.material_id === it.material_id);
+    if (inv?.material_name) return inv.material_name;
+    const mm = masterMaterials.find((m: any) => m.id === it.material_master_id || m.id === it.material_id);
+    if (mm) return mm.title || mm.name || mm.material_name;
+    return it.material_name || "Material";
+  };
 
   useEffect(() => {
     if (!isOpen || !receipt) return;
@@ -39,14 +54,15 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
     setQcInputs(
       receipt.items.map((it, idx) => ({
         item_id: Number(it.id ?? idx + 1),
-        material_name: it.material_name,
+        material_name: resolveMaterialName(it),
+        unit: it.unit || "Units",
         received_qty: Number(it.received_qty || 0),
         accepted_quantity: Number(it.accepted_quantity ?? it.received_qty ?? 0),
         rejected_quantity: Number(it.rejected_quantity ?? 0),
         qc_remarks: it.qc_remarks || "",
       }))
     );
-  }, [isOpen, receipt, initialQcMode]);
+  }, [isOpen, receipt, initialQcMode, inventory, masterMaterials]);
 
   if (!isOpen || !receipt) return null;
 
@@ -86,7 +102,8 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
       setQcMode(false);
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to post QC inspection.");
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : err?.message || "Failed to post QC inspection.");
     } finally {
       setQcSubmitting(false);
     }
@@ -115,11 +132,11 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <p className="text-[10px] font-bold text-slate-400 uppercase">Receiving Site</p>
-                <p className="font-bold text-slate-900 mt-0.5">{projectMap[receipt.receiving_project_id] || `Site #${receipt.receiving_project_id}`}</p>
+                <p className="font-bold text-slate-900 mt-0.5">{projectMap[receipt.receiving_project_id] || "Site"}</p>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <p className="text-[10px] font-bold text-slate-400 uppercase">Supplier</p>
-                <p className="font-bold text-slate-900 mt-0.5">{supplierMap[receipt.supplier_id] || `Supplier #${receipt.supplier_id}`}</p>
+                <p className="font-bold text-slate-900 mt-0.5">{supplierMap[receipt.supplier_id] || "Supplier"}</p>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <p className="text-[10px] font-bold text-slate-400 uppercase">Inspection</p>
@@ -144,112 +161,161 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
               </div>
             )}
 
-            <div className="border border-slate-200 rounded-2xl overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
-                  <tr>
-                    <th className="px-4 py-3">Material</th>
-                    <th className="px-4 py-3 text-right">Received Qty</th>
+            {/* QC Items / Receipt Items Table matching POST /inward/grn/{grn_id}/qc-post sequence */}
+            <div className="space-y-2">
+              {qcMode && (
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">QC Items</h3>
+                  <span className="text-[11px] font-bold text-slate-500">GRN: {receipt.receipt_no}</span>
+                </div>
+              )}
+
+              <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
                     {qcMode ? (
-                      <>
-                        <th className="px-4 py-3 text-right w-28">Accepted *</th>
-                        <th className="px-4 py-3 text-right w-28">Rejected *</th>
+                      <tr>
+                        <th className="px-4 py-3">Item</th>
+                        <th className="px-4 py-3 text-right w-36">Accepted Quantity *</th>
+                        <th className="px-4 py-3 text-right w-36">Rejected Quantity *</th>
                         <th className="px-4 py-3">QC Remarks</th>
-                      </>
+                      </tr>
                     ) : (
-                      <>
+                      <tr>
+                        <th className="px-4 py-3">Material</th>
+                        <th className="px-4 py-3 text-right">Received Qty</th>
                         <th className="px-4 py-3 text-right">Accepted / Rej</th>
                         <th className="px-4 py-3 text-right">Rate</th>
                         <th className="px-4 py-3 text-right">Total</th>
-                      </>
+                      </tr>
                     )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {receipt.items.map((it, idx) => (
-                    <tr key={idx}>
-                      <td className="px-4 py-3 font-bold text-slate-900">
-                        {it.material_name} ({it.unit || "Units"})
-                        {it.batch_number && <p className="text-[10px] font-mono text-slate-400">Batch: {it.batch_number}</p>}
-                      </td>
-                      <td className="px-4 py-3 text-right font-black text-emerald-700">{it.received_qty}</td>
-                      {qcMode ? (
-                        <>
-                          <td className="px-4 py-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={it.received_qty}
-                              step="any"
-                              value={qcInputs[idx]?.accepted_quantity ?? it.received_qty}
-                              onChange={(e) => {
-                                const acc = Math.max(0, Number(e.target.value));
-                                setQcInputs((prev) =>
-                                  prev.map((row, i) =>
-                                    i === idx
-                                      ? {
-                                          ...row,
-                                          accepted_quantity: acc,
-                                          rejected_quantity: Math.max(0, row.received_qty - acc),
-                                        }
-                                      : row
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {qcMode
+                      ? qcInputs.map((q, idx) => (
+                          <tr key={q.item_id}>
+                            {/* 1. item_id (shown by Item Name + received qty) */}
+                            <td className="px-4 py-3">
+                              <select
+                                value={q.item_id}
+                                onChange={(e) => {
+                                  const pickedId = Number(e.target.value);
+                                  const foundItem = receipt.items.find((it, i) => Number(it.id ?? i + 1) === pickedId);
+                                  if (!foundItem) return;
+                                  setQcInputs((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            item_id: pickedId,
+                                            material_name: resolveMaterialName(foundItem),
+                                            unit: foundItem.unit || "Units",
+                                            received_qty: Number(foundItem.received_qty || 0),
+                                          }
+                                        : row
+                                    )
+                                  );
+                                }}
+                                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-900"
+                              >
+                                {receipt.items.map((it, i) => {
+                                  const iid = Number(it.id ?? i + 1);
+                                  return (
+                                    <option key={iid} value={iid}>
+                                      {resolveMaterialName(it)} (Received: {it.received_qty} {it.unit || "Units"})
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            </td>
+
+                            {/* 2. accepted_quantity */}
+                            <td className="px-4 py-2">
+                              <input
+                                type="number"
+                                min={0}
+                                max={q.received_qty}
+                                step="any"
+                                required
+                                value={q.accepted_quantity}
+                                onChange={(e) => {
+                                  const acc = Math.max(0, Number(e.target.value));
+                                  setQcInputs((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            accepted_quantity: acc,
+                                            rejected_quantity: Math.max(0, row.received_qty - acc),
+                                          }
+                                        : row
+                                    )
+                                  );
+                                }}
+                                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-right font-bold text-emerald-700"
+                              />
+                            </td>
+
+                            {/* 3. rejected_quantity */}
+                            <td className="px-4 py-2">
+                              <input
+                                type="number"
+                                min={0}
+                                max={q.received_qty}
+                                step="any"
+                                required
+                                value={q.rejected_quantity}
+                                onChange={(e) => {
+                                  const rej = Math.max(0, Number(e.target.value));
+                                  setQcInputs((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            rejected_quantity: rej,
+                                            accepted_quantity: Math.max(0, row.received_qty - rej),
+                                          }
+                                        : row
+                                    )
+                                  );
+                                }}
+                                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-right font-bold text-rose-600"
+                              />
+                            </td>
+
+                            {/* 4. qc_remarks */}
+                            <td className="px-4 py-2">
+                              <input
+                                type="text"
+                                value={q.qc_remarks}
+                                onChange={(e) =>
+                                  setQcInputs((prev) =>
+                                    prev.map((row, i) => (i === idx ? { ...row, qc_remarks: e.target.value } : row))
                                   )
-                                );
-                              }}
-                              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-right font-bold text-emerald-700"
-                            />
-                          </td>
-                          <td className="px-4 py-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={it.received_qty}
-                              step="any"
-                              value={qcInputs[idx]?.rejected_quantity ?? 0}
-                              onChange={(e) => {
-                                const rej = Math.max(0, Number(e.target.value));
-                                setQcInputs((prev) =>
-                                  prev.map((row, i) =>
-                                    i === idx
-                                      ? {
-                                          ...row,
-                                          rejected_quantity: rej,
-                                          accepted_quantity: Math.max(0, row.received_qty - rej),
-                                        }
-                                      : row
-                                  )
-                                );
-                              }}
-                              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-right font-bold text-rose-600"
-                            />
-                          </td>
-                          <td className="px-4 py-2">
-                            <input
-                              type="text"
-                              value={qcInputs[idx]?.qc_remarks ?? ""}
-                              onChange={(e) =>
-                                setQcInputs((prev) =>
-                                  prev.map((row, i) => (i === idx ? { ...row, qc_remarks: e.target.value } : row))
-                                )
-                              }
-                              placeholder="QC note..."
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                            />
-                          </td>
-                        </>
-                      ) : (
-                        <>
-                          <td className="px-4 py-3 text-right font-semibold text-slate-700">
-                            {it.accepted_quantity ?? it.received_qty} / {it.rejected_quantity ?? 0}
-                          </td>
-                          <td className="px-4 py-3 text-right">₹{Number(it.rate).toLocaleString("en-IN")}</td>
-                          <td className="px-4 py-3 text-right font-bold">₹{Number(it.total).toLocaleString("en-IN")}</td>
-                        </>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                                }
+                                placeholder="QC remarks..."
+                                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                              />
+                            </td>
+                          </tr>
+                        ))
+                      : receipt.items.map((it, idx) => (
+                          <tr key={idx}>
+                            <td className="px-4 py-3 font-bold text-slate-900">
+                              {resolveMaterialName(it)} ({it.unit || "Units"})
+                              {it.batch_number && <p className="text-[10px] font-mono text-slate-400">Batch: {it.batch_number}</p>}
+                            </td>
+                            <td className="px-4 py-3 text-right font-black text-emerald-700">{it.received_qty}</td>
+                            <td className="px-4 py-3 text-right font-semibold text-slate-700">
+                              {it.accepted_quantity ?? it.received_qty} / {it.rejected_quantity ?? 0}
+                            </td>
+                            <td className="px-4 py-3 text-right">₹{Number(it.rate).toLocaleString("en-IN")}</td>
+                            <td className="px-4 py-3 text-right font-bold">₹{Number(it.total).toLocaleString("en-IN")}</td>
+                          </tr>
+                        ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
@@ -261,7 +327,7 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
                   onClick={() => setQcMode(true)}
                   className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
                 >
-                  <ClipboardCheck className="w-4 h-4" /> QC Inspection & Post
+                  <ClipboardCheck className="w-4 h-4" /> QC Inspection &amp; Post
                 </button>
               )}
               {canCancelOtp && (

@@ -9,6 +9,7 @@ import { workOrderService, type WorkOrder } from "../../../services/workOrderSer
 import { projectService } from "../../../services/projectService";
 import { useProject } from "../../../context/ProjectContext";
 import { contractorService } from "../../../services/contractorService";
+import { boqService } from "../../../services/boqService";
 
 const WorkOrdersPage = () => {
   const { user } = useAuth();
@@ -18,6 +19,7 @@ const WorkOrdersPage = () => {
   const [projects, setProjects] = useState<any[]>([]);
   const [contractors, setContractors] = useState<any[]>([]);
   const [modalContractors, setModalContractors] = useState<any[]>([]);
+  const [modalBoqs, setModalBoqs] = useState<any[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -37,6 +39,10 @@ const WorkOrdersPage = () => {
   const [formData, setFormData] = useState<any>({
     project_id: projectId || "",
     contractor_id: "",
+    boq_id: "",
+    start_date: "",
+    end_date: "",
+    payment_terms: "",
     work_description: "",
     total_quantity: 0,
     completed_quantity: 0,
@@ -99,10 +105,13 @@ const WorkOrdersPage = () => {
     }
   }, [projectId]);
 
-  // Load modal contractors when modal project_id changes globally or locally
+  // Load modal contractors & BOQ items when modal project_id changes globally or locally
   useEffect(() => {
     if (formData.project_id && (isCreateModalOpen || isEditModalOpen)) {
       loadModalContractors(Number(formData.project_id));
+      boqService.getBoqsByProject(Number(formData.project_id))
+        .then((res) => setModalBoqs(Array.isArray(res) ? res : []))
+        .catch(() => setModalBoqs([]));
     }
   }, [formData.project_id, isCreateModalOpen, isEditModalOpen]);
 
@@ -123,7 +132,7 @@ const WorkOrdersPage = () => {
     const { name, value } = e.target;
     setFormData((prev: any) => ({
       ...prev,
-      [name]: ["project_id", "contractor_id", "total_quantity", "completed_quantity", "rate"].includes(name) ? (value === "" ? "" : Number(value)) : value
+      [name]: ["project_id", "contractor_id", "boq_id", "total_quantity", "completed_quantity", "rate"].includes(name) ? (value === "" ? "" : Number(value)) : value
     }));
     if (formErrors[name]) {
       setFormErrors(prev => {
@@ -150,6 +159,9 @@ const WorkOrdersPage = () => {
     if (formData.rate === "" || formData.rate === null || formData.rate === undefined || isNaN(rateVal) || rateVal <= 0) {
       errors.rate = "Rate (₹): Must be greater than 0.";
     }
+    if (formData.start_date && formData.end_date && formData.end_date < formData.start_date) {
+      errors.end_date = "End Date cannot be earlier than Start Date.";
+    }
     setFormErrors(errors);
     return { isValid: Object.keys(errors).length === 0, errors };
   };
@@ -165,8 +177,14 @@ const WorkOrdersPage = () => {
       return;
     }
     try {
-      const payload = { ...formData };
-      if (!payload.contractor_id) payload.contractor_id = null;
+      const payload = {
+        ...formData,
+        contractor_id: formData.contractor_id ? Number(formData.contractor_id) : null,
+        boq_id: formData.boq_id ? Number(formData.boq_id) : null,
+        start_date: formData.start_date || null,
+        end_date: formData.end_date || null,
+        payment_terms: formData.payment_terms?.trim() || null,
+      };
       await workOrderService.createWorkOrder(payload);
       toast.success("Work order created successfully");
       setIsCreateModalOpen(false);
@@ -207,8 +225,14 @@ const WorkOrdersPage = () => {
     }
     try {
       if (!selectedOrder) return;
-      const payload = { ...formData };
-      if (!payload.contractor_id) payload.contractor_id = null;
+      const payload = {
+        ...formData,
+        contractor_id: formData.contractor_id ? Number(formData.contractor_id) : null,
+        boq_id: formData.boq_id ? Number(formData.boq_id) : null,
+        start_date: formData.start_date || null,
+        end_date: formData.end_date || null,
+        payment_terms: formData.payment_terms?.trim() || null,
+      };
       await workOrderService.updateWorkOrder(selectedOrder.id, payload);
       toast.success("Work order updated successfully");
       setIsEditModalOpen(false);
@@ -254,7 +278,11 @@ const WorkOrdersPage = () => {
     setFormErrors({});
     setFormData({
       project_id: order.project_id,
-      contractor_id: order.contractor_id,
+      contractor_id: order.contractor_id || "",
+      boq_id: order.boq_id || "",
+      start_date: order.start_date || "",
+      end_date: order.end_date || "",
+      payment_terms: order.payment_terms || "",
       work_description: order.work_description,
       total_quantity: order.total_quantity,
       completed_quantity: order.completed_quantity || 0,
@@ -286,7 +314,11 @@ const WorkOrdersPage = () => {
                 setFormErrors({});
                 setFormData({
                   project_id: projectId || (projects.length > 0 ? projects[0].id : 0),
-                  contractor_id: contractors.length > 0 ? contractors[0].id : 0,
+                  contractor_id: contractors.length > 0 ? contractors[0].id : "",
+                  boq_id: "",
+                  start_date: "",
+                  end_date: "",
+                  payment_terms: "",
                   work_description: "",
                   total_quantity: "",
                   completed_quantity: 0,
@@ -315,6 +347,7 @@ const WorkOrdersPage = () => {
                     <th className="px-4 py-3 whitespace-nowrap">Completed Qty</th>
                     <th className="px-4 py-3 whitespace-nowrap">Rate</th>
                     <th className="px-4 py-3 whitespace-nowrap">Total Amount</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Schedule / BOQ</th>
                     <th className="px-4 py-3 whitespace-nowrap">Status</th>
                     <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
                   </tr>
@@ -342,6 +375,10 @@ const WorkOrdersPage = () => {
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.completed_quantity || 0}</td>
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.rate}</td>
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.total_amount || (order.total_quantity * order.rate)}</td>
+                          <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                            <div>{order.start_date || order.end_date ? `${order.start_date || "?"} → ${order.end_date || "?"}` : "—"}</div>
+                            {order.boq_id && <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">BOQ #{order.boq_id}</span>}
+                          </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${order.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' :
                               order.status === 'In Progress' ? 'bg-blue-100 text-blue-700' :
@@ -352,10 +389,10 @@ const WorkOrdersPage = () => {
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-2">
-                              <button onClick={() => handleView(order.id)} className="p-1.5 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-lg transition-colors">
+                              <button onClick={() => handleView(order.id)} className="p-1.5 text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-lg transition-colors" title="View">
                                 <Eye className="w-4 h-4" />
                               </button>
-                              <button onClick={() => openEdit(order)} className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors">
+                              <button onClick={() => openEdit(order)} className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit">
                                 <Edit2 className="w-4 h-4" />
                               </button>
                               <button onClick={() => openDelete(order)} className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors">
@@ -470,16 +507,40 @@ const WorkOrdersPage = () => {
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Contractor</label>
+                  <select name="contractor_id" value={formData.contractor_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                    <option value="">Unassigned (Optional)</option>
+                    {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">BOQ Item (Optional)</label>
+                  <select name="boq_id" value={formData.boq_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                    <option value="">-- None --</option>
+                    {modalBoqs.map((b: any) => <option key={b.id} value={b.id}>{b.item_name || b.name} ({b.unit})</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Start Date</label>
+                  <input type="date" name="start_date" value={formData.start_date} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">End Date</label>
+                  <input type="date" name="end_date" min={formData.start_date || undefined} value={formData.end_date} onChange={handleInputChange} className={`w-full bg-slate-50 border ${formErrors.end_date ? 'border-rose-500' : 'border-slate-200'} rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors`} />
+                  {formErrors.end_date && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.end_date}</p>}
+                </div>
+              </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Contractor</label>
-                <select name="contractor_id" value={formData.contractor_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
-                  <option value="">Unassigned (Optional)</option>
-                  {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Terms</label>
+                <input type="text" name="payment_terms" value={formData.payment_terms} onChange={handleInputChange} placeholder="e.g. Net 30 Days / Milestone-based" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Work Description <span className="text-rose-500">*</span></label>
-                <textarea name="work_description" required value={formData.work_description} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" rows={3} placeholder="Describe the scope of work..." />
+                <textarea name="work_description" required value={formData.work_description} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" rows={2} placeholder="Describe the scope of work..." />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -535,12 +596,36 @@ const WorkOrdersPage = () => {
               <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
             </div>
             <form onSubmit={handleEdit} noValidate className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Contractor</label>
+                  <select name="contractor_id" value={formData.contractor_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                    <option value="">Unassigned (Optional)</option>
+                    {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">BOQ Item (Optional)</label>
+                  <select name="boq_id" value={formData.boq_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                    <option value="">-- None --</option>
+                    {modalBoqs.map((b: any) => <option key={b.id} value={b.id}>{b.item_name || b.name} ({b.unit})</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Start Date</label>
+                  <input type="date" name="start_date" value={formData.start_date} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">End Date</label>
+                  <input type="date" name="end_date" min={formData.start_date || undefined} value={formData.end_date} onChange={handleInputChange} className={`w-full bg-slate-50 border ${formErrors.end_date ? 'border-rose-500' : 'border-slate-200'} rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors`} />
+                  {formErrors.end_date && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.end_date}</p>}
+                </div>
+              </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Contractor</label>
-                <select name="contractor_id" value={formData.contractor_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
-                  <option value="">Unassigned (Optional)</option>
-                  {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Terms</label>
+                <input type="text" name="payment_terms" value={formData.payment_terms} onChange={handleInputChange} placeholder="e.g. Net 30 Days" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Work Description <span className="text-rose-500">*</span></label>
@@ -669,17 +754,32 @@ const WorkOrdersPage = () => {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">QUOTATION ID</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.quotation_id || 'null'}</p>
+                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">BOQ ITEM ID</p>
+                  <p className="font-medium text-slate-900">{selectedViewOrder.boq_id ? `#${selectedViewOrder.boq_id}` : '—'}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">START DATE</p>
+                  <p className="font-medium text-slate-900">{selectedViewOrder.start_date || '—'}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">END DATE</p>
+                  <p className="font-medium text-slate-900">{selectedViewOrder.end_date || '—'}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">PAYMENT TERMS</p>
+                  <p className="font-medium text-slate-900">{selectedViewOrder.payment_terms || '—'}</p>
                 </div>
               </div>
+
+              {/* Material Recovery Summary (Phase 1 & 2) */}
             </div>
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end items-center">
               <button onClick={() => setIsViewModalOpen(false)} className="px-5 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-sm shadow-blue-200">Close</button>
             </div>
           </div>
         </div>
       )}
+
     </div>
   );
 };

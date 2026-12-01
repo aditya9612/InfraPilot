@@ -29,6 +29,7 @@ import {
     Plus,
     ClipboardList,
     Sparkles,
+    BarChart3,
 } from "lucide-react";
 import { formatCompactCurrency } from "../../utils/currencyUtils";
 import type { BoqItem, BoqSummary } from "../../types/boq";
@@ -47,6 +48,7 @@ import ProjectSelector from "../../components/common/ProjectSelector";
 import { BOQ_CATEGORIES } from "../../config/constants";
 import AddBoqItemModal from "../../components/forms/AddBoqItemModal";
 import EditBoqItemModal from "../../components/forms/EditBoqItemModal";
+import { CompositeCreateBOQModal, BoqBomYieldModal } from "../../components/dashboard/BoqCompositeAndBomModals";
 
 
 /* ─── page ───────────────────────────────────────────────────── */
@@ -83,6 +85,8 @@ const ManagerBOQPage = () => {
     const [itemToDelete, setItemToDelete] = useState<number | null>(null);
     const [isAddBoqItemModalOpen, setIsAddBoqItemModalOpen] = useState(false);
     const [selectedBoqGroupId, setSelectedBoqGroupId] = useState<number | null>(null);
+    const [isCompositeBoqOpen, setIsCompositeBoqOpen] = useState(false);
+    const [bomYieldItem, setBomYieldItem] = useState<BoqItem | null>(null);
 
     // Advanced Feature States
     const [versionsList, setVersionsList] = useState<number[]>([]);
@@ -623,6 +627,13 @@ const ManagerBOQPage = () => {
                             Import Excel
                         </button>
                         <button
+                            onClick={() => setIsCompositeBoqOpen(true)}
+                            disabled={!selectedProjectId}
+                            className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:opacity-50 transition-all"
+                        >
+                            + Composite BOQ
+                        </button>
+                        <button
                             onClick={() => {
                                 setEditingItem(null);
                                 setIsModalOpen(true);
@@ -904,6 +915,7 @@ const ManagerBOQPage = () => {
                                                                         )}
                                                                     </div>
                                                                     <button onClick={() => { setSelectedBoqGroupId(item.true_group_id || item.boq_group_id || item.id); setIsAddBoqItemModalOpen(true); }} className="p-1.5 text-slate-500 hover:text-primary transition-colors" title="Add Item to Group"><Plus className="w-4 h-4" /></button>
+                                                                    <button onClick={() => setBomYieldItem(item)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Material BOM & Yield Analysis"><BarChart3 className="w-4 h-4" /></button>
                                                                     <button onClick={() => handleViewDetails(item)} className="p-1.5 text-slate-500 hover:text-slate-900 transition-colors" title="View Details"><Eye className="w-4 h-4" /></button>
                                                                     <button onClick={() => openActualsModal(item)} className="p-1.5 text-slate-500 hover:text-emerald-600 transition-colors" title="Update Actuals"><TrendingUp className="w-4 h-4" /></button>
                                                                     <button onClick={() => handleDownloadReport(item)} className="p-1.5 text-slate-500 hover:text-indigo-500 transition-colors" title="Download Report"><FileText className="w-4 h-4" /></button>
@@ -942,6 +954,20 @@ const ManagerBOQPage = () => {
                     </motion.div>
                 </AnimatePresence>
             </PageTransition>
+
+            <CompositeCreateBOQModal
+                isOpen={isCompositeBoqOpen}
+                onClose={() => setIsCompositeBoqOpen(false)}
+                projectId={selectedProjectId}
+                projects={assignedProjects}
+                onSuccess={refreshBoqs}
+            />
+
+            <BoqBomYieldModal
+                isOpen={Boolean(bomYieldItem)}
+                boqItem={bomYieldItem}
+                onClose={() => setBomYieldItem(null)}
+            />
 
             <CreateBOQModal
                 isOpen={isModalOpen}

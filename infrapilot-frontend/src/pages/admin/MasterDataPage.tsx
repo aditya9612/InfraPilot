@@ -271,13 +271,15 @@ const MasterDataPage = () => {
   };
 
   const downloadSchema = () => {
-    const headers = ["Entity Name", "Unique Code", "Category", "System Tag"];
-    const rows = items.map(item => [
-      item.name,
-      item.unique_code,
-      item.category,
-      item.system_tag || ""
-    ]);
+    const includeSystemTag = activeTab !== "Unit";
+    const headers = includeSystemTag
+      ? ["Entity Name", "Unique Code", "Category", "System Tag"]
+      : ["Entity Name", "Unique Code", "Category"];
+    const rows = items.map(item =>
+      includeSystemTag
+        ? [item.name, item.unique_code, item.category, item.system_tag || ""]
+        : [item.name, item.unique_code, item.category]
+    );
 
     const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -399,7 +401,7 @@ const MasterDataPage = () => {
                   <th className="px-6 py-4">Unique Code</th>
                   <th className="px-6 py-4">Category</th>
                   <th className="px-6 py-4 text-center">Is Active</th>
-                  <th className="px-6 py-4">System Tag</th>
+                  {activeTab !== "Unit" && <th className="px-6 py-4">System Tag</th>}
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -422,14 +424,16 @@ const MasterDataPage = () => {
                         {(item as any).is_active !== false && (item as any).is_active !== "false" ? "ACTIVE" : "INACTIVE"}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${item.system_tag === "MATERIAL" ? "bg-blue-50 text-blue-600" :
-                        item.system_tag === "LABOR" ? "bg-violet-50 text-violet-600" :
-                          item.system_tag === "ACTIVITY" ? "bg-amber-50 text-amber-600" : "bg-emerald-50 text-emerald-600"
-                        }`}>
-                        {item.system_tag}
-                      </span>
-                    </td>
+                    {activeTab !== "Unit" && (
+                      <td className="px-6 py-4">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${item.system_tag === "MATERIAL" ? "bg-blue-50 text-blue-600" :
+                          item.system_tag === "LABOR" ? "bg-violet-50 text-violet-600" :
+                            item.system_tag === "ACTIVITY" ? "bg-amber-50 text-amber-600" : "bg-emerald-50 text-emerald-600"
+                          }`}>
+                          {item.system_tag}
+                        </span>
+                      </td>
+                    )}
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-3">
                         <button

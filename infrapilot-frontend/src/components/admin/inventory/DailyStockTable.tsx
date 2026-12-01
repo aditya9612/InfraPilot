@@ -163,53 +163,158 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
 
   return (
     <>
-      <div className="overflow-x-auto min-h-[300px]">
-        <table className="w-full text-left whitespace-nowrap">
+      {/* Mobile & Tablet Responsive Cards */}
+      <div className="lg:hidden divide-y divide-slate-100">
+        {records.map((rec) => (
+          <div key={rec.id} className="p-4 space-y-3 hover:bg-slate-50/60 transition-colors">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-slate-900 text-xs">{rec.date || rec.reconciliation_date}</span>
+                  {rec.reconciliation_number && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                      {rec.reconciliation_number}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm font-black text-slate-900 mt-1 truncate">{rec.material_name}</p>
+                <p className="text-xs font-semibold text-slate-500 truncate">
+                  {projectMap[rec.project_id] || rec.project_name || "Site"}
+                  {rec.material_code ? ` • ${rec.material_code}` : ""}
+                </p>
+              </div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                {rec.status && (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getStatusBadge(rec.status)}`}>
+                    {rec.status.replace(/_/g, " ")}
+                  </span>
+                )}
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getSourceBadge(rec.entry_source)}`}>
+                  {rec.entry_source.replace(/_/g, " ")}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block">Book Stock</span>
+                <span className="font-bold text-slate-800">{rec.opening_stock}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block">+In / -Out</span>
+                <span className="font-bold text-emerald-600">+{rec.inward_qty}</span>
+                <span className="text-slate-300 mx-1">/</span>
+                <span className="font-bold text-rose-600">-{rec.outward_qty}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-100">
+                <span className="text-[10px] font-bold text-amber-700 uppercase block">Variance</span>
+                <span className="font-bold text-amber-800">{rec.variance ?? rec.adjustment_qty ?? 0}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-100">
+                <span className="text-[10px] font-bold text-blue-700 uppercase block">Physical / Value</span>
+                <span className="font-black text-slate-900">
+                  {rec.closing_stock} {rec.unit || ""}
+                </span>
+                <span className="text-[11px] font-bold text-primary block">
+                  {formatValuationCurrency(rec.closing_value, maskPrices)}
+                </span>
+              </div>
+            </div>
+
+            {(rec.remarks || rec.notes) && (
+              <p className="text-xs text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                {rec.remarks || rec.notes}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleOpenDetails(rec)}
+                disabled={loadingDetailId === rec.id}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold transition-colors"
+                title="GET /api/v1/daily-stock/{dsr_id}"
+              >
+                {loadingDetailId === rec.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
+                Details
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenRecount(rec)}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition-colors"
+                title="POST /api/v1/daily-stock/{dsr_id}/recount"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Recount
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenReview(rec)}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition-colors"
+                title="POST /api/v1/daily-stock/{dsr_id}/review"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                Review
+              </button>
+            </div>
+          </div>
+        ))}
+        {records.length === 0 && (
+          <div className="py-12 px-4 text-center text-slate-400 font-bold text-sm">
+            No daily stock entries recorded yet.
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Responsive Table */}
+      <div className="hidden lg:block overflow-x-auto min-h-[300px]">
+        <table className="w-full text-left">
           <thead>
-            <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-              <th className="px-5 py-4 font-bold text-slate-800">Date</th>
-              <th className="px-5 py-4 font-bold text-slate-800">Site</th>
-              <th className="px-5 py-4 font-bold text-slate-800">Material</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">Opening / Book</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">+ Inward</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">- Outward</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">Variance / Adj.</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">Physical / Closing</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">Closing Value</th>
-              <th className="px-5 py-4 font-bold text-slate-800">Status & Source</th>
-              <th className="px-5 py-4 text-right font-bold text-slate-800">Actions</th>
+            <tr className="bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+              <th className="px-3.5 py-3.5 font-bold text-slate-800 whitespace-nowrap">Date</th>
+              <th className="px-3.5 py-3.5 font-bold text-slate-800">Site</th>
+              <th className="px-3.5 py-3.5 font-bold text-slate-800">Material</th>
+              <th className="px-3 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">Book</th>
+              <th className="px-3 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">+In / -Out</th>
+              <th className="px-3 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">Variance</th>
+              <th className="px-3 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">Physical</th>
+              <th className="px-3 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">Value</th>
+              <th className="px-3.5 py-3.5 font-bold text-slate-800">Status & Source</th>
+              <th className="px-3.5 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-sm">
             {records.map((rec) => (
               <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
-                <td className="px-5 py-3.5">
+                <td className="px-3.5 py-3 whitespace-nowrap">
                   <p className="font-bold text-slate-800 text-xs">{rec.date || rec.reconciliation_date}</p>
                   {rec.reconciliation_number && (
                     <p className="text-[10px] font-mono text-slate-400">{rec.reconciliation_number}</p>
                   )}
                 </td>
-                <td className="px-5 py-3.5 text-xs font-semibold text-slate-600">
-                  {projectMap[rec.project_id] || rec.project_name || `Site #${rec.project_id}`}
+                <td className="px-3.5 py-3 text-xs font-semibold text-slate-600 max-w-[150px]">
+                  <span className="line-clamp-2">{projectMap[rec.project_id] || rec.project_name || "Site"}</span>
                 </td>
-                <td className="px-5 py-3.5">
-                  <p className="font-bold text-slate-900">{rec.material_name}</p>
+                <td className="px-3.5 py-3 min-w-[140px] max-w-[200px]">
+                  <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">{rec.material_name}</p>
                   {rec.material_code && <p className="text-[10px] font-mono text-slate-400">{rec.material_code}</p>}
                 </td>
-                <td className="px-5 py-3.5 text-right font-semibold text-slate-700">{rec.opening_stock}</td>
-                <td className="px-5 py-3.5 text-right font-bold text-emerald-600">+{rec.inward_qty}</td>
-                <td className="px-5 py-3.5 text-right font-bold text-rose-600">-{rec.outward_qty}</td>
-                <td className="px-5 py-3.5 text-right font-semibold text-amber-600">
+                <td className="px-3.5 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">{rec.opening_stock}</td>
+                <td className="px-3.5 py-3 text-right whitespace-nowrap text-xs">
+                  <span className="font-bold text-emerald-600 block">+{rec.inward_qty}</span>
+                  <span className="font-bold text-rose-600 block">-{rec.outward_qty}</span>
+                </td>
+                <td className="px-3.5 py-3 text-right font-semibold text-amber-600 whitespace-nowrap">
                   {rec.variance ?? rec.adjustment_qty ?? 0}
                 </td>
-                <td className="px-5 py-3.5 text-right font-black text-slate-900">
+                <td className="px-3.5 py-3 text-right font-black text-slate-900 whitespace-nowrap">
                   {rec.closing_stock} <span className="text-[10px] font-normal text-slate-400">{rec.unit}</span>
                 </td>
-                <td className="px-5 py-3.5 text-right font-bold text-primary">
+                <td className="px-3.5 py-3 text-right font-bold text-primary whitespace-nowrap">
                   {formatValuationCurrency(rec.closing_value, maskPrices)}
                 </td>
-                <td className="px-5 py-3.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <td className="px-3.5 py-3">
+                  <div className="flex flex-wrap items-center gap-1">
                     {rec.status && (
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getStatusBadge(rec.status)}`}>
                         {rec.status.replace(/_/g, " ")}
@@ -220,17 +325,17 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                     </span>
                   </div>
                   {(rec.remarks || rec.notes) && (
-                    <p className="text-[11px] text-slate-500 mt-0.5 max-w-[200px] truncate">{rec.remarks || rec.notes}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 max-w-[160px] truncate">{rec.remarks || rec.notes}</p>
                   )}
                 </td>
-                <td className="px-5 py-3.5 text-right">
-                  <div className="flex items-center justify-end gap-1.5">
+                <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                  <div className="flex items-center justify-end gap-1">
                     <button
                       type="button"
                       onClick={() => handleOpenDetails(rec)}
                       disabled={loadingDetailId === rec.id}
                       className="p-1.5 text-slate-500 hover:text-primary hover:bg-blue-50 rounded-lg transition-colors"
-                      title="View DSR Details"
+                      title="View DSR Details (GET /api/v1/daily-stock/{dsr_id})"
                     >
                       {loadingDetailId === rec.id ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -241,19 +346,19 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                     <button
                       type="button"
                       onClick={() => handleOpenRecount(rec)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold transition-colors"
-                      title="Submit Physical Recount"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold transition-colors"
+                      title="Submit Physical Recount (POST /api/v1/daily-stock/{dsr_id}/recount)"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <RefreshCw className="w-3 h-3" />
                       Recount
                     </button>
                     <button
                       type="button"
                       onClick={() => handleOpenReview(rec)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold transition-colors"
-                      title="Review / Approve Reconciliation"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold transition-colors"
+                      title="Review / Approve Reconciliation (POST /api/v1/daily-stock/{dsr_id}/review)"
                     >
-                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      <ClipboardCheck className="w-3 h-3" />
                       Review
                     </button>
                   </div>
@@ -262,7 +367,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
             ))}
             {records.length === 0 && (
               <tr>
-                <td colSpan={11} className="py-12 text-center text-slate-400 font-bold">
+                <td colSpan={10} className="py-12 text-center text-slate-400 font-bold">
                   No daily stock entries recorded yet.
                 </td>
               </tr>
@@ -281,7 +386,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                   Daily Stock Reconciliation {detailRecord.reconciliation_number || `#${detailRecord.id}`}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {projectMap[detailRecord.project_id] || `Site #${detailRecord.project_id}`} • {detailRecord.reconciliation_date || detailRecord.date}
+                  {projectMap[detailRecord.project_id] || detailRecord.project_name || "Site"} • {detailRecord.reconciliation_date || detailRecord.date}
                 </p>
               </div>
               <button onClick={() => setDetailRecord(null)} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl">
@@ -451,7 +556,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
 
               <div>
                 <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
-                  Recount Notes (Optional)
+                  Recount Notes
                 </label>
                 <textarea
                   rows={3}
@@ -533,7 +638,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
 
               <div>
                 <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
-                  Review Notes (Optional)
+                  Review Notes
                 </label>
                 <textarea
                   rows={3}

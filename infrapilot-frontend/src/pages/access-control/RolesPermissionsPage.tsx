@@ -43,14 +43,193 @@ const RolesPermissionsPage = () => {
 
 
 
-    const extractArray = (res: any) => {
+    const getPermId = (p: any) => {
+        if (typeof p === 'string') return p;
+        if (!p) return 'Unknown';
+        return p.module_id || p.module || p.resource || p.permission || p.code || p.name || p.feature || p.module_name || JSON.stringify(p).substring(0, 15);
+    };
+
+    const extractArray = (res: any): any[] => {
         if (Array.isArray(res)) return res;
         if (res && Array.isArray(res.data)) return res.data;
+        if (res && Array.isArray(res.items)) return res.items;
         if (res && Array.isArray(res.roles)) return res.roles;
         if (res && Array.isArray(res.permissions)) return res.permissions;
         if (res && Array.isArray(res.modules)) return res.modules;
         if (res && Array.isArray(res.overrides)) return res.overrides;
+        if (res && typeof res.permissions === 'object' && res.permissions !== null) {
+            return Object.entries(res.permissions).map(([k, v]) =>
+                typeof v === 'object' && v !== null ? { module_id: k, ...v } : { permission: k, is_granted: Boolean(v) }
+            );
+        }
+        if (res && typeof res === 'object' && !Array.isArray(res) && res.data && typeof res.data === 'object') {
+            return extractArray(res.data);
+        }
         return [];
+    };
+
+    const ACTIONS = ['view', 'create', 'edit', 'delete', 'approve', 'export'] as const;
+
+    const mapActionToken = (token: string): (typeof ACTIONS)[number] | 'all' | null => {
+        const t = String(token || '').toLowerCase().trim();
+        if (t === '*' || t === 'all' || t === 'manage' || t === 'full') return 'all';
+        if (t === 'view' || t === 'read' || t === 'list' || t === 'get' || t === 'summary') return 'view';
+        if (t === 'create' || t === 'add' || t === 'record' || t === 'submit' || t === 'post') return 'create';
+        if (t === 'edit' || t === 'update' || t === 'recount' || t === 'modify' || t === 'patch') return 'edit';
+        if (t === 'delete' || t === 'remove' || t === 'cancel') return 'delete';
+        if (t === 'approve' || t === 'review' || t === 'reject' || t === 'verify') return 'approve';
+        if (t === 'export' || t === 'download' || t === 'template' || t === 'pdf' || t === 'excel') return 'export';
+        return null;
+    };
+
+    const normalizePermEntry = (entry: any, fallbackGrant: boolean = false): RBACPermission => {
+        if (typeof entry === 'string') {
+            const parts = entry.split('.');
+            const suffix = parts.length > 1 ? parts[parts.length - 1] : '';
+            const mapped = mapActionToken(suffix);
+            const base: RBACPermission = { module_id: entry };
+            if (mapped === 'all') {
+                ACTIONS.forEach(a => { base[a] = true; });
+            } else if (mapped) {
+                base[mapped] = true;
+            } else {
+                base.view = true;
+            }
+            return base;
+        }
+        if (!entry || typeof entry !== 'object') return { module_id: 'Unknown' };
+
+        const ident = String(
+            entry.module_id || entry.module || entry.resource || entry.permission || entry.code || entry.key || entry.name || entry.feature || entry.module_name || 'Unknown'
+        );
+
+        const explicitFalse =
+            entry.is_granted === false ||
+            entry.granted === false ||
+            entry.allowed === false ||
+            entry.is_allowed === false ||
+            entry.enabled === false ||
+            entry.has_permission === false ||
+            entry.assigned === false ||
+            entry.checked === false;
+
+        const explicitTrue =
+            entry.is_granted === true ||
+            entry.granted === true ||
+            entry.allowed === true ||
+            entry.is_allowed === true ||
+            entry.enabled === true ||
+            entry.has_permission === true ||
+            entry.assigned === true ||
+            entry.checked === true ||
+            entry.is_assigned === true ||
+            entry.active === true;
+
+        const isGranted = explicitFalse ? false : (explicitTrue || fallbackGrant);
+        const normalized: RBACPermission = { ...entry, module_id: ident };
+        let hasAnyExplicitAction = false;
+
+        // 1. Direct boolean / prefixed / uppercase action properties
+        ACTIONS.forEach((a) => {
+            const upper = a.toUpperCase();
+            const canKey = `can_${a}`;
+            const rawVal =
+                entry[a] !== undefined ? entry[a] :
+                entry[upper] !== undefined ? entry[upper] :
+                entry[canKey] !== undefined ? entry[canKey] :
+                entry.actions && !Array.isArray(entry.actions) && entry.actions[a] !== undefined ? entry.actions[a] :
+                entry.permissions && !Array.isArray(entry.permissions) && entry.permissions[a] !== undefined ? entry.permissions[a] :
+                undefined;
+            if (rawVal !== undefined) {
+                hasAnyExplicitAction = true;
+                normalized[a] = Boolean(rawVal);
+            }
+        });
+
+        // 2. Arrays like actions: ['view', 'create'] or permissions: ['view']
+        const actionArray = Array.isArray(entry.actions) ? entry.actions : Array.isArray(entry.permissions) ? entry.permissions : null;
+        if (actionArray && actionArray.length > 0) {
+            hasAnyExplicitAction = true;
+            actionArray.forEach((tok: any) => {
+                const tokStr = typeof tok === 'string' ? tok : (tok?.action || tok?.name || '');
+                const mapped = mapActionToken(tokStr.includes('.') ? tokStr.split('.').pop() || tokStr : tokStr);
+                if (mapped === 'all') {
+                    ACTIONS.forEach(a => { normalized[a] = true; });
+                } else if (mapped) {
+                    normalized[mapped] = true;
+                }
+            });
+        }
+
+        // 3. Single action / permission-key shape like { name: 'agreements.view', is_granted: true } or { module_id: 'agreements', action: 'view', is_granted: true }
+        if (!hasAnyExplicitAction) {
+            const explicitAction = entry.action ? mapActionToken(entry.action) : null;
+            const parts = ident.split('.');
+            const identAction = parts.length > 1 ? mapActionToken(parts[parts.length - 1]) : null;
+            const matched = explicitAction || identAction;
+
+            if (ident.trim() === '*' || entry.all === true || matched === 'all') {
+                ACTIONS.forEach(a => { normalized[a] = isGranted; });
+            } else if (matched) {
+                normalized[matched] = isGranted;
+            } else if (explicitTrue) {
+                ACTIONS.forEach(a => { normalized[a] = true; });
+            }
+        }
+
+        return normalized;
+    };
+
+    const hydrateRolePermissions = (rawRolePerms: any, rawModules: any[] = []): RBACPermission[] => {
+        const roleArr = extractArray(rawRolePerms);
+        const hasAllWildcard = roleArr.some((r: any) => {
+            const id = typeof r === 'string' ? r : (r?.module_id || r?.permission || r?.name || r?.module || '');
+            const blocked = r?.is_granted === false || r?.granted === false || r?.allowed === false;
+            return (id === '*' || id === '*.*') && !blocked;
+        });
+
+        // Check if roleArr is a granted-only list (e.g. strings or objects without explicit booleans)
+        const normalizedRoleRows = roleArr.map((r: any) => {
+            const hasBoolMap = r && typeof r === 'object' && ACTIONS.some(a => r[a] !== undefined || r[a.toUpperCase()] !== undefined || r[`can_${a}`] !== undefined);
+            const hasFlag = r && typeof r === 'object' && (r.is_granted !== undefined || r.granted !== undefined || r.allowed !== undefined || r.is_allowed !== undefined || r.enabled !== undefined || r.assigned !== undefined || r.checked !== undefined);
+            return normalizePermEntry(r, !hasBoolMap && !hasFlag);
+        });
+
+        if (rawModules.length === 0) {
+            return normalizedRoleRows;
+        }
+
+        const normalizedModules = rawModules.map((m: any) => normalizePermEntry(m, false));
+
+        // If backend role permissions only returned granted subset while modules holds full catalog, merge onto modules
+        if (normalizedRoleRows.length < normalizedModules.length || hasAllWildcard) {
+            const byId = new Map<string, RBACPermission>();
+            normalizedModules.forEach((m) => {
+                const id = getPermId(m);
+                const base: RBACPermission = { ...m, module_id: id };
+                if (hasAllWildcard) {
+                    ACTIONS.forEach(a => { base[a] = true; });
+                }
+                byId.set(id, base);
+            });
+
+            normalizedRoleRows.forEach((r) => {
+                const id = getPermId(r);
+                if (id === '*' || id === '*.*') return;
+                const existing = byId.get(id);
+                if (existing) {
+                    ACTIONS.forEach((a) => {
+                        if (r[a] !== undefined) existing[a] = r[a];
+                    });
+                } else {
+                    byId.set(id, r);
+                }
+            });
+
+            return Array.from(byId.values());
+        }
+
+        return normalizedRoleRows;
     };
 
     const fetchInitialData = async () => {
@@ -88,7 +267,7 @@ const RolesPermissionsPage = () => {
             try {
                 const roleName = getRoleName(selectedRole);
                 const res = await rbacService.getRolePermissions(roleName);
-                setRolePermissions(extractArray(res));
+                setRolePermissions(hydrateRolePermissions(res, modules));
             } catch (err) {
                 console.error(`Failed to fetch permissions for ${getRoleName(selectedRole)}:`, err);
                 toast.error("Failed to load permissions for the selected role.");
@@ -96,7 +275,7 @@ const RolesPermissionsPage = () => {
             }
         };
         fetchRolePerms();
-    }, [selectedRole, activeTab]);
+    }, [selectedRole, activeTab, modules]);
 
     // Fetch User Overrides Explicitly
     const handleFetchOverrides = async () => {
@@ -118,7 +297,7 @@ const RolesPermissionsPage = () => {
         if (!selectedRole) return;
         const toastId = toast.loading('Saving permissions...');
         try {
-            await rbacService.updateRolePermissions(selectedRole.name, rolePermissions);
+            await rbacService.updateRolePermissions(getRoleName(selectedRole), rolePermissions);
             toast.success('Permissions updated successfully', { id: toastId });
         } catch {
             toast.error('Failed to update permissions', { id: toastId });
@@ -130,10 +309,10 @@ const RolesPermissionsPage = () => {
         if (!window.confirm('Reset this role to default permissions?')) return;
         const toastId = toast.loading('Resetting permissions...');
         try {
-            await rbacService.resetRoleDefaults(selectedRole.name);
+            await rbacService.resetRoleDefaults(getRoleName(selectedRole));
             // Refresh data
-            const res = await rbacService.getRolePermissions(selectedRole.name);
-            setRolePermissions(res || []);
+            const res = await rbacService.getRolePermissions(getRoleName(selectedRole));
+            setRolePermissions(hydrateRolePermissions(res, modules));
             toast.success('Permissions reset to defaults', { id: toastId });
         } catch {
             toast.error('Failed to reset permissions', { id: toastId });
@@ -151,11 +330,7 @@ const RolesPermissionsPage = () => {
         }
     };
 
-    const getPermId = (p: any) => {
-        if (typeof p === 'string') return p;
-        if (!p) return 'Unknown';
-        return p.module_id || p.module || p.resource || p.name || p.feature || p.module_name || JSON.stringify(p).substring(0, 15);
-    };
+
 
     const groupedPermissions = useMemo(() => {
         const map = new Map();
@@ -402,7 +577,7 @@ const RolesPermissionsPage = () => {
                                 </div>
 
                                 <div className="flex-1 p-4 overflow-auto">
-                                    {modules.length === 0 ? (
+                                    {modules.length === 0 && rolePermissions.length === 0 ? (
                                         <div className="text-center text-sm text-slate-400 py-10">No modules loaded.</div>
                                     ) : (
                                         <table className="w-full text-left border-collapse min-w-[750px]">

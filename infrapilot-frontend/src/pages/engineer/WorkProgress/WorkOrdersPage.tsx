@@ -398,7 +398,18 @@ const WorkOrdersPage = () => {
                 {selectedWorkOrder.status?.replace(/_/g, " ") || "PENDING"}
               </span>
             </div>
-            <div></div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">BOQ Item</p>
+              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.boq_id ? `#${selectedWorkOrder.boq_id}` : "—"}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Start / End Date</p>
+              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.start_date || selectedWorkOrder.end_date ? `${selectedWorkOrder.start_date || "?"} → ${selectedWorkOrder.end_date || "?"}` : "—"}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Payment Terms</p>
+              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.payment_terms || "—"}</p>
+            </div>
           </div>
         )}
       </Modal>

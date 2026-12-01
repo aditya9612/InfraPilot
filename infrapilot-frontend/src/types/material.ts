@@ -118,12 +118,14 @@ export interface PurchasePayload {
   amount_paid: number;
   project_id: number;
   task_id?: number;
-  boq_item_id?: number;
+  boq_item_id?: number | null;
+  site_request_id?: number | null;
   issue_type: IssueType;
 }
 
 export interface POLineItem {
   id?: number;
+  material_master_id?: number | null;
   material_id: number;
   material_name: string;
   material_code?: string;
@@ -143,12 +145,16 @@ export interface PurchaseOrder {
   id: number;
   po_number?: string;
   po_type?: POType;
+  is_company_wide?: boolean;
+  material_master_id?: number | null;
   material_id: number;
+  unit?: string;
   supplier_id: number;
   supplier_name?: string;
   project_id: number | null;
   project_name?: string;
-  boq_item_id?: number;
+  boq_item_id?: number | null;
+  site_request_id?: number | null;
   material_name: string;
   quantity: number;
   rate: number;
@@ -169,11 +175,15 @@ export interface PurchaseOrder {
 }
 
 export interface POCreate {
+  company_id?: number;
   po_type?: POType;
+  is_company_wide?: boolean;
+  po_number?: string;
   supplier_id: number;
   project_id: number | null;
   material_id: number;
-  boq_item_id?: number;
+  boq_item_id?: number | null;
+  site_request_id?: number | null;
   quantity: number;
   rate: number;
   delivery_date?: string;
@@ -229,12 +239,15 @@ export interface InwardReceipt {
 }
 
 export interface CreateInwardPayload {
+  company_id?: number;
   po_id?: number | null;
   supplier_id: number;
   receiving_project_id: number;
   challan_no: string;
   delivery_date: string;
   vehicle_no?: string;
+  idempotency_key?: string;
+  remarks?: string;
   transporter?: string;
   driver_contact?: string;
   inspection_status: 'PENDING' | 'PASSED' | 'PARTIAL' | 'REJECTED';
@@ -337,6 +350,8 @@ export interface OutwardIssue {
   issue_slip_no: string;
   project_id: number;
   project_name?: string;
+  work_order_id?: number | null;
+  parent_issue_id?: number | null;
   issue_date: string;
   issued_to: string;
   purpose: string;
@@ -350,7 +365,13 @@ export interface OutwardIssue {
 }
 
 export interface CreateOutwardPayload {
+  company_id?: number;
   project_id: number;
+  issue_type?: string;
+  work_order_id?: number | null;
+  contractor_id?: number | null;
+  boq_item_id?: number | null;
+  idempotency_key?: string;
   issue_date: string;
   issued_to: string;
   purpose: string;
@@ -358,6 +379,20 @@ export interface CreateOutwardPayload {
   issue_slip_no?: string;
   remarks?: string;
   items: OutwardIssueItem[];
+}
+
+export interface OutwardReturnPayload {
+  company_id?: number;
+  project_id: number;
+  material_id: number;
+  parent_issue_id?: number | null;
+  quantity: number;
+  work_order_id?: number | null;
+  contractor_id?: number | null;
+  boq_item_id?: number | null;
+  returned_by?: string | null;
+  idempotency_key?: string;
+  remarks?: string | null;
 }
 
 export interface DailyStockRecountHistory {
@@ -413,6 +448,7 @@ export interface DailyStockRecord {
   reviewed_by_id?: number | null;
   reviewed_at?: string | null;
   remarks?: string | null;
+  idempotency_key?: string;
   recounts?: DailyStockRecountHistory[];
   id: number;
   date: string;

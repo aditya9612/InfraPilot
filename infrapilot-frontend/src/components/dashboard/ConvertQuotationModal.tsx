@@ -286,7 +286,7 @@ const ConvertQuotationModal = ({ isOpen, onClose, onSuccess }: ConvertQuotationM
                                 }}
                                 options={quotationOptions}
                                 placeholder="Select an approved quotation"
-                                searchable={true}
+                                searchable={false}
                                 error={!!errors.quotation_id}
                                 maxHeight="max-h-56"
                             />
@@ -310,7 +310,7 @@ const ConvertQuotationModal = ({ isOpen, onClose, onSuccess }: ConvertQuotationM
                                 }}
                                 options={ownerOptions}
                                 placeholder="Select project owner"
-                                searchable={true}
+                                searchable={false}
                                 error={!!errors.owner_id}
                                 maxHeight="max-h-56"
                             />

@@ -22,6 +22,7 @@ import type {
   CreateInwardPayload,
   OutwardIssue,
   CreateOutwardPayload,
+  OutwardReturnPayload,
   DailyStockRecord,
   DailyStockBulkPreview,
   DailyStockBulkCommitResult,
@@ -738,8 +739,8 @@ export const materialService = {
    * Create Purchase Order with multi-item support matching PurchaseOrderCreate schema
    */
   async createPurchaseOrder(data: POCreate): Promise<PurchaseOrder> {
-    const companyId = await resolveCompanyId();
-    const isCompanyWide = data.po_type === 'COMMON' || !data.project_id;
+    const companyId = await resolveCompanyId(data.company_id);
+    const isCompanyWide = Boolean(data.is_company_wide ?? (data.po_type === 'COMMON' || !data.project_id));
 
     const rawItems = (data.items && data.items.length > 0)
       ? data.items
@@ -768,6 +769,7 @@ export const materialService = {
       project_id: isCompanyWide ? null : Number(data.project_id),
       is_company_wide: isCompanyWide,
       boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
+      site_request_id: data.site_request_id ? Number(data.site_request_id) : null,
       po_number: (data as any).po_number || null,
       items: itemsPayload,
     };
@@ -821,20 +823,47 @@ export const materialService = {
   },
 
   async updatePurchaseOrder(id: number, data: any): Promise<PurchaseOrder> {
-    try {
-      const response = await api.put<PurchaseOrder>(`/materials/purchase-orders/${id}`, data);
-      return mapNewPOToPurchaseOrder(response.data);
-    } catch {
-      return this.getPurchaseOrder(id);
-    }
+    const isCompanyWide = Boolean(data.is_company_wide ?? (data.po_type === 'COMMON' || !data.project_id));
+    const rawItems = Array.isArray(data.items) && data.items.length > 0
+      ? data.items.map((it: any) => ({
+          material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
+          material_id: it.material_id ? Number(it.material_id) : null,
+          material_name: it.material_name || 'Material',
+          quantity: Number(it.quantity ?? it.ordered_qty ?? 1),
+          rate: Number(it.rate ?? 0),
+          unit: it.unit || 'Units',
+        }))
+      : [];
+    const first = rawItems[0];
+    const payload = {
+      supplier_id: Number(data.supplier_id),
+      project_id: isCompanyWide ? null : (data.project_id ? Number(data.project_id) : null),
+      is_company_wide: isCompanyWide,
+      boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
+      po_number: data.po_number || null,
+      items: rawItems,
+      material_id: data.material_id ? Number(data.material_id) : (first?.material_id ?? null),
+      material_master_id: data.material_master_id ? Number(data.material_master_id) : (first?.material_master_id ?? null),
+      material_name: data.material_name || first?.material_name || 'Material',
+      quantity: Number(data.quantity ?? rawItems.reduce((s: number, r: any) => s + Number(r.quantity || 0), 0) ?? 0),
+      rate: Number(data.rate ?? first?.rate ?? 0),
+      unit: data.unit || first?.unit || 'Units',
+    };
+    const response = await api.put<any>(`/purchase-orders/${id}`, payload);
+    const mapped = mapNewPOToPurchaseOrder(response.data);
+    const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
+    writeLocalStore('infrapilot_admin_pos_ext', localPOs.map((po) => (po.id === id ? { ...po, ...mapped } : po)));
+    return mapped;
   },
 
+  /**
+   * 5. DELETE /api/v1/purchase-orders/{po_id}
+   * Delete Purchase Order
+   */
   async deletePurchaseOrder(id: number): Promise<void> {
-    try {
-      await api.delete(`/materials/purchase-orders/${id}`);
-    } catch (err: any) {
-      console.warn(`Delete PO ${id} warning:`, err?.message);
-    }
+    await api.delete(`/purchase-orders/${id}`);
+    const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
+    writeLocalStore('infrapilot_admin_pos_ext', localPOs.filter((po) => po.id !== id));
   },
 
   async getProjectTransactions(project_id: number): Promise<MaterialLog[]> {
@@ -1126,7 +1155,7 @@ export const materialService = {
     const existing = readLocalStore<InwardReceipt[]>("infrapilot_admin_inwards", []);
 
     try {
-      const companyId = await resolveCompanyId();
+      const companyId = await resolveCompanyId(payload.company_id);
       const grnPayload = {
         company_id: companyId,
         project_id: Number(payload.receiving_project_id),
@@ -1135,10 +1164,11 @@ export const materialService = {
         challan_number: payload.challan_no || null,
         challan_date: payload.delivery_date || null,
         vehicle_number: payload.vehicle_no || null,
-        remarks: payload.justification || null,
+        idempotency_key: payload.idempotency_key || null,
+        remarks: payload.remarks || payload.justification || null,
         items: payload.items.map((it) => ({
-          po_item_id: it.po_item_id || null,
-          material_master_id: Number(it.material_master_id || it.material_id),
+          po_item_id: it.po_item_id ? Number(it.po_item_id) : null,
+          material_master_id: it.material_master_id ? Number(it.material_master_id) : Number(it.material_id || 0),
           material_id: it.material_id ? Number(it.material_id) : null,
           received_quantity: Number(it.received_qty),
           unit_rate: Number(it.rate),
@@ -1278,13 +1308,14 @@ export const materialService = {
   },
 
   // 1. GET /api/v1/outward/issue/list
-  async listOutwards(projectId?: number, materialId?: number, issueType?: string): Promise<OutwardIssue[]> {
+  async listOutwards(projectId?: number, materialId?: number, issueType?: string, workOrderId?: number): Promise<OutwardIssue[]> {
     try {
       const companyId = await resolveCompanyId();
       const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 100 };
       if (projectId) params.project_id = projectId;
       if (materialId) params.material_id = materialId;
       if (issueType) params.issue_type = issueType;
+      if (workOrderId) params.work_order_id = workOrderId;
 
       const response = await api.get<any>("/outward/issue/list", { params });
       const items = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
@@ -1312,23 +1343,48 @@ export const materialService = {
     }
   },
 
+  // 4. POST /api/v1/outward/return (MRN — return unused material to store)
+  async createOutwardReturn(payload: OutwardReturnPayload): Promise<OutwardIssue> {
+    const companyId = await resolveCompanyId(payload.company_id);
+    const body: Record<string, any> = {
+      company_id: companyId,
+      project_id: Number(payload.project_id),
+      material_id: Number(payload.material_id),
+      parent_issue_id: payload.parent_issue_id ? Number(payload.parent_issue_id) : null,
+      quantity: Number(payload.quantity),
+      work_order_id: payload.work_order_id ? Number(payload.work_order_id) : null,
+      contractor_id: payload.contractor_id ? Number(payload.contractor_id) : null,
+      boq_item_id: payload.boq_item_id ? Number(payload.boq_item_id) : null,
+      returned_by: payload.returned_by || null,
+      idempotency_key: payload.idempotency_key || null,
+      remarks: payload.remarks || null,
+    };
+    const response = await api.post<any>("/outward/return", body);
+    return mapMinToOutward(response.data);
+  },
+
   // 3. POST /api/v1/outward/issue/create
   async createOutwardIssue(payload: CreateOutwardPayload, createdBy: string = "Admin"): Promise<OutwardIssue> {
     try {
-      const companyId = await resolveCompanyId();
+      const companyId = await resolveCompanyId(payload.company_id);
       let lastCreated: OutwardIssue | null = null;
 
       for (const item of payload.items) {
         if (!item.material_id || Number(item.issue_qty) <= 0) continue;
-        const response = await api.post<any>("/outward/issue/create", {
+        const body: Record<string, any> = {
           company_id: companyId,
           project_id: Number(payload.project_id),
           material_id: Number(item.material_id),
           quantity: Number(item.issue_qty),
-          issue_type: "SITE_CONSUMPTION",
+          issue_type: payload.issue_type || "SITE_CONSUMPTION",
           issued_to: payload.issued_to || null,
+          contractor_id: payload.contractor_id ? Number(payload.contractor_id) : null,
+          work_order_id: payload.work_order_id ? Number(payload.work_order_id) : null,
+          boq_item_id: payload.boq_item_id ? Number(payload.boq_item_id) : null,
+          idempotency_key: payload.idempotency_key || null,
           remarks: payload.remarks || payload.purpose || null,
-        });
+        };
+        const response = await api.post<any>("/outward/issue/create", body);
         lastCreated = mapMinToOutward(response.data);
       }
       if (lastCreated) return lastCreated;
@@ -1467,7 +1523,14 @@ export const materialService = {
       return rawItems.map(mapDailyStock);
     } catch {
       const all = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
-      return all.filter((r) => (!projectId || r.project_id === projectId) && (!date || r.date === date)).map(mapDailyStock);
+      return all
+        .filter(
+          (r) =>
+            (!projectId || r.project_id === projectId) &&
+            (!date || (r.date || r.reconciliation_date) === date) &&
+            (!status || String(r.status || "").toUpperCase() === status.toUpperCase())
+        )
+        .map(mapDailyStock);
     }
   },
 
@@ -1629,13 +1692,15 @@ export const materialService = {
     const closing_value = closing_stock * Number(record.rate || 0);
     try {
       const companyId = await resolveCompanyId(record.company_id);
+      const physCount = record.physical_count !== undefined ? Number(record.physical_count) : closing_stock;
       const response = await api.post<any>("/daily-stock/record", {
         company_id: companyId,
         project_id: Number(record.project_id),
         material_id: Number(record.material_id),
-        physical_count: closing_stock,
-        reconciliation_date: record.date,
-        remarks: record.notes || null,
+        physical_count: physCount,
+        reconciliation_date: record.reconciliation_date || record.date,
+        remarks: record.remarks ?? record.notes ?? null,
+        idempotency_key: record.idempotency_key || null,
       });
       return mapDailyStock({ ...record, ...response.data, closing_stock, closing_value });
     } catch (error: any) {

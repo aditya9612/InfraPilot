@@ -9,8 +9,12 @@ import {
     FileText, Eye, Check, X, ChevronLeft, ChevronRight, RotateCcw, ShoppingCart
 } from "lucide-react";
 import { siteRequestService } from "../../services/siteRequestService";
-import type { CreateSiteRequest, SiteRequestResponse } from "../../services/siteRequestService";
+import type { CreateSiteRequest, SiteRequestResponse, SiteRequestItemPayload } from "../../services/siteRequestService";
 import { projectService } from "../../services/projectService";
+import { materialService } from "../../services/materialService";
+import { masterService } from "../../services/masterService";
+import { boqService } from "../../services/boqService";
+import { workOrderService } from "../../services/workOrderService";
 import ProjectSelector from "../../components/common/ProjectSelector";
 import CreatePurchaseModal from "../../components/forms/CreatePurchaseModal";
 import ViewPurchaseModal from "../../components/forms/ViewPurchaseModal";
@@ -67,7 +71,37 @@ const ManagerProcurementPage = () => {
     const [requestType, setRequestType] = useState<CreateSiteRequest["request_type"]>("Material");
     const [requestDescription, setRequestDescription] = useState("");
     const [requestQuantity, setRequestQuantity] = useState<number | "">("");
+    const [requestUnit, setRequestUnit] = useState("");
+    const [requestMaterialMasterId, setRequestMaterialMasterId] = useState<number | "">("");
+    const [requestBoqItemId, setRequestBoqItemId] = useState<number | "">("");
+    const [requestRequiredDate, setRequestRequiredDate] = useState("");
+    const [requestRemarks, setRequestRemarks] = useState("");
+    const [requestFulfillmentMode, setRequestFulfillmentMode] = useState<"PURCHASE" | "STORE_ISSUE" | "MIXED">("PURCHASE");
+    const [requestWorkOrderId, setRequestWorkOrderId] = useState<number | "">("");
+    const [multiItemMode, setMultiItemMode] = useState(false);
+    const [draftItems, setDraftItems] = useState<SiteRequestItemPayload[]>([{ material_master_id: null, boq_item_id: null, description: "", quantity: 1, unit: "" }]);
     const [isCreatingRequest, setIsCreatingRequest] = useState(false);
+
+    const [suppliers, setSuppliers] = useState<any[]>([]);
+    const [masterMaterials, setMasterMaterials] = useState<any[]>([]);
+    const [boqItems, setBoqItems] = useState<any[]>([]);
+    const [workOrders, setWorkOrders] = useState<any[]>([]);
+
+    // Convert-to-PO Modal (POST /api/v1/site-requests/{id}/convert-to-po)
+    const [convertRequestTarget, setConvertRequestTarget] = useState<SiteRequestResponse | null>(null);
+    const [convertSupplierId, setConvertSupplierId] = useState<number | "">("");
+    const [convertRate, setConvertRate] = useState<number | "">("");
+    const [convertQuantity, setConvertQuantity] = useState<number | "">("");
+    const [convertPoNumber, setConvertPoNumber] = useState<string>("");
+    const [convertDraftItems, setConvertDraftItems] = useState<Array<{ site_request_item_id?: number; label: string; material_master_id: number | ""; rate: number | ""; quantity: number | "" }>>([]);
+    const [isConvertingPO, setIsConvertingPO] = useState(false);
+
+    // Fulfill-from-Store Modal
+    const [fulfillRequestTarget, setFulfillRequestTarget] = useState<SiteRequestResponse | null>(null);
+    const [fulfillIssuedTo, setFulfillIssuedTo] = useState("Site Team");
+    const [fulfillWorkOrderId, setFulfillWorkOrderId] = useState<number | "">("");
+    const [fulfillRemarks, setFulfillRemarks] = useState("");
+    const [isFulfillingStore, setIsFulfillingStore] = useState(false);
 
     // ── DATA FETCH ────────────────────────────────────────────────
     const fetchData = useCallback(async () => {
@@ -176,6 +210,17 @@ const ManagerProcurementPage = () => {
     }, [purchaseOrders, selectedPurchaseId]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
+
+    useEffect(() => {
+        materialService.getSuppliers().then(s => setSuppliers(Array.isArray(s) ? s : [])).catch(() => setSuppliers([]));
+        masterService.getEntities("materials").then(m => setMasterMaterials(Array.isArray(m) ? m : [])).catch(() => setMasterMaterials([]));
+    }, []);
+
+    useEffect(() => {
+        if (!selectedProjectId) return;
+        boqService.getBoqsByProject(selectedProjectId).then(b => setBoqItems(Array.isArray(b) ? b : [])).catch(() => setBoqItems([]));
+        workOrderService.getWorkOrders({ project_id: selectedProjectId }).then(w => setWorkOrders(Array.isArray(w) ? w : [])).catch(() => setWorkOrders([]));
+    }, [selectedProjectId]);
     useEffect(() => { setCurrentPage(1); }, [searchTerm, filterStatus, activeTab, activeStatFilter, purchaseType, purchaseDateFrom, purchaseDateTo]);
 
     // ── Computed Stats ────────────────────────────────────────────
@@ -299,7 +344,7 @@ const ManagerProcurementPage = () => {
             toast.error("Please enter a description for the request.");
             return;
         }
-        if (requestQuantity === "" || requestQuantity <= 0) {
+        if (!multiItemMode && (requestQuantity === "" || requestQuantity <= 0)) {
             toast.error("Quantity must be greater than zero.");
             return;
         }
@@ -310,8 +355,31 @@ const ManagerProcurementPage = () => {
                 project_id: selectedProjectId,
                 request_type: requestType,
                 description: requestDescription.trim(),
-                quantity: Number(requestQuantity)
+                fulfillment_mode: requestFulfillmentMode,
+                work_order_id: requestWorkOrderId ? Number(requestWorkOrderId) : null,
+                required_date: requestRequiredDate || null,
+                remarks: requestRemarks.trim() || null,
             };
+            if (multiItemMode) {
+                const validLines = draftItems.filter(it => it.description?.trim() && Number(it.quantity) > 0);
+                if (validLines.length === 0) {
+                    toast.error("Add at least one valid line item.");
+                    setIsCreatingRequest(false);
+                    return;
+                }
+                payload.items = validLines.map(it => ({
+                    material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
+                    boq_item_id: it.boq_item_id ? Number(it.boq_item_id) : null,
+                    description: it.description.trim(),
+                    quantity: Number(it.quantity),
+                    unit: it.unit?.trim() || null,
+                }));
+            } else {
+                payload.quantity = Number(requestQuantity);
+                payload.material_master_id = requestMaterialMasterId ? Number(requestMaterialMasterId) : null;
+                payload.boq_item_id = requestBoqItemId ? Number(requestBoqItemId) : null;
+                payload.unit = requestUnit.trim() || null;
+            }
             const created = await siteRequestService.createRequest(payload);
             setMaterialRequests(prev => [created, ...prev]);
             toast.success("Request created successfully.");
@@ -319,11 +387,76 @@ const ManagerProcurementPage = () => {
             setRequestType("Material");
             setRequestDescription("");
             setRequestQuantity("");
+            setRequestUnit("");
+            setRequestMaterialMasterId("");
+            setRequestBoqItemId("");
+            setRequestRequiredDate("");
+            setRequestRemarks("");
+            setMultiItemMode(false);
+            setDraftItems([{ material_master_id: null, boq_item_id: null, description: "", quantity: 1, unit: "" }]);
             fetchData();
         } catch (err: any) {
             toast.error(err?.response?.data?.detail || "Failed to create request.");
         } finally {
             setIsCreatingRequest(false);
+        }
+    };
+
+    const handleConvertToPO = async () => {
+        if (!convertRequestTarget || !convertSupplierId) {
+            toast.error("Please select a Supplier.");
+            return;
+        }
+        const hasItems = convertDraftItems.length > 0;
+        if (!hasItems && (convertRate === "" || Number(convertRate) <= 0)) {
+            toast.error("Rate must be greater than 0 for single-item conversion.");
+            return;
+        }
+        setIsConvertingPO(true);
+        try {
+            const payload: any = {
+                supplier_id: Number(convertSupplierId),
+                rate: convertRate !== "" ? Number(convertRate) : undefined,
+                quantity: convertQuantity !== "" ? Number(convertQuantity) : undefined,
+                po_number: convertPoNumber.trim() || undefined,
+            };
+            if (hasItems) {
+                payload.items = convertDraftItems.map((it) => ({
+                    site_request_item_id: it.site_request_item_id,
+                    material_master_id: it.material_master_id ? Number(it.material_master_id) : undefined,
+                    rate: Number(it.rate || convertRate || 0),
+                    quantity: Number(it.quantity || convertQuantity || 0),
+                }));
+            }
+            await siteRequestService.convertToPO(convertRequestTarget.id, payload);
+            toast.success("Site Request converted to Purchase Order!");
+            setMaterialRequests(prev => prev.map(r => r.id === convertRequestTarget.id ? { ...r, status: "Converted" } : r));
+            setConvertRequestTarget(null);
+            fetchData();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.detail || "Failed to convert site request to PO");
+        } finally {
+            setIsConvertingPO(false);
+        }
+    };
+
+    const handleFulfillFromStore = async () => {
+        if (!fulfillRequestTarget) return;
+        setIsFulfillingStore(true);
+        try {
+            await siteRequestService.fulfillFromStore(fulfillRequestTarget.id, {
+                work_order_id: fulfillWorkOrderId ? Number(fulfillWorkOrderId) : (fulfillRequestTarget.work_order_id || null),
+                issued_to: fulfillIssuedTo.trim() || "Site Team",
+                remarks: fulfillRemarks.trim() || null,
+            });
+            toast.success("Site Request fulfilled from Store Stock (MIN created)!");
+            setMaterialRequests(prev => prev.map(r => r.id === fulfillRequestTarget.id ? { ...r, status: "Fulfilled" } : r));
+            setFulfillRequestTarget(null);
+            fetchData();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.detail || "Failed to fulfill from store");
+        } finally {
+            setIsFulfillingStore(false);
         }
     };
 
@@ -375,6 +508,8 @@ const ManagerProcurementPage = () => {
     const getStatusBadge = (status: string) => {
         const s = status.toUpperCase();
         if (s === "APPROVED" || s === "COMPLETED") return "bg-emerald-100 text-emerald-600";
+        if (s === "CONVERTED") return "bg-blue-100 text-blue-600";
+        if (s === "FULFILLED") return "bg-indigo-100 text-indigo-600";
         if (s === "PENDING" || s === "CREATED" || s === "PROCESSING") return "bg-amber-100 text-amber-600";
         if (s === "REJECTED" || s === "CANCELLED") return "bg-rose-100 text-rose-600";
         return "bg-slate-100 text-slate-500";
@@ -593,6 +728,45 @@ const ManagerProcurementPage = () => {
                                                             <button onClick={() => handleReject(item.id)} disabled={isSubmitting}
                                                                 className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-all shadow-sm bg-white border border-slate-100" title="Reject">
                                                                 <X className="w-4 h-4" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                    {item.status === "Approved" && item.request_type === "Material" && (
+                                                        <div className="flex items-center gap-1.5 border-l border-slate-200 pl-1.5 ml-1">
+                                                            <button
+                                                                onClick={() => {
+                                                                    setConvertRequestTarget(item);
+                                                                    setConvertSupplierId("");
+                                                                    setConvertRate("");
+                                                                    setConvertQuantity(item.quantity ?? "");
+                                                                    setConvertPoNumber(`PO-${String(item.id).padStart(5, "0")}`);
+                                                                    const reqItems = Array.isArray(item.items) && item.items.length > 0 ? item.items : [];
+                                                                    setConvertDraftItems(
+                                                                        reqItems.map((it) => ({
+                                                                            site_request_item_id: it.id,
+                                                                            label: it.description || `Item #${it.id}`,
+                                                                            material_master_id: it.material_master_id || item.material_master_id || "",
+                                                                            rate: "",
+                                                                            quantity: it.quantity ?? item.quantity ?? "",
+                                                                        }))
+                                                                    );
+                                                                }}
+                                                                className="px-2.5 py-1.5 text-[11px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-xl transition-all"
+                                                                title="Convert to PO"
+                                                            >
+                                                                To PO
+                                                            </button>
+                                                            <button
+                                                                onClick={() => {
+                                                                    setFulfillRequestTarget(item);
+                                                                    setFulfillWorkOrderId(item.work_order_id || "");
+                                                                    setFulfillIssuedTo("Site Team");
+                                                                    setFulfillRemarks("");
+                                                                }}
+                                                                className="px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-all"
+                                                                title="Fulfill directly from Store"
+                                                            >
+                                                                From Store
                                                             </button>
                                                         </div>
                                                     )}
@@ -888,6 +1062,40 @@ const ManagerProcurementPage = () => {
                                 <p className="font-bold text-slate-800 mt-0.5">{usersMap[selectedRequest.requested_by] || (selectedRequest.requested_by ? `User #${selectedRequest.requested_by}` : "—")}</p>
                             </div>
                         </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase">Mode</p>
+                                <p className="font-bold text-slate-800">{selectedRequest.fulfillment_mode || "PURCHASE"}</p>
+                            </div>
+                            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase">Unit</p>
+                                <p className="font-bold text-slate-800">{selectedRequest.unit || "Units"}</p>
+                            </div>
+                            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase">Required Date</p>
+                                <p className="font-bold text-slate-800">{selectedRequest.required_date || "—"}</p>
+                            </div>
+                            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase">Work Order</p>
+                                <p className="font-bold text-slate-800">{selectedRequest.work_order_id ? `WO #${selectedRequest.work_order_id}` : "—"}</p>
+                            </div>
+                        </div>
+                        {Array.isArray(selectedRequest.items) && selectedRequest.items.length > 0 && (
+                            <div className="space-y-2">
+                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Multi-Item Breakdown ({selectedRequest.items.length})</p>
+                                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                                    {selectedRequest.items.map((it, idx) => (
+                                        <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                                            <div>
+                                                <p className="font-bold text-slate-800">{it.description}</p>
+                                                <p className="text-[10px] text-slate-400">Qty: {it.quantity} {it.unit || ""} {it.fulfilled_quantity !== undefined ? `| Fulfilled: ${it.fulfilled_quantity}` : ""}</p>
+                                            </div>
+                                            {it.status && <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold uppercase">{it.status}</span>}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         <div className="space-y-1.5">
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Description / Narrative</p>
                             <div className="p-4 bg-slate-50 rounded-xl text-sm font-semibold text-slate-700 leading-relaxed border border-slate-100">
@@ -1018,16 +1226,102 @@ const ManagerProcurementPage = () => {
                             </select>
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">Description <span className="text-rose-500">*</span></label>
-                            <textarea required value={requestDescription} onChange={e => setRequestDescription(e.target.value)} rows={4}
-                                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" placeholder="Describe the request" />
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">Fulfillment Mode</label>
+                                <select value={requestFulfillmentMode} onChange={e => setRequestFulfillmentMode(e.target.value as any)}
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                                    <option value="PURCHASE">PURCHASE (PO)</option>
+                                    <option value="STORE_ISSUE">STORE ISSUE</option>
+                                    <option value="MIXED">MIXED</option>
+                                </select>
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">Work Order (Optional)</label>
+                                <select value={requestWorkOrderId} onChange={e => setRequestWorkOrderId(e.target.value ? Number(e.target.value) : "")}
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                                    <option value="">-- None --</option>
+                                    {workOrders.map((wo: any) => <option key={wo.id} value={wo.id}>{wo.work_order_number || `WO-${wo.id}`}</option>)}
+                                </select>
+                            </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">Quantity <span className="text-rose-500">*</span></label>
-                            <input type="number" min={1} value={requestQuantity} onChange={e => setRequestQuantity(e.target.value === "" ? "" : Number(e.target.value))}
-                                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">Description <span className="text-rose-500">*</span></label>
+                            <textarea required value={requestDescription} onChange={e => setRequestDescription(e.target.value)} rows={2}
+                                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" placeholder="Describe the request" />
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold uppercase text-slate-500">Indent Entry Mode</span>
+                            <button type="button" onClick={() => setMultiItemMode(prev => !prev)} className="text-xs font-bold text-primary hover:underline">
+                                {multiItemMode ? "Single Item" : "+ Multi-Item Mode"}
+                            </button>
+                        </div>
+
+                        {!multiItemMode ? (
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">Material Master</label>
+                                    <select value={requestMaterialMasterId} onChange={e => {
+                                        const mid = e.target.value ? Number(e.target.value) : "";
+                                        const mat = masterMaterials.find((m: any) => m.id === mid);
+                                        setRequestMaterialMasterId(mid);
+                                        if (mat) setRequestUnit(mat.unit || mat.unit_name || "");
+                                    }} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                                        <option value="">-- Select Material --</option>
+                                        {masterMaterials.map((m: any) => <option key={m.id} value={m.id}>{m.name || m.material_name}</option>)}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">BOQ Item</label>
+                                    <select value={requestBoqItemId} onChange={e => setRequestBoqItemId(e.target.value ? Number(e.target.value) : "")}
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                                        <option value="">-- Select BOQ --</option>
+                                        {boqItems.map((b: any) => <option key={b.id} value={b.id}>{b.item_name || b.name}</option>)}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">Quantity <span className="text-rose-500">*</span></label>
+                                    <input type="number" min={0.01} step="any" value={requestQuantity} onChange={e => setRequestQuantity(e.target.value === "" ? "" : Number(e.target.value))}
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">Unit</label>
+                                    <input type="text" value={requestUnit} onChange={e => setRequestUnit(e.target.value)} placeholder="Auto from Master"
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-52 overflow-y-auto">
+                                {draftItems.map((row, idx) => (
+                                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-slate-100">
+                                        <select className="col-span-4 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.material_master_id || ""} onChange={e => {
+                                            const mid = e.target.value ? Number(e.target.value) : null;
+                                            const mat = masterMaterials.find((m: any) => m.id === mid);
+                                            setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, material_master_id: mid, unit: mat?.unit || mat?.unit_name || it.unit, description: it.description || mat?.name || mat?.material_name || "" } : it));
+                                        }}>
+                                            <option value="">Material</option>
+                                            {masterMaterials.map((m: any) => <option key={m.id} value={m.id}>{m.name || m.material_name}</option>)}
+                                        </select>
+                                        <input type="text" placeholder="Desc" className="col-span-4 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.description} onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))} />
+                                        <input type="number" min="0.01" step="any" className="col-span-2 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.quantity} onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: Number(e.target.value) } : it))} />
+                                        <input type="text" placeholder="Unit" className="col-span-2 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.unit || ""} onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, unit: e.target.value } : it))} />
+                                    </div>
+                                ))}
+                                <button type="button" onClick={() => setDraftItems(prev => [...prev, { material_master_id: null, boq_item_id: null, description: "", quantity: 1, unit: "" }])} className="text-xs font-bold text-primary">+ Add Item</button>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="text-[10px] font-bold uppercase text-slate-600 block">Required Date</label>
+                                <input type="date" value={requestRequiredDate} onChange={e => setRequestRequiredDate(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-bold uppercase text-slate-600 block">Remarks</label>
+                                <input type="text" value={requestRemarks} onChange={e => setRequestRemarks(e.target.value)} placeholder="Optional remarks" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                            </div>
                         </div>
                     </div>
 
@@ -1087,6 +1381,194 @@ const ManagerProcurementPage = () => {
                         {isSubmitting ? "Deleting..." : "Delete"}
                     </button>
                 </div>
+            </Modal>
+            {/* Convert Site Request to PO Modal (POST /api/v1/site-requests/{id}/convert-to-po) */}
+            <Modal isOpen={!!convertRequestTarget} onClose={() => setConvertRequestTarget(null)} title="Convert Approved Indent to Purchase Order" maxWidth="max-w-2xl">
+                {convertRequestTarget && (
+                    <div className="p-6 space-y-4">
+                        <p className="text-xs text-slate-600">
+                            Converting Approved Indent <strong>{convertRequestTarget.description}</strong> into a formal Purchase Order.
+                        </p>
+
+                        {/* Exact Sequence of Request Body: supplier_id, rate, quantity, po_number */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                    Supplier <span className="text-rose-500">*</span>
+                                </label>
+                                <select
+                                    value={convertSupplierId}
+                                    onChange={(e) => setConvertSupplierId(e.target.value ? Number(e.target.value) : "")}
+                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                >
+                                    <option value="">-- Select Supplier --</option>
+                                    {suppliers.map((s: any) => (
+                                        <option key={s.id} value={s.id}>{s.name || s.supplier_name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                    Rate (₹) {convertDraftItems.length === 0 && <span className="text-rose-500">*</span>}
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="any"
+                                    value={convertRate}
+                                    onChange={(e) => setConvertRate(e.target.value === "" ? "" : Number(e.target.value))}
+                                    placeholder="e.g. 410"
+                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                    Quantity
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="any"
+                                    value={convertQuantity}
+                                    onChange={(e) => setConvertQuantity(e.target.value === "" ? "" : Number(e.target.value))}
+                                    placeholder="e.g. 200"
+                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                    PO Number
+                                </label>
+                                <input
+                                    type="text"
+                                    value={convertPoNumber}
+                                    onChange={(e) => setConvertPoNumber(e.target.value)}
+                                    placeholder="e.g. PO-00025"
+                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Items[] Sequence: site_request_item_id (Name), material_master_id (Material Name), rate, quantity */}
+                        {convertDraftItems.length > 0 && (
+                            <div className="space-y-2.5">
+                                <label className="text-xs font-bold uppercase text-slate-700 block">
+                                    Items ({convertDraftItems.length})
+                                </label>
+                                <div className="border border-slate-200 rounded-2xl overflow-x-auto">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200">
+                                            <tr>
+                                                <th className="px-3 py-2">Site Request Item</th>
+                                                <th className="px-3 py-2">Material Master</th>
+                                                <th className="px-3 py-2 w-28">Rate (₹)</th>
+                                                <th className="px-3 py-2 w-28">Quantity</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {convertDraftItems.map((it, idx) => (
+                                                <tr key={idx}>
+                                                    <td className="px-3 py-2 font-bold text-slate-800">{it.label}</td>
+                                                    <td className="px-3 py-2">
+                                                        <select
+                                                            value={it.material_master_id}
+                                                            onChange={(e) =>
+                                                                setConvertDraftItems((prev) =>
+                                                                    prev.map((row, rIdx) =>
+                                                                        rIdx === idx ? { ...row, material_master_id: e.target.value ? Number(e.target.value) : "" } : row
+                                                                    )
+                                                                )
+                                                            }
+                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-bold text-slate-800"
+                                                        >
+                                                            <option value="">Select Material...</option>
+                                                            {masterMaterials.map((m: any) => (
+                                                                <option key={m.id} value={m.id}>{m.name}</option>
+                                                            ))}
+                                                        </select>
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <input
+                                                            type="number"
+                                                            min="0.01"
+                                                            step="any"
+                                                            placeholder="Rate ₹"
+                                                            value={it.rate}
+                                                            onChange={(e) =>
+                                                                setConvertDraftItems((prev) =>
+                                                                    prev.map((row, rIdx) =>
+                                                                        rIdx === idx ? { ...row, rate: e.target.value === "" ? "" : Number(e.target.value) } : row
+                                                                    )
+                                                                )
+                                                            }
+                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <input
+                                                            type="number"
+                                                            min="0.01"
+                                                            step="any"
+                                                            placeholder="Qty"
+                                                            value={it.quantity}
+                                                            onChange={(e) =>
+                                                                setConvertDraftItems((prev) =>
+                                                                    prev.map((row, rIdx) =>
+                                                                        rIdx === idx ? { ...row, quantity: e.target.value === "" ? "" : Number(e.target.value) } : row
+                                                                    )
+                                                                )
+                                                            }
+                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onClick={() => setConvertRequestTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">
+                                Cancel
+                            </button>
+                            <button type="button" onClick={handleConvertToPO} disabled={isConvertingPO} className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
+                                {isConvertingPO ? "Converting..." : "Create Purchase Order"}
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
+
+            {/* Fulfill from Store Modal */}
+            <Modal isOpen={!!fulfillRequestTarget} onClose={() => setFulfillRequestTarget(null)} title="Fulfill Indent from Store Stock" maxWidth="max-w-md">
+                {fulfillRequestTarget && (
+                    <div className="p-6 space-y-4">
+                        <p className="text-xs text-slate-600">Issue stock directly via Outward/MIN for Indent <strong>#{fulfillRequestTarget.id}</strong> ({fulfillRequestTarget.description}).</p>
+                        <div>
+                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Issued To</label>
+                            <input type="text" value={fulfillIssuedTo} onChange={e => setFulfillIssuedTo(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Work Order (Optional)</label>
+                            <select value={fulfillWorkOrderId} onChange={e => setFulfillWorkOrderId(e.target.value ? Number(e.target.value) : "")} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold">
+                                <option value="">-- None --</option>
+                                {workOrders.map((wo: any) => <option key={wo.id} value={wo.id}>{wo.work_order_number || `WO-${wo.id}`}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Remarks</label>
+                            <input type="text" value={fulfillRemarks} onChange={e => setFulfillRemarks(e.target.value)} placeholder="Store issue remarks" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" />
+                        </div>
+                        <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onClick={() => setFulfillRequestTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+                            <button type="button" onClick={handleFulfillFromStore} disabled={isFulfillingStore} className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50">
+                                {isFulfillingStore ? "Issuing..." : "Fulfill from Store"}
+                            </button>
+                        </div>
+                    </div>
+                )}
             </Modal>
         </div>
     );

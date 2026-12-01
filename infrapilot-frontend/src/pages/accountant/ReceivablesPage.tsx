@@ -1312,12 +1312,31 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
     work_description: "",
     gross_amount: "" as any,
     gst_percent: 18 as any,
+    deductions: "" as any,
+    material_deduction: "" as any,
+    other_deduction: "" as any,
+    auto_deduct_materials: false,
     tds_amount: "" as any,
     retention_amount: "" as any,
     security_deposit_recovery: "" as any,
     bill_date: new Date().toISOString().split("T")[0],
   };
   const [formData, setFormData] = useState<any>(defaultForm);
+  const [woRecoverySummary, setWoRecoverySummary] = useState<any>(null);
+  const [isWoRecoveryModalOpen, setIsWoRecoveryModalOpen] = useState(false);
+  const [selectedRecoveryWoId, setSelectedRecoveryWoId] = useState<string>("");
+  const [woRecoveryModalData, setWoRecoveryModalData] = useState<any>(null);
+  const [woRecoveryModalLoading, setWoRecoveryModalLoading] = useState(false);
+
+  const [isGenWoBillModalOpen, setIsGenWoBillModalOpen] = useState(false);
+  const [genWoId, setGenWoId] = useState<string>("");
+  const [genWoAutoDeduct, setGenWoAutoDeduct] = useState<boolean>(true);
+  const [genWoMatDed, setGenWoMatDed] = useState<string>("");
+  const [genWoOtherDed, setGenWoOtherDed] = useState<string>("");
+  const [genWoGstPct, setGenWoGstPct] = useState<string>("18");
+  const [genWoBillDate, setGenWoBillDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [genWoRecoveryData, setGenWoRecoveryData] = useState<any>(null);
+  const [isGeneratingFromWoModal, setIsGeneratingFromWoModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -1417,6 +1436,39 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
       })
       .catch(() => { setWorkOrders([]); });
   }, [formData.project_id]);
+
+  // Fetch Material Recovery Summary when a Work Order is selected in Create RA Bill
+  useEffect(() => {
+    if (!formData.work_order_id) {
+      setWoRecoverySummary(null);
+      return;
+    }
+    api.get(`/billing/work-orders/${formData.work_order_id}/material-recovery-summary`)
+      .then(res => setWoRecoverySummary(res.data))
+      .catch(() => setWoRecoverySummary(null));
+  }, [formData.work_order_id]);
+
+  useEffect(() => {
+    if (!isWoRecoveryModalOpen || !selectedRecoveryWoId) {
+      if (!selectedRecoveryWoId) setWoRecoveryModalData(null);
+      return;
+    }
+    setWoRecoveryModalLoading(true);
+    api.get(`/billing/work-orders/${selectedRecoveryWoId}/material-recovery-summary`)
+      .then(res => setWoRecoveryModalData(res.data))
+      .catch(() => setWoRecoveryModalData(null))
+      .finally(() => setWoRecoveryModalLoading(false));
+  }, [isWoRecoveryModalOpen, selectedRecoveryWoId]);
+
+  useEffect(() => {
+    if (!isGenWoBillModalOpen || !genWoId) {
+      setGenWoRecoveryData(null);
+      return;
+    }
+    api.get(`/billing/work-orders/${genWoId}/material-recovery-summary`)
+      .then(res => setGenWoRecoveryData(res.data))
+      .catch(() => setGenWoRecoveryData(null));
+  }, [isGenWoBillModalOpen, genWoId]);
 
   // ── fetch RA bills list when "list" tab is active ──
   useEffect(() => {
@@ -1604,7 +1656,14 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
 
     setIsSubmitting(true);
     try {
-      const payload = {
+      const hasSplitDeductions = formData.material_deduction !== "" || formData.other_deduction !== "";
+      const matDed = formData.material_deduction !== "" ? Number(formData.material_deduction) : null;
+      const othDed = formData.other_deduction !== "" ? Number(formData.other_deduction) : null;
+      const computedDeductions = hasSplitDeductions
+        ? Number(matDed || 0) + Number(othDed || 0)
+        : (formData.deductions ? Number(formData.deductions) : 0);
+
+      const payload: any = {
         project_id: Number(formData.project_id),
         contractor_id: formData.contractor_id ? Number(formData.contractor_id) : undefined,
         measurement_id: formData.measurement_id ? Number(formData.measurement_id) : undefined,
@@ -1613,7 +1672,10 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
         work_description: formData.work_description,
         quantity: formData.quantity ? Number(formData.quantity) : 0,
         rate: formData.rate ? Number(formData.rate) : 0,
-        deductions: formData.deductions ? Number(formData.deductions) : 0,
+        deductions: computedDeductions,
+        material_deduction: matDed,
+        other_deduction: othDed,
+        auto_deduct_materials: Boolean(formData.auto_deduct_materials),
         gst_percent: formData.gst_percent ? Number(formData.gst_percent) : 0,
         bill_date: formData.bill_date,
       };
@@ -1685,7 +1747,9 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
   const gstAmount = grossAmount * (gstPct / 100);
   const totalAmount = grossAmount + gstAmount;
 
-  const totalDeductions = Number(formData.deductions) || 0;
+  const totalDeductions = (formData.material_deduction !== "" || formData.other_deduction !== "")
+    ? (Number(formData.material_deduction || 0) + Number(formData.other_deduction || 0))
+    : (Number(formData.deductions) || 0);
   const netPayable = totalAmount - totalDeductions;
 
   return (
@@ -1729,7 +1793,7 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
 
       {(activeSubTab === "list" || activeSubTab === "approval" || activeSubTab === "payments") && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex justify-between items-center">
+          <div className="p-5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
             <div>
               <h3 className="font-bold text-slate-800">
                 {activeSubTab === "approval" ? "Approval Queue" :
@@ -1739,9 +1803,44 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
               <p className="text-xs text-slate-400 mt-0.5">
                 {activeSubTab === "approval" ? "Review bills pending your approval" :
                   activeSubTab === "payments" ? "Record payments for approved bills" :
-                    "Progress billing based on site measurements"}
+                    "Progress billing based on site measurements & Work Order recovery"}
               </p>
             </div>
+            {activeSubTab === "list" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!selectedRecoveryWoId && workOrders.length > 0) {
+                      setSelectedRecoveryWoId(String(workOrders[0].id));
+                    }
+                    setIsWoRecoveryModalOpen(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  title="GET /api/v1/billing/work-orders/{work_order_id}/material-recovery-summary"
+                >
+                  <Layers className="w-3.5 h-3.5" /> WO Material Recovery
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!genWoId && workOrders.length > 0) {
+                      setGenWoId(String(workOrders[0].id));
+                    }
+                    setGenWoAutoDeduct(true);
+                    setGenWoMatDed("");
+                    setGenWoOtherDed("");
+                    setGenWoGstPct("18");
+                    setGenWoBillDate(new Date().toISOString().split("T")[0]);
+                    setIsGenWoBillModalOpen(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                  title="POST /api/v1/billing/work-orders/{work_order_id}/generate-ra-bill"
+                >
+                  <Zap className="w-3.5 h-3.5" /> Generate RA Bill from WO
+                </button>
+              </div>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -2066,19 +2165,130 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
 
                 {/* Deductions */}
                 <div>
-                  <label className={labelClasses}>Deductions (₹) <span className="text-rose-500">*</span></label>
+                  <label className={labelClasses}>Total Deductions (₹)</label>
                   <input
                     type="number"
                     min="0"
                     className={rabillInputClasses(errors.deductions)}
                     placeholder="e.g. 5000"
-                    value={formData.deductions || ''}
+                    value={
+                      formData.material_deduction !== "" || formData.other_deduction !== ""
+                        ? Number(formData.material_deduction || 0) + Number(formData.other_deduction || 0)
+                        : (formData.deductions || '')
+                    }
                     onChange={e => {
-                      setFormData({ ...formData, deductions: e.target.value });
+                      setFormData({ ...formData, deductions: e.target.value, material_deduction: "", other_deduction: "" });
                       if (errors.deductions) setErrors({ ...errors, deductions: "" });
                     }}
                   />
                   {errors.deductions && <p className="text-rose-500 text-[10px] font-bold mt-1">{errors.deductions}</p>}
+                </div>
+
+                {/* Split Material & Other Deductions (Phase 2) */}
+                <div>
+                  <label className={labelClasses}>Material Deduction (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    className={rabillInputClasses()}
+                    placeholder="Optional material recovery"
+                    value={formData.material_deduction ?? ''}
+                    onChange={e => setFormData({ ...formData, material_deduction: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Other Deduction (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    className={rabillInputClasses()}
+                    placeholder="Retention / Penalty / Other"
+                    value={formData.other_deduction ?? ''}
+                    onChange={e => setFormData({ ...formData, other_deduction: e.target.value })}
+                  />
+                </div>
+
+                {/* Auto Deduct Materials & Work Order Recovery Summary */}
+                <div className="col-span-2 space-y-2 pt-1">
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.auto_deduct_materials)}
+                      onChange={e => setFormData({ ...formData, auto_deduct_materials: e.target.checked })}
+                      className="rounded border-amber-400 text-primary"
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-slate-800">Auto-Deduct Work Order Materials</p>
+                      <p className="text-[11px] text-slate-500">Backend will automatically deduct pending material recovery on this Work Order into deductions.</p>
+                    </div>
+                  </label>
+
+                  {woRecoverySummary && (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-black text-slate-800 uppercase tracking-wider text-[11px]">
+                            WO Material Recovery Summary {woRecoverySummary.work_order_number ? `• ${woRecoverySummary.work_order_number}` : ""}
+                          </span>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {projects.find(p => p.id === (woRecoverySummary.project_id ?? Number(formData.project_id)))?.project_name || "Project"} •{" "}
+                            {contractors.find(c => c.id === (woRecoverySummary.contractor_id ?? Number(formData.contractor_id)))?.name || "Contractor"}
+                          </p>
+                        </div>
+                        {formData.work_order_id && !editingRABill && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                setIsSubmitting(true);
+                                await api.post(`/billing/work-orders/${formData.work_order_id}/generate-ra-bill`, {
+                                  auto_deduct_materials: Boolean(formData.auto_deduct_materials),
+                                  material_deduction: formData.material_deduction !== "" ? Number(formData.material_deduction) : null,
+                                  other_deduction: formData.other_deduction !== "" ? Number(formData.other_deduction) : null,
+                                  gst_percent: formData.gst_percent !== "" ? Number(formData.gst_percent) : 18,
+                                  bill_date: formData.bill_date || undefined,
+                                });
+                                toast.success("RA Bill generated from Work Order!");
+                                setRefreshTrigger(prev => prev + 1);
+                                handleTabChange("list");
+                              } catch (err: any) {
+                                toast.error(err?.response?.data?.detail || "Failed to generate RA Bill");
+                              } finally {
+                                setIsSubmitting(false);
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700"
+                          >
+                            Auto-Generate from WO
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        <div className="bg-white p-2 rounded-lg border border-slate-100">
+                          <span className="text-[10px] text-slate-400 font-bold uppercase block">Gross Issued</span>
+                          <strong className="text-slate-900">₹{Number(woRecoverySummary.gross_material_issued_cost ?? 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-100">
+                          <span className="text-[10px] text-slate-400 font-bold uppercase block">Returned ({woRecoverySummary.total_returns_count ?? 0})</span>
+                          <strong className="text-emerald-600">₹{Number(woRecoverySummary.total_material_returned_cost ?? 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-100">
+                          <span className="text-[10px] text-slate-400 font-bold uppercase block">Net Issued</span>
+                          <strong className="text-slate-900">₹{Number(woRecoverySummary.total_material_issued_cost ?? woRecoverySummary.total_material_cost ?? 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-100">
+                          <span className="text-[10px] text-slate-400 font-bold uppercase block">Already Deducted</span>
+                          <strong className="text-blue-600">₹{Number(woRecoverySummary.already_deducted_cost ?? woRecoverySummary.already_deducted ?? woRecoverySummary.already_recovered ?? 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-100">
+                          <span className="text-[10px] text-slate-400 font-bold uppercase block">Pending Recovery</span>
+                          <strong className="text-rose-600">₹{Number(woRecoverySummary.remaining_recovery ?? 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
               </div>
@@ -2215,6 +2425,267 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
             <div className="p-5 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
               <button type="button" onClick={() => setPayingRABill(null)} className="px-5 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-200 rounded-xl transition-all">Cancel</button>
               <button type="submit" className="px-5 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-all">Submit Payment</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Work Order Material Recovery Summary Modal (GET /api/v1/billing/work-orders/{work_order_id}/material-recovery-summary) */}
+      {isWoRecoveryModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-[60]">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <div>
+                <h3 className="font-bold text-slate-900">Work Order Material Recovery Summary</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Review material issued, returned, deducted &amp; pending recovery before R.A. billing</p>
+              </div>
+              <button onClick={() => setIsWoRecoveryModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">✕</button>
+            </div>
+            <div className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+              <div>
+                <label className={labelClasses}>Work Order</label>
+                <select
+                  value={selectedRecoveryWoId}
+                  onChange={e => setSelectedRecoveryWoId(e.target.value)}
+                  className={rabillInputClasses()}
+                >
+                  <option value="">-- Select Work Order --</option>
+                  {workOrders.map((w: any) => (
+                    <option key={w.id} value={w.id}>
+                      {w.work_order_number || w.work_order_no || w.title || `WO #${w.id}`} — {w.work_description || "Work Order"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {woRecoveryModalLoading ? (
+                <div className="py-10 text-center text-slate-400 font-bold">Loading recovery summary...</div>
+              ) : woRecoveryModalData ? (
+                <div className="space-y-4">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2">
+                    <span className="font-bold text-slate-800">{woRecoveryModalData.work_order_number || `WO #${selectedRecoveryWoId}`}</span>
+                    <span className="text-slate-600">
+                      {projects.find(p => p.id === woRecoveryModalData.project_id)?.project_name || "Project"} •{" "}
+                      {contractors.find(c => c.id === woRecoveryModalData.contractor_id)?.name || "Contractor"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Gross Issued</span>
+                      <strong className="text-sm text-slate-900">₹{Number(woRecoveryModalData.gross_material_issued_cost ?? 0).toLocaleString("en-IN")}</strong>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <span className="text-[10px] font-bold text-emerald-700 uppercase block">Returned ({woRecoveryModalData.total_returns_count ?? 0})</span>
+                      <strong className="text-sm text-emerald-800">₹{Number(woRecoveryModalData.total_material_returned_cost ?? 0).toLocaleString("en-IN")}</strong>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase block">Net Issued</span>
+                      <strong className="text-sm text-slate-900">₹{Number(woRecoveryModalData.total_material_issued_cost ?? woRecoveryModalData.total_material_cost ?? 0).toLocaleString("en-IN")}</strong>
+                    </div>
+                    <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                      <span className="text-[10px] font-bold text-blue-700 uppercase block">Already Deducted</span>
+                      <strong className="text-sm text-blue-800">₹{Number(woRecoveryModalData.already_deducted_cost ?? woRecoveryModalData.already_deducted ?? woRecoveryModalData.already_recovered ?? 0).toLocaleString("en-IN")}</strong>
+                    </div>
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                      <span className="text-[10px] font-bold text-rose-700 uppercase block">Pending Recovery</span>
+                      <strong className="text-sm text-rose-800">₹{Number(woRecoveryModalData.remaining_recovery ?? 0).toLocaleString("en-IN")}</strong>
+                    </div>
+                  </div>
+                  {Array.isArray(woRecoveryModalData.issued_materials) && woRecoveryModalData.issued_materials.length > 0 && (
+                    <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200">
+                          <tr>
+                            <th className="px-3 py-2">Material</th>
+                            <th className="px-3 py-2 text-right">Qty</th>
+                            <th className="px-3 py-2">Status</th>
+                            <th className="px-3 py-2 text-right">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {woRecoveryModalData.issued_materials.map((m: any, i: number) => (
+                            <tr key={i}>
+                              <td className="px-3 py-2 font-bold text-slate-800">{m.material_name || "Material"}</td>
+                              <td className="px-3 py-2 text-right">{m.quantity} {m.unit || ""}</td>
+                              <td className="px-3 py-2">{m.status || "ISSUED"}</td>
+                              <td className="px-3 py-2 text-right font-bold">₹{Number(m.total_amount ?? 0).toLocaleString("en-IN")}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="py-10 text-center text-slate-400 font-bold">Select a Work Order to view material recovery summary.</div>
+              )}
+            </div>
+            <div className="p-5 border-t border-slate-100 flex justify-between items-center bg-slate-50">
+              <button
+                type="button"
+                disabled={!selectedRecoveryWoId}
+                onClick={() => {
+                  setGenWoId(selectedRecoveryWoId);
+                  setGenWoAutoDeduct(true);
+                  setIsWoRecoveryModalOpen(false);
+                  setIsGenWoBillModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <Zap className="w-3.5 h-3.5" /> Generate R.A. Bill for this WO
+              </button>
+              <button onClick={() => setIsWoRecoveryModalOpen(false)} className="px-5 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Generate RA Bill from Work Order Modal (POST /api/v1/billing/work-orders/{work_order_id}/generate-ra-bill) */}
+      {isGenWoBillModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-[60]">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!genWoId) {
+                toast.error("Please select a Work Order.");
+                return;
+              }
+              setIsGeneratingFromWoModal(true);
+              try {
+                const res = await api.post(`/billing/work-orders/${genWoId}/generate-ra-bill`, {
+                  auto_deduct_materials: genWoAutoDeduct,
+                  material_deduction: genWoMatDed !== "" ? Number(genWoMatDed) : null,
+                  other_deduction: genWoOtherDed !== "" ? Number(genWoOtherDed) : null,
+                  gst_percent: genWoGstPct !== "" ? Number(genWoGstPct) : 18,
+                  bill_date: genWoBillDate || undefined,
+                });
+                toast.success(`R.A. Bill generated${res?.data?.bill_number ? ` (${res.data.bill_number})` : ""} from Work Order!`);
+                setIsGenWoBillModalOpen(false);
+                setRefreshTrigger(prev => prev + 1);
+              } catch (err: any) {
+                const detail = err?.response?.data?.detail;
+                toast.error(typeof detail === "string" ? detail : "Failed to generate R.A. Bill from Work Order.");
+              } finally {
+                setIsGeneratingFromWoModal(false);
+              }
+            }}
+            className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95"
+          >
+            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <div>
+                <h3 className="font-bold text-slate-900">Generate R.A. Bill from Work Order</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Creates an R.A. Bill from completed Work Order progress with material recovery</p>
+              </div>
+              <button type="button" onClick={() => setIsGenWoBillModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">✕</button>
+            </div>
+            <div className="p-6 space-y-4 text-xs">
+              <div>
+                <label className={labelClasses}>Work Order <span className="text-rose-500">*</span></label>
+                <select
+                  required
+                  value={genWoId}
+                  onChange={e => setGenWoId(e.target.value)}
+                  className={rabillInputClasses()}
+                >
+                  <option value="">-- Select Work Order --</option>
+                  {workOrders.map((w: any) => (
+                    <option key={w.id} value={w.id}>
+                      {w.work_order_number || w.work_order_no || w.title || `WO #${w.id}`} — {w.work_description || "Work Order"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {genWoRecoveryData && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-3 gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Net Issued</span>
+                    <strong className="text-slate-900">₹{Number(genWoRecoveryData.total_material_issued_cost ?? genWoRecoveryData.total_material_cost ?? 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Deducted</span>
+                    <strong className="text-blue-600">₹{Number(genWoRecoveryData.already_deducted_cost ?? genWoRecoveryData.already_deducted ?? genWoRecoveryData.already_recovered ?? 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Pending Recovery</span>
+                    <strong className="text-rose-600">₹{Number(genWoRecoveryData.remaining_recovery ?? 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={genWoAutoDeduct}
+                  onChange={e => setGenWoAutoDeduct(e.target.checked)}
+                  className="mt-0.5 rounded border-amber-400 text-primary"
+                />
+                <div>
+                  <p className="font-bold text-slate-800">Auto-Deduct Materials</p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">Automatically deducts pending material recovery cost into R.A. bill deductions.</p>
+                </div>
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClasses}>Material Deduction (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="Auto if blank"
+                    value={genWoMatDed}
+                    onChange={e => setGenWoMatDed(e.target.value)}
+                    className={rabillInputClasses()}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Other Deduction (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="Optional"
+                    value={genWoOtherDed}
+                    onChange={e => setGenWoOtherDed(e.target.value)}
+                    className={rabillInputClasses()}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>GST (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={genWoGstPct}
+                    onChange={e => setGenWoGstPct(e.target.value)}
+                    className={rabillInputClasses()}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Bill Date</label>
+                  <input
+                    type="date"
+                    value={genWoBillDate}
+                    onChange={e => setGenWoBillDate(e.target.value)}
+                    className={rabillInputClasses()}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="p-5 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
+              <button type="button" onClick={() => setIsGenWoBillModalOpen(false)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isGeneratingFromWoModal}
+                className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm disabled:opacity-50"
+              >
+                {isGeneratingFromWoModal ? "Generating..." : "Generate R.A. Bill"}
+              </button>
             </div>
           </form>
         </div>
@@ -2902,6 +3373,18 @@ const ViewRABillModal = ({ bill, projects, contractors, workOrders, onClose }: a
               <span className="text-xs text-slate-500 font-semibold">Security Deposit Recovery</span>
               <span className="text-sm font-bold text-rose-600">– {fmt(sec)}</span>
             </div>
+            {bill.material_deduction != null && (
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-slate-500 font-semibold">Material Deduction</span>
+                <span className="text-sm font-bold text-rose-600">– {fmt(Number(bill.material_deduction))}</span>
+              </div>
+            )}
+            {bill.other_deduction != null && (
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-slate-500 font-semibold">Other Deduction</span>
+                <span className="text-sm font-bold text-rose-600">– {fmt(Number(bill.other_deduction))}</span>
+              </div>
+            )}
             <div className="flex justify-between items-center border-t border-slate-100 pt-3">
               <span className="text-xs text-slate-500 font-semibold">Total Deductions</span>
               <span className="text-sm font-black text-rose-600">– {fmt(totalDeductions)}</span>
@@ -2932,6 +3415,8 @@ const EditRABillModal = ({ bill, workOrders, onClose, onSuccess }: { bill: any, 
     quantity: bill.quantity || 0,
     rate: bill.rate || 0,
     deductions: bill.deductions || 0,
+    material_deduction: bill.material_deduction ?? "",
+    other_deduction: bill.other_deduction ?? "",
     gst_percent: bill.gst_percent || 0,
     status: bill.status || "Draft",
     bill_date: bill.bill_date || new Date().toISOString().split("T")[0]
@@ -2942,12 +3427,17 @@ const EditRABillModal = ({ bill, workOrders, onClose, onSuccess }: { bill: any, 
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const payload = {
+      const hasSplit = formData.material_deduction !== "" || formData.other_deduction !== "";
+      const matDed = formData.material_deduction !== "" ? Number(formData.material_deduction) : null;
+      const othDed = formData.other_deduction !== "" ? Number(formData.other_deduction) : null;
+      const payload: any = {
         work_order_id: formData.work_order_id ? Number(formData.work_order_id) : undefined,
         work_description: formData.work_description,
         quantity: Number(formData.quantity),
         rate: Number(formData.rate),
-        deductions: Number(formData.deductions),
+        deductions: hasSplit ? Number(matDed || 0) + Number(othDed || 0) : Number(formData.deductions),
+        material_deduction: matDed,
+        other_deduction: othDed,
         gst_percent: Number(formData.gst_percent),
         status: formData.status,
         bill_date: formData.bill_date
@@ -2996,8 +3486,16 @@ const EditRABillModal = ({ bill, workOrders, onClose, onSuccess }: { bill: any, 
               <input type="number" step="any" className={inputClasses} value={formData.rate} onChange={e => setFormData({ ...formData, rate: e.target.value })} />
             </div>
             <div>
-              <label className={labelClasses}>Deductions <span className="text-rose-500">*</span></label>
-              <input type="number" step="any" className={inputClasses} value={formData.deductions} onChange={e => setFormData({ ...formData, deductions: e.target.value })} />
+              <label className={labelClasses}>Total Deductions <span className="text-rose-500">*</span></label>
+              <input type="number" step="any" className={inputClasses} value={formData.material_deduction !== "" || formData.other_deduction !== "" ? Number(formData.material_deduction || 0) + Number(formData.other_deduction || 0) : formData.deductions} onChange={e => setFormData({ ...formData, deductions: e.target.value, material_deduction: "", other_deduction: "" })} />
+            </div>
+            <div>
+              <label className={labelClasses}>Material Deduction (₹)</label>
+              <input type="number" step="any" className={inputClasses} value={formData.material_deduction} onChange={e => setFormData({ ...formData, material_deduction: e.target.value })} />
+            </div>
+            <div>
+              <label className={labelClasses}>Other Deduction (₹)</label>
+              <input type="number" step="any" className={inputClasses} value={formData.other_deduction} onChange={e => setFormData({ ...formData, other_deduction: e.target.value })} />
             </div>
             <div>
               <label className={labelClasses}>GST Percent</label>

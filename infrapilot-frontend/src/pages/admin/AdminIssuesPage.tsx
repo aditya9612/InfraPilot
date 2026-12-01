@@ -53,10 +53,10 @@ const AdminIssuesPage = () => {
     const [formData, setFormData] = useState<CreateIssueRequest & UpdateIssueRequest>({
         project_id: selectedProjectId || 0,
         title: "",
-        category: "",
+        category: "Material",
         description: "",
         reported_date: new Date().toISOString().split("T")[0],
-        priority: "",
+        priority: "Medium",
         status: "Open",
         assigned_to: 0,
         resolution: ""
@@ -335,10 +335,10 @@ const AdminIssuesPage = () => {
         setFormData({
             project_id: selectedProjectId || 0,
             title: "",
-            category: "",
+            category: "Material",
             description: "",
             reported_date: new Date().toISOString().split("T")[0],
-            priority: "",
+            priority: "Medium",
             status: "Open",
             assigned_to: 0,
             resolution: ""

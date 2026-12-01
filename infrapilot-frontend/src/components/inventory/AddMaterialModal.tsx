@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import Modal from "../common/Modal";
-import { ChevronDown, Check, Search } from "lucide-react";
+import { ChevronDown, Check } from "lucide-react";
 
 interface AddMaterialModalProps {
   isOpen: boolean;
@@ -39,13 +39,11 @@ export default function AddMaterialModal({
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSupplierDropdownOpen, setIsSupplierDropdownOpen] = useState(false);
-  const [supplierSearch, setSupplierSearch] = useState("");
   const supplierDropdownRef = useRef<HTMLDivElement>(null);
 
   const handleClose = () => {
     setErrors({});
     setIsSupplierDropdownOpen(false);
-    setSupplierSearch("");
     onClose();
   };
 
@@ -62,7 +60,6 @@ export default function AddMaterialModal({
   useEffect(() => {
     setErrors({});
     setIsSupplierDropdownOpen(false);
-    setSupplierSearch("");
     if (initialData) {
       setFormData({
         ...initialData,
@@ -205,14 +202,6 @@ export default function AddMaterialModal({
     return formData.supplier_name || "";
   }, [initialData, formData, suppliers]);
 
-  const filteredSuppliers = useMemo(() => {
-    if (!supplierSearch.trim()) return suppliers;
-    const q = supplierSearch.toLowerCase();
-    return suppliers.filter((sup) => {
-      const name = typeof sup === "string" ? sup : (sup.name || sup.supplier_name || sup.contactPerson || sup.phone || "");
-      return name.toLowerCase().includes(q);
-    });
-  }, [suppliers, supplierSearch]);
 
   return (
     <Modal
@@ -237,7 +226,7 @@ export default function AddMaterialModal({
             {!initialData && (
               <div className="md:col-span-2 space-y-1">
                 <label className="block text-sm font-medium text-gray-600 mb-1">
-                  Project ID <span className="text-rose-500">*</span>
+                  Project Name <span className="text-rose-500">*</span>
                 </label>
                 <select
                   name="project_id"
@@ -316,22 +305,9 @@ export default function AddMaterialModal({
 
               {isSupplierDropdownOpen && (
                 <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
-                  <div className="p-2 border-b border-gray-100 bg-gray-50/50">
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                      <input
-                        type="text"
-                        value={supplierSearch}
-                        onChange={(e) => setSupplierSearch(e.target.value)}
-                        placeholder="Search supplier..."
-                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10"
-                        autoFocus
-                      />
-                    </div>
-                  </div>
                   <div className="max-h-48 overflow-y-auto divide-y divide-gray-50">
-                    {filteredSuppliers.length > 0 ? (
-                      filteredSuppliers.map((sup) => {
+                    {suppliers.length > 0 ? (
+                      suppliers.map((sup) => {
                         const supId = sup.id ?? (sup as any).supplier_id;
                         const supName = typeof sup === "string" ? sup : (sup.name || (sup as any).supplier_name || sup.contactPerson || sup.phone || `Supplier #${supId}`);
                         const isSelected = initialData ? (formData as any).supplier_id === supId : formData.supplier_name === supName;
@@ -345,7 +321,6 @@ export default function AddMaterialModal({
                                 setErrors((prev) => ({ ...prev, [initialData ? "supplier_id" : "supplier_name"]: "" }));
                               }
                               setIsSupplierDropdownOpen(false);
-                              setSupplierSearch("");
                             }}
                             className={`px-4 py-2.5 text-xs cursor-pointer flex items-center justify-between transition-colors ${
                               isSelected ? "bg-primary/10 text-primary font-bold" : "text-gray-700 hover:bg-gray-50 hover:text-primary"
@@ -500,22 +475,22 @@ export default function AddMaterialModal({
                 </div>
 
                 {/* Financial Summary Box */}
-                <div className="md:col-span-2 bg-slate-900 rounded-2xl p-6 mt-2 relative overflow-hidden shadow-xl">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl -mr-16 -mt-16" />
+                <div className="md:col-span-2 bg-blue-600 rounded-2xl p-6 mt-2 relative overflow-hidden shadow-xl shadow-blue-600/20">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-16 -mt-16" />
                   <div className="flex justify-between items-center mb-4 relative z-10">
-                    <span className="text-xs font-medium text-slate-400 uppercase tracking-widest">
+                    <span className="text-xs font-medium text-blue-100 uppercase tracking-widest">
                       Procurement valuation
                     </span>
                     <span className="text-xl font-black text-white">
                       ₹{totalAmount.toLocaleString()}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center pt-4 border-t border-white/10 relative z-10">
-                    <span className="text-xs font-medium text-slate-400 uppercase tracking-widest">
+                  <div className="flex justify-between items-center pt-4 border-t border-white/20 relative z-10">
+                    <span className="text-xs font-medium text-blue-100 uppercase tracking-widest">
                       Initial pending balance
                     </span>
                     <span
-                      className={`text-sm font-black ${paymentPending > 0 ? "text-amber-400" : "text-emerald-400"}`}
+                      className={`text-sm font-black ${paymentPending > 0 ? "text-amber-200" : "text-emerald-200"}`}
                     >
                       ₹{paymentPending.toLocaleString()}
                     </span>

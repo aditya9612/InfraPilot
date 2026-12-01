@@ -590,4 +590,40 @@ export const boqService = {
     }
   },
 
+  /**
+   * Create BOQ Item and Material Estimate/BOM together
+   * POST /api/v1/boq/composite-create
+   */
+  async compositeCreateBoq(payload: any): Promise<any> {
+    const response = await api.post(`/boq/composite-create`, payload);
+    return response.data;
+  },
+
+  /**
+   * Set or update Material BOM / Rate Analysis for a BOQ item
+   * POST /api/v1/boq/{boq_id}/bom
+   */
+  async setBoqBom(boqId: number, payload: any): Promise<any> {
+    const response = await api.post(`/boq/${boqId}/bom`, payload);
+    return response.data;
+  },
+
+  /**
+   * Get Material BOM for a BOQ item
+   * GET /api/v1/boq/{boq_id}/bom
+   */
+  async getBoqBom(boqId: number): Promise<any> {
+    const response = await api.get(`/boq/${boqId}/bom`);
+    return response.data;
+  },
+
+  /**
+   * Get Standard vs Actual material usage & wastage yield analysis for a BOQ item
+   * GET /api/v1/boq/{boq_id}/yield-analysis
+   */
+  async getBoqYieldAnalysis(boqId: number): Promise<any> {
+    const response = await api.get(`/boq/${boqId}/yield-analysis`);
+    return response.data;
+  },
+
 };

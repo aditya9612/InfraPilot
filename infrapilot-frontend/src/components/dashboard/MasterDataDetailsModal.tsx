@@ -106,7 +106,9 @@ const MasterDataDetailsModal: React.FC<MasterDataDetailsModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <InfoItem label="Entity name" value={activeItem.name} />
             <InfoItem label="Status" value={activeItem.is_active !== false ? "Active" : "Inactive"} />
-            <InfoItem label="System tag" value={activeItem.system_tag} />
+            {activeItem.system_tag && activeItem.system_tag !== "UNIT" && (
+              <InfoItem label="System tag" value={activeItem.system_tag} />
+            )}
           </div>
         </div>
 

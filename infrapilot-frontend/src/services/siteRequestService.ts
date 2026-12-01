@@ -1,17 +1,62 @@
 import api from "./api";
 
+export interface SiteRequestItemPayload {
+    id?: number;
+    site_request_id?: number;
+    material_master_id?: number | null;
+    boq_item_id?: number | null;
+    description: string;
+    quantity: number;
+    unit?: string | null;
+    fulfilled_quantity?: number;
+    status?: string;
+}
+
 export interface CreateSiteRequest {
     project_id: number;
     request_type: "Material" | "Labour" | "Equipment" | string;
     description: string;
-    quantity: number;
+    quantity?: number;
+    material_master_id?: number | null;
+    boq_item_id?: number | null;
+    unit?: string | null;
+    required_date?: string | null;
+    remarks?: string | null;
+    fulfillment_mode?: "PURCHASE" | "STORE_ISSUE" | "MIXED" | null;
+    work_order_id?: number | null;
+    items?: SiteRequestItemPayload[] | null;
 }
 
 export interface SiteRequestResponse extends CreateSiteRequest {
     id: number;
     requested_by: number;
     approved_by: number | null;
-    status: "Pending" | "Approved" | "Rejected" | string;
+    status: "Pending" | "Approved" | "Rejected" | "Converted" | "Fulfilled" | string;
+}
+
+export interface ConvertSiteRequestToPOPayload {
+    supplier_id: number;
+    rate?: number;
+    quantity?: number;
+    po_number?: string;
+    items?: Array<{
+        site_request_item_id?: number;
+        material_master_id?: number;
+        rate: number;
+        quantity?: number;
+    }>;
+}
+
+export interface FulfillFromStorePayload {
+    work_order_id?: number | null;
+    issued_to?: string | null;
+    remarks?: string | null;
+    items?: Array<{
+        site_request_item_id?: number;
+        material_id?: number;
+        material_master_id?: number;
+        quantity: number;
+    }>;
 }
 
 export const siteRequestService = {
@@ -100,5 +145,23 @@ export const siteRequestService = {
             console.warn("Virtual Success: Bypassing delete for Site Request");
             return { success: true };
         }
+    },
+
+    /**
+     * Convert an Approved Material Site Request directly to a Purchase Order
+     * POST /api/v1/site-requests/{id}/convert-to-po
+     */
+    async convertToPO(id: number | string, payload: ConvertSiteRequestToPOPayload) {
+        const response = await api.post(`site-requests/${id}/convert-to-po`, payload);
+        return response.data;
+    },
+
+    /**
+     * Fulfill an Approved Material Site Request directly from site store stock (MIN/Outward)
+     * POST /api/v1/site-requests/{id}/fulfill-from-store
+     */
+    async fulfillFromStore(id: number | string, payload: FulfillFromStorePayload = {}) {
+        const response = await api.post(`site-requests/${id}/fulfill-from-store`, payload);
+        return response.data;
     }
 };
