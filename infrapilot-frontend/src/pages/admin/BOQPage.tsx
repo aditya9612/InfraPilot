@@ -7,6 +7,7 @@ import { useProject } from "../../context/ProjectContext";
 import { boqService } from "../../services/boqService";
 import { projectService } from "../../services/projectService";
 import { masterService } from "../../services/masterService";
+import { notificationService } from "../../services/notificationService";
 
 import toast from "react-hot-toast";
 import {
@@ -490,24 +491,17 @@ const BOQPage = () => {
     const handleViewAlerts = async (item: BoqItem) => {
         try {
             const alerts = await boqService.getBoqAlerts(item.id);
-            if (Array.isArray(alerts)) {
-                if (alerts.length === 0) {
-                    toast.success(`No alerts for ${item.item_name}!`);
-                } else {
-                    toast.error(`Found ${alerts.length} alerts for ${item.item_name}.`);
-                }
-            } else if (alerts && typeof alerts === 'object') {
-                if (Array.isArray(alerts.alerts)) {
-                    if (alerts.alerts.length === 0) {
-                        toast.success(`No alerts for ${item.item_name}!`);
-                    } else {
-                        toast.error(`Found ${alerts.alerts.length} alerts for ${item.item_name}.`);
-                    }
-                } else {
-                    const msg = (alerts as any).detail || (alerts as any).message || `Found alerts for ${item.item_name}.`;
-                    toast.error(String(msg));
-                }
-            } else {
+            const activeProject = assignedProjects.find((p: any) => Number(p.id) === Number(selectedProjectId));
+            const addedCount = notificationService.pushBoqAlertsToNotifications(
+                {
+                    id: item.id,
+                    item_name: item.item_name,
+                    project_id: selectedProjectId ? Number(selectedProjectId) : undefined,
+                    project_name: activeProject?.project_name || (activeProject as any)?.name,
+                },
+                alerts
+            );
+            if (addedCount === 0) {
                 toast.success(`No alerts for ${item.item_name}!`);
             }
         } catch (error: any) {

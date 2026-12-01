@@ -30,6 +30,19 @@ export const normalizeNotificationTimestamp = (ts: string | null | undefined): s
     return s;
 };
 
+const BOQ_ALERTS_STORAGE_KEY = 'infrapilot_boq_notifications';
+
+const getStoredBoqNotifications = (): Notification[] => {
+    try {
+        const raw = localStorage.getItem(BOQ_ALERTS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
+
 export const emitNotificationUpdate = (unreadCount?: number) => {
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('infrapilot-notifications-updated', { detail: { unreadCount } }));
@@ -83,7 +96,14 @@ export const notificationService = {
             const deletedIds = deletedIdsStr ? JSON.parse(deletedIdsStr) : [];
             const isVirtuallyDeleted = (id: string | number) => deletedIds.includes(String(id));
 
+            const storedBoqAlerts = getStoredBoqNotifications().map((b: any) => ({
+                ...b,
+                read: isVirtuallyRead(b.id) || !!b.read,
+                is_read: isVirtuallyRead(b.id) || !!b.read,
+            }));
+
             const normalized: any[] = [
+                ...storedBoqAlerts,
                 ...genAlerts.map((a: any) => ({
                     ...a,
                     id: a.id || a.uuid || a.alert_id || `gen-${Math.random()}`,
@@ -242,7 +262,13 @@ export const notificationService = {
                 };
             });
 
-            return [...genAlerts, ...projAlerts, ...taskAlerts]
+            const storedBoqAlerts = getStoredBoqNotifications().map((b: any) => ({
+                ...b,
+                read: readIds.includes(String(b.id)) || !!b.read,
+                is_read: readIds.includes(String(b.id)) || !!b.read,
+            }));
+
+            return [...storedBoqAlerts, ...genAlerts, ...projAlerts, ...taskAlerts]
                 .filter(a => !deletedIds.includes(String(a.id)))
                 .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
         } catch (error) {
@@ -287,7 +313,7 @@ export const notificationService = {
                 if (!isNaN(Number(numericId))) {
                     await api.put(`/notifications/${numericId}/read`).catch(() => {});
                 }
-            } else if (source === "general" && !String(id).includes('proj-') && !String(id).includes('task-') && !String(id).includes('.')) {
+            } else if (source === "general" && !String(id).startsWith('boq-') && !String(id).includes('proj-') && !String(id).includes('task-') && !String(id).includes('.')) {
                 await api.put(`/alerts/${id}/read`).catch(() => {});
                 const readIdsStr = localStorage.getItem('infrapilot_alerts_read_ids');
                 const readIds = readIdsStr ? JSON.parse(readIdsStr) : [];
@@ -357,6 +383,76 @@ export const notificationService = {
      * Create a new alert
      * POST /api/v1/alerts
      */
+    pushBoqAlertsToNotifications(
+        boqItem: { id: number; item_name?: string; project_id?: number; project_name?: string },
+        rawAlerts: any
+    ): number {
+        const list: any[] = Array.isArray(rawAlerts)
+            ? rawAlerts
+            : Array.isArray(rawAlerts?.alerts)
+                ? rawAlerts.alerts
+                : Array.isArray(rawAlerts?.items)
+                    ? rawAlerts.items
+                    : Array.isArray(rawAlerts?.data)
+                        ? rawAlerts.data
+                        : (rawAlerts && typeof rawAlerts === 'object' && (rawAlerts.message || rawAlerts.detail))
+                            ? [{ message: rawAlerts.message || rawAlerts.detail, ...rawAlerts }]
+                            : [];
+
+        if (list.length === 0) return 0;
+
+        const nowIso = new Date().toISOString();
+        const itemLabel = boqItem.item_name || `BOQ #${boqItem.id}`;
+        const prefix = `boq-${boqItem.id}-`;
+
+        const newEntries: Notification[] = list.map((a: any, idx: number) => {
+            const alertObj = typeof a === 'string' ? { message: a } : (a || {});
+            const ts = normalizeNotificationTimestamp(alertObj.created_at || alertObj.timestamp || nowIso);
+            const msg = alertObj.message || alertObj.description || alertObj.detail || `Alert triggered for ${itemLabel}`;
+            const alertKind = alertObj.alert_type || alertObj.type || alertObj.severity || "BOQ Alert";
+            return {
+                id: `${prefix}${alertObj.id ?? idx}`,
+                title: `BOQ Alert: ${itemLabel}`,
+                description: String(msg),
+                details: `${alertKind}: ${msg}${boqItem.project_name ? ` (Project: ${boqItem.project_name})` : ''}`,
+                type: "Alert",
+                timestamp: ts,
+                created_at: ts,
+                read: false,
+                role_target: "All",
+                source: "general",
+                status: String(alertObj.severity || alertObj.status || "Warning"),
+                project_id: alertObj.project_id ?? boqItem.project_id ?? null,
+                project_name: alertObj.project_name ?? boqItem.project_name ?? null,
+            };
+        });
+
+        const existing = getStoredBoqNotifications().filter(n => !String(n.id).startsWith(prefix));
+        const merged = [...newEntries, ...existing].slice(0, 100);
+        localStorage.setItem(BOQ_ALERTS_STORAGE_KEY, JSON.stringify(merged));
+
+        // Clear any old read/deleted markers for freshly fetched alert IDs
+        const newIds = new Set(newEntries.map(n => String(n.id)));
+        try {
+            const readIds = JSON.parse(localStorage.getItem('infrapilot_alerts_read_ids') || '[]');
+            if (Array.isArray(readIds)) {
+                localStorage.setItem('infrapilot_alerts_read_ids', JSON.stringify(readIds.filter((id: string) => !newIds.has(String(id)))));
+            }
+            const deletedIds = JSON.parse(localStorage.getItem('infrapilot_alerts_deleted_ids') || '[]');
+            if (Array.isArray(deletedIds)) {
+                localStorage.setItem('infrapilot_alerts_deleted_ids', JSON.stringify(deletedIds.filter((id: string) => !newIds.has(String(id)))));
+            }
+        } catch {
+            // ignore storage cleanup errors
+        }
+
+        emitNotificationUpdate();
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('infrapilot-open-notifications'));
+        }
+        return newEntries.length;
+    },
+
     async createAlert(data: { project_id: number; alert_type: string; message: string; user_id: number }): Promise<any> {
         const response = await api.post('/alerts', data);
         emitNotificationUpdate();
@@ -375,6 +471,9 @@ export const notificationService = {
             if (!isNaN(Number(numericId))) {
                 await api.delete(`/notifications/${numericId}`);
             }
+        } else if (idStr.startsWith('boq-')) {
+            const existing = getStoredBoqNotifications().filter(n => String(n.id) !== idStr);
+            localStorage.setItem(BOQ_ALERTS_STORAGE_KEY, JSON.stringify(existing));
         } else if (!idStr.includes('proj-') && !idStr.includes('task-') && !idStr.includes('.')) {
             // General alert — use DELETE /api/v1/alerts/{id}
             await api.delete(`/alerts/${id}`);

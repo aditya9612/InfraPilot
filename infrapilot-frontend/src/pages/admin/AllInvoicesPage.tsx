@@ -1114,29 +1114,25 @@ const AllInvoicesPage = () => {
         onMarkPaid={async (id) => {
           const t = toast.loading("Marking invoice as paid...");
           try {
-            const currentInv = invoices.find(inv => inv.id === id) || viewingInvoice;
-            const updated = await financeService.markInvoicePaid(id, currentInv || undefined);
+            const updated = await financeService.markInvoicePaid(id);
             toast.success("Invoice marked as paid!", { id: t });
-            setInvoices(prev => prev.map(inv => inv.id === id ? { ...inv, ...(updated || {}), status: "paid", payment_status: "PAID", paid_amount: inv.total_amount, pending_amount: 0 } : inv));
-            if (viewingInvoice && viewingInvoice.id === id) {
-              setViewingInvoice(prev => prev ? { ...prev, ...(updated || {}), status: "paid", payment_status: "PAID", paid_amount: prev.total_amount, pending_amount: 0 } : null);
-            }
-            // Background refresh without overwriting paid status
+            setInvoices(prev => prev.map(inv => inv.id === id ? {
+              ...inv,
+              ...(updated || {}),
+              status: "paid",
+              payment_status: "PAID",
+              paid_amount: (updated as any)?.paid_amount ?? inv.total_amount ?? inv.amount,
+              pending_amount: (updated as any)?.pending_amount ?? 0
+            } : inv));
+            setViewingInvoice(null);
             financeService.getInvoices(200).then(invData => {
               const rawList = Array.isArray(invData) ? invData : (invData as any)?.items || [];
               if (rawList.length > 0) {
-                setInvoices(prev => rawList.map((inv: any) => {
-                  const existing = prev.find(p => p.id === inv.id);
-                  const isPaid = existing && ((existing.status || "").toLowerCase() === "paid" || (existing.payment_status || "").toLowerCase() === "paid");
-                  return isPaid
-                    ? { ...inv, status: "paid" as any, payment_status: "PAID", paid_amount: inv.total_amount || inv.amount, pending_amount: 0 }
-                    : inv;
-                }));
+                setInvoices(rawList);
               }
             }).catch(() => {});
-            setViewingInvoice(null);
           } catch (err: any) {
-            toast.error(err?.message || "Failed to update status", { id: t });
+            toast.error(err?.message || "Failed to mark invoice as paid", { id: t });
           }
         }}
         onDownloadPDF={handleDownloadItemPDF}

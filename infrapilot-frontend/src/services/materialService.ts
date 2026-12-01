@@ -118,6 +118,7 @@ const REVERSE_CANCELLATION_DOC_TYPE_MAP: Record<string, "PO" | "INWARD" | "OUTWA
 };
 
 let cachedCompanyId: number | null = null;
+let cachedCompanyToken: string | null = null;
 let reportViewDeniedToken: string | null = null;
 
 const decodeJwtPayload = (token: string): Record<string, any> | null => {
@@ -132,47 +133,75 @@ const decodeJwtPayload = (token: string): Record<string, any> | null => {
   }
 };
 
+const getStoredAuthInfo = (): { token: string | null; user: any } => {
+  try {
+    const stored = localStorage.getItem("infrapilot_user");
+    if (!stored) return { token: null, user: null };
+    const user = JSON.parse(stored);
+    const token =
+      (typeof user?.token === "string" && user.token) ||
+      user?.token?.access_token ||
+      user?.access_token ||
+      user?.data?.token?.access_token ||
+      user?.data?.access_token ||
+      null;
+    return { token: typeof token === "string" ? token : null, user };
+  } catch {
+    return { token: null, user: null };
+  }
+};
+
 const resolveCompanyId = async (explicitCompanyId?: number): Promise<number> => {
   if (explicitCompanyId && Number(explicitCompanyId) > 0) {
     return Number(explicitCompanyId);
   }
+
+  const { token, user } = getStoredAuthInfo();
+  if (cachedCompanyToken !== token) {
+    cachedCompanyId = null;
+    cachedCompanyToken = token;
+  }
+
   if (cachedCompanyId && cachedCompanyId > 0) {
     return cachedCompanyId;
   }
 
-  try {
-    const stored = localStorage.getItem("infrapilot_user");
-    if (stored) {
-      const user = JSON.parse(stored);
-      const fromUser = user?.company_id ?? user?.tenant_id ?? user?.data?.company_id ?? user?.data?.tenant_id;
-      if (fromUser && Number(fromUser) > 0) {
-        cachedCompanyId = Number(fromUser);
-        return cachedCompanyId;
-      }
-      const token =
-        (typeof user?.token === "string" && user.token) ||
-        user?.token?.access_token ||
-        user?.access_token ||
-        user?.data?.token?.access_token ||
-        user?.data?.access_token;
-      if (typeof token === "string") {
-        const claims = decodeJwtPayload(token);
-        const fromClaims = claims?.company_id ?? claims?.tenant_id;
-        if (fromClaims && Number(fromClaims) > 0) {
-          cachedCompanyId = Number(fromClaims);
-          return cachedCompanyId;
-        }
-      }
+  // Prefer JWT claims first because backend enforces Cross-company check against JWT company_id
+  if (token) {
+    const claims = decodeJwtPayload(token);
+    const fromClaims = claims?.company_id ?? claims?.tenant_id;
+    if (fromClaims && Number(fromClaims) > 0) {
+      cachedCompanyId = Number(fromClaims);
+      return cachedCompanyId;
     }
-  } catch {
-    // ignore storage/JWT parse errors
+  }
+
+  if (user) {
+    const fromUser = user?.company_id ?? user?.tenant_id ?? user?.data?.company_id ?? user?.data?.tenant_id;
+    if (fromUser && Number(fromUser) > 0) {
+      cachedCompanyId = Number(fromUser);
+      return cachedCompanyId;
+    }
   }
 
   try {
-    const meRes = await api.get<any>("/users/me");
-    const meCompanyId = meRes?.data?.company_id ?? meRes?.data?.tenant_id;
+    const meRes = await api.get<any>("/users/me", { skipCache: true } as any);
+    const meData = meRes?.data?.data ?? meRes?.data;
+    const meCompanyId = meData?.company_id ?? meData?.tenant_id ?? meData?.company?.id;
     if (meCompanyId && Number(meCompanyId) > 0) {
       cachedCompanyId = Number(meCompanyId);
+      return cachedCompanyId;
+    }
+  } catch {
+    // ignore /users/me errors
+  }
+
+  try {
+    const compRes = await api.get<any>("/settings/company", { skipCache: true } as any);
+    const compData = compRes?.data?.data ?? compRes?.data;
+    const settingsCompanyId = compData?.company_id;
+    if (settingsCompanyId && Number(settingsCompanyId) > 0) {
+      cachedCompanyId = Number(settingsCompanyId);
       return cachedCompanyId;
     }
   } catch {
@@ -2060,6 +2089,9 @@ export const materialService = {
     if (endpoint.includes("batch-inventory") && !cleanParams.project_id) {
       return { items: [], records: [] };
     }
+    if (endpoint.includes("movement-register") && !cleanParams.material_id) {
+      return { items: [], records: [] };
+    }
 
     try {
       const response = await api.get<any>(endpoint, { params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined });
@@ -2325,66 +2357,102 @@ export const materialService = {
 
   async getCompanyOptions(): Promise<Array<{ id: number; name: string }>> {
     const map = new Map<number, string>();
-    const addEntry = (idVal: any, nameVal: any) => {
+    const addEntry = (idVal: any, nameVal: any, overwriteFallback = false) => {
       const cid = Number(idVal);
       const cname = typeof nameVal === "string" ? nameVal.trim() : "";
-      if (cid > 0 && cname && !map.has(cid)) {
-        map.set(cid, cname);
+      if (cid > 0 && cname) {
+        const existing = map.get(cid);
+        if (!existing || (overwriteFallback && existing.startsWith("Company #"))) {
+          map.set(cid, cname);
+        }
       }
     };
 
-    try {
-      const compRes = await api.get<any>("/settings/company");
-      const raw = compRes?.data?.data ?? compRes?.data;
-      const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const activeCompanyId = await resolveCompanyId();
+
+    const [superCompaniesRes, meRes, compRes] = await Promise.allSettled([
+      api.get<any>("/superadmin/companies", { params: { skip: 0, limit: 100 }, skipCache: true } as any),
+      api.get<any>("/users/me", { skipCache: true } as any),
+      api.get<any>("/settings/company", { skipCache: true } as any),
+    ]);
+
+    // 1. Live list of all active backend companies (if accessible)
+    if (superCompaniesRes.status === "fulfilled") {
+      const raw = superCompaniesRes.value?.data?.items ?? superCompaniesRes.value?.data?.data ?? superCompaniesRes.value?.data;
+      const list = Array.isArray(raw) ? raw : [];
       for (const c of list) {
-        addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name);
+        if (c?.is_active === false) continue;
+        addEntry(c?.id ?? c?.company_id, c?.name ?? c?.company_name);
       }
-    } catch {
-      // ignore settings/company fetch errors
     }
 
-    try {
-      const rawUser = localStorage.getItem("infrapilot_user");
-      if (rawUser) {
-        const u = JSON.parse(rawUser);
-        const companies = u?.companies ?? u?.data?.companies;
-        if (Array.isArray(companies)) {
-          for (const c of companies) addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name);
-        }
-        addEntry(
-          u?.company_id ?? u?.tenant_id ?? u?.company?.id ?? u?.data?.company_id,
-          u?.company_name ?? u?.company?.name ?? u?.tenant_name ?? u?.data?.company_name
-        );
+    // 2. Current user's profile & assigned companies
+    let meCompanyId = activeCompanyId;
+    if (meRes.status === "fulfilled") {
+      const d = meRes.value?.data?.data ?? meRes.value?.data;
+      const resolvedMeCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
+      if (resolvedMeCid > 0) {
+        meCompanyId = resolvedMeCid;
+        cachedCompanyId = resolvedMeCid;
       }
-    } catch {
-      // ignore storage errors
-    }
-
-    try {
-      const meRes = await api.get<any>("/users/me");
-      const d = meRes?.data?.data ?? meRes?.data;
       const companies = d?.companies;
       if (Array.isArray(companies)) {
-        for (const c of companies) addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name);
+        for (const c of companies) {
+          if (c?.is_active === false) continue;
+          addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name, true);
+        }
       }
-      addEntry(
-        d?.company_id ?? d?.tenant_id ?? d?.company?.id,
-        d?.company_name ?? d?.company?.name ?? d?.tenant_name
-      );
-    } catch {
-      // ignore /users/me errors
+      if (resolvedMeCid > 0) {
+        addEntry(
+          resolvedMeCid,
+          d?.company_name ?? d?.company?.name ?? d?.tenant_name ?? `Company #${resolvedMeCid}`
+        );
+      }
     }
 
-    if (map.size === 0) {
-      const cid = await resolveCompanyId();
-      if (cid > 0) map.set(cid, `Company #${cid}`);
-    } else {
-      const firstId = Array.from(map.keys())[0];
-      if (firstId > 0) cachedCompanyId = firstId;
+    // 3. Company settings (NOTE: CompanySettingsOut.id is the settings row PK, NOT company_id!)
+    if (compRes.status === "fulfilled") {
+      const raw = compRes.value?.data?.data ?? compRes.value?.data;
+      const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      for (const c of list) {
+        const cid = Number(c?.company_id ?? 0) || meCompanyId;
+        addEntry(cid, c?.company_name ?? c?.name, true);
+      }
     }
 
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+    // 4. Local user fallback only if backend calls yielded nothing for active company
+    if (map.size === 0 || (meCompanyId > 0 && !map.has(meCompanyId))) {
+      const { user } = getStoredAuthInfo();
+      if (user) {
+        const companies = user?.companies ?? user?.data?.companies;
+        if (Array.isArray(companies)) {
+          for (const c of companies) {
+            if (c?.is_active === false) continue;
+            addEntry(c?.id ?? c?.company_id, c?.company_name ?? c?.name, true);
+          }
+        }
+        const fallbackCid = Number(user?.company_id ?? user?.tenant_id ?? user?.company?.id ?? user?.data?.company_id ?? meCompanyId);
+        if (fallbackCid > 0) {
+          addEntry(
+            fallbackCid,
+            user?.company_name ?? user?.company?.name ?? user?.tenant_name ?? user?.data?.company_name ?? `Company #${fallbackCid}`
+          );
+        }
+      }
+    }
+
+    if (map.size === 0 && meCompanyId > 0) {
+      map.set(meCompanyId, `Company #${meCompanyId}`);
+    }
+
+    const entries = Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+    // Keep the logged-in user's own company first so modals pre-select the authorized company_id
+    entries.sort((a, b) => {
+      if (a.id === meCompanyId && b.id !== meCompanyId) return -1;
+      if (b.id === meCompanyId && a.id !== meCompanyId) return 1;
+      return a.name.localeCompare(b.name);
+    });
+    return entries;
   },
 
   // 19. POST /api/v1/materials/ai-recommendation

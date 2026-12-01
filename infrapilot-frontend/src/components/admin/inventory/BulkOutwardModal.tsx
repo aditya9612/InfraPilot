@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import { Layers, X, AlertTriangle, Upload, CheckCircle2, Loader2 } from "lucide-react";
-import api from "../../../services/api";
 import type { Material, CreateOutwardPayload, BulkOutwardPreviewRow } from "../../../types/material";
 import { materialService } from "../../../services/materialService";
 
@@ -27,7 +26,7 @@ const BulkOutwardModal: React.FC<BulkOutwardModalProps> = ({
 }) => {
   const [step, setStep] = useState<"preview" | "commit">(initialStep);
   const [companyId, setCompanyId] = useState<number>(0);
-  const [companyName, setCompanyName] = useState<string>("");
+  const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewRows, setPreviewRows] = useState<BulkOutwardPreviewRow[]>([]);
   const [importToken, setImportToken] = useState<string>(sharedImportToken || "");
@@ -45,32 +44,13 @@ const BulkOutwardModal: React.FC<BulkOutwardModalProps> = ({
     setPreviewErrors([]);
     setImportToken(sharedImportToken || "");
 
-    let cid = 0;
-    let cname = "";
-    try {
-      const raw = localStorage.getItem("infrapilot_user");
-      if (raw) {
-        const u = JSON.parse(raw);
-        cid = Number(u?.company_id ?? u?.tenant_id ?? u?.data?.company_id ?? 0);
-        cname = u?.company_name || u?.company?.name || u?.tenant_name || u?.data?.company_name || "";
-      }
-    } catch {
-      // ignore storage errors
-    }
-    if (cid > 0) setCompanyId(cid);
-    if (cname) setCompanyName(cname);
-    if (!cid || !cname) {
-      api
-        .get<any>("/users/me")
-        .then((res) => {
-          const d = res?.data;
-          const fetchedCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
-          const fetchedCname = d?.company_name || d?.company?.name || d?.tenant_name || "";
-          if (fetchedCid > 0) setCompanyId(fetchedCid);
-          if (fetchedCname) setCompanyName(fetchedCname);
-        })
-        .catch(() => {});
-    }
+    let active = true;
+    materialService.getCompanyOptions().then((opts) => {
+      if (!active) return;
+      setCompanyOptions(opts);
+      if (opts.length > 0) setCompanyId(opts[0].id);
+    });
+    return () => { active = false; };
   }, [isOpen, initialStep, sharedImportToken]);
 
   if (!isOpen) return null;
@@ -176,12 +156,18 @@ const BulkOutwardModal: React.FC<BulkOutwardModalProps> = ({
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                     Company
                   </label>
-                  <input
-                    type="text"
-                    readOnly
-                    value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
-                    className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed outline-none"
-                  />
+                  <select
+                    value={companyId || ""}
+                    onChange={(e) => setCompanyId(Number(e.target.value))}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+                  >
+                    <option value="">Select Company</option>
+                    {companyOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* 2. file */}
@@ -317,12 +303,18 @@ const BulkOutwardModal: React.FC<BulkOutwardModalProps> = ({
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                     Company
                   </label>
-                  <input
-                    type="text"
-                    readOnly
-                    value={companyName || (companyId ? `Active Company (${companyId})` : "Auto-detected Company")}
-                    className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed outline-none"
-                  />
+                  <select
+                    value={companyId || ""}
+                    onChange={(e) => setCompanyId(Number(e.target.value))}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+                  >
+                    <option value="">Select Company</option>
+                    {companyOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

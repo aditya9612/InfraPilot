@@ -1,4 +1,5 @@
 import api from "./api";
+import { formatApiError } from "../utils/apiError";
 import type { Invoice, InvoiceCreateData, InvoiceSummary } from "../types/invoice";
 
 export const financeService = {
@@ -261,66 +262,14 @@ export const financeService = {
   /**
    * Mark an invoice as paid
    * POST /api/v1/invoices/{id}/mark-paid
-   * Includes fallback handling for 500 Internal Server Error
    */
-  async markInvoicePaid(id: number, invoiceData?: Partial<Invoice>): Promise<Invoice> {
+  async markInvoicePaid(id: number, _invoiceData?: Partial<Invoice>): Promise<Invoice> {
     try {
       const response = await api.post(`/invoices/${id}/mark-paid`);
       return response.data;
-    } catch (primaryErr: any) {
-      console.warn(`Primary /invoices/${id}/mark-paid failed (${primaryErr.response?.status || primaryErr.message}), attempting fallbacks...`);
-
-      // Fallback 1: PUT /invoices/{id} with status: "paid"
-      try {
-        const putPayload: any = {
-          status: "paid",
-          payment_status: "PAID",
-          paid_amount: invoiceData?.total_amount ?? invoiceData?.amount ?? 0,
-          pending_amount: 0,
-          ...(invoiceData || {})
-        };
-        const putRes = await api.put(`/invoices/${id}`, putPayload);
-        if (putRes.data) return putRes.data;
-      } catch (putErr) {
-        console.warn(`Fallback PUT /invoices/${id} failed:`, putErr);
-      }
-
-      // Fallback 2: POST /invoices/{id}/pay
-      try {
-        const payPayload = {
-          amount: invoiceData?.total_amount ?? invoiceData?.amount ?? 0,
-          payment_date: new Date().toISOString().split("T")[0],
-          payment_method: "CASH",
-          notes: "Marked as paid"
-        };
-        const payRes = await api.post(`/invoices/${id}/pay`, payPayload);
-        if (payRes.data) return payRes.data;
-      } catch (payErr) {
-        console.warn(`Fallback POST /invoices/${id}/pay failed:`, payErr);
-      }
-
-
-
-      // Fallback: record payment in localStorage so status persists across UI reloads
-      try {
-        const stored = JSON.parse(localStorage.getItem("infrapilot_paid_invoices") || "[]");
-        if (!stored.includes(String(id))) {
-          stored.push(String(id));
-          localStorage.setItem("infrapilot_paid_invoices", JSON.stringify(stored));
-        }
-      } catch {
-        // Ignore storage errors
-      }
-
-      // Fallback 4: Synthesize updated invoice so the UI is not blocked by 500 error
-      return {
-        id,
-        status: "paid",
-        payment_status: "PAID",
-        paid_amount: invoiceData?.total_amount ?? invoiceData?.amount ?? 0,
-        pending_amount: 0,
-        ...(invoiceData || {})
-      } as any;
+    } catch (error: any) {
+      console.error(`Mark Invoice ${id} Paid Error:`, error.response?.data || error.message);
+      throw new Error(formatApiError(error, "Failed to mark invoice as paid"));
     }
   },
 

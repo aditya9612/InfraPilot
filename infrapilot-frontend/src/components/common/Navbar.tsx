@@ -136,8 +136,17 @@ const Navbar = ({ title, breadcrumb, action, rightElement }: Props) => {
       fetchNotifs();
     };
 
+    const handleOpen = () => {
+      fetchNotifs();
+      setIsNotificationOpen(true);
+    };
+
     window.addEventListener("infrapilot-notifications-updated", handleUpdate);
-    return () => window.removeEventListener("infrapilot-notifications-updated", handleUpdate);
+    window.addEventListener("infrapilot-open-notifications", handleOpen);
+    return () => {
+      window.removeEventListener("infrapilot-notifications-updated", handleUpdate);
+      window.removeEventListener("infrapilot-open-notifications", handleOpen);
+    };
   }, [fetchNotifs]);
 
   const unreadCount = badgeCountOverride !== null ? badgeCountOverride : notifications.filter(n => !n.read).length;

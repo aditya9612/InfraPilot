@@ -122,6 +122,7 @@ const MaterialReceiptPage = () => {
     const [purchaseForm, setPurchaseForm] = useState<any>({ quantity: 0, rate: 0, project_id: 1, supplier_id: 0, boq_item_id: undefined });
     const [supplierForm, setSupplierForm] = useState<Partial<Supplier>>({});
     const [poForm, setPoForm] = useState<Partial<PurchaseOrder>>({});
+    const [poOverrunRequired, setPoOverrunRequired] = useState(false);
 
     // Fetch Methods
     const fetchMaterials = async (pId: number = projectId) => {
@@ -558,13 +559,33 @@ const MaterialReceiptPage = () => {
             return;
         }
 
+        if (poOverrunRequired && !poForm.overrun_reason?.trim()) {
+            setFormNotification({ type: 'error', message: 'BOQ budget / BOM limit exceeded. Please enter Overrun Reason before saving.', fields: ["Overrun Reason"] });
+            return;
+        }
+
+        const poPayload = {
+            ...poForm,
+            overrun_reason: poForm.overrun_reason?.trim() || null,
+        };
+
         setIsSubmitting(true);
         try {
-            if (selectedPO) await materialService.updatePurchaseOrder(selectedPO.id, poForm);
-            else await materialService.createPurchaseOrder({ ...poForm, project_id: poForm.project_id || projectId || 1, supplier_id: poForm.supplier_id!, material_id: poForm.material_id!, quantity: poForm.quantity!, rate: poForm.rate! });
+            if (selectedPO) await materialService.updatePurchaseOrder(selectedPO.id, poPayload);
+            else await materialService.createPurchaseOrder({ ...poPayload, project_id: poForm.project_id || projectId || 1, supplier_id: poForm.supplier_id!, material_id: poForm.material_id!, quantity: poForm.quantity!, rate: poForm.rate! });
             toast.success(selectedPO ? "PO updated!" : "Purchase Order created!");
+            setPoOverrunRequired(false);
             setIsPOModalOpen(false); fetchPOs();
-        } catch (error: any) { toast.error(getApiErrorMessage(error, "Operation failed")); }
+        } catch (error: any) {
+            const msg = getApiErrorMessage(error, "Operation failed");
+            if (/exceeds remaining boq|boq budget|boq bom|overrun_reason|overrun reason/i.test(msg)) {
+                setPoOverrunRequired(true);
+                setFormNotification({ type: 'error', message: msg, fields: ["Overrun Reason"] });
+            } else {
+                setFormNotification({ type: 'error', message: msg });
+            }
+            toast.error(msg);
+        }
         finally { setIsSubmitting(false); }
     };
 
@@ -653,7 +674,9 @@ const MaterialReceiptPage = () => {
                         <button onClick={() => {
                             setSelectedPO(null);
                             const defaultPid = projectId || (projectsList.length > 0 ? projectsList[0].id : undefined);
-                            setPoForm({ project_id: defaultPid });
+                            setPoForm({ project_id: defaultPid, overrun_reason: "" });
+                            setPoOverrunRequired(false);
+                            setFormNotification(null);
                             if (defaultPid) {
                                 fetchMaterials(defaultPid);
                                 fetchSuppliers(defaultPid);
@@ -895,7 +918,14 @@ const MaterialReceiptPage = () => {
                                                 </tr>
                                             )) : paginatedPOs.map(p => (
                                                 <tr key={p.id} className="hover:bg-slate-50/50">
-                                                    <td className="px-6 py-4 text-sm font-bold text-slate-800">{p.material_name}</td>
+                                                    <td className="px-6 py-4 text-sm font-bold text-slate-800">
+                                                        <div>{p.material_name}</div>
+                                                        {p.overrun_reason && (
+                                                            <span className="inline-block mt-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold max-w-[240px] truncate" title={p.overrun_reason}>
+                                                                Overrun: {p.overrun_reason}
+                                                            </span>
+                                                        )}
+                                                    </td>
                                                     <td className="px-6 py-4 text-sm font-medium text-slate-700">
                                                         {(p as any).project_name || projectsList.find(pr => Number(pr.id) === Number(p.project_id))?.project_name || (p.project_id ? `Project #${p.project_id}` : '-')}
                                                     </td>
@@ -917,7 +947,7 @@ const MaterialReceiptPage = () => {
                                                                     setIsViewPOOpen(true);
                                                                 } catch (e) { toast.error("Failed to load PO details"); }
                                                             }} className="p-1.5 text-slate-400 hover:text-primary rounded-lg" title="View PO"><Eye className="w-4 h-4" /></button>
-                                                            <button onClick={() => { setSelectedPO(p); setPoForm(p); setIsPOModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg"><Edit2 className="w-4 h-4" /></button>
+                                                            <button onClick={() => { setSelectedPO(p); setPoForm({ ...p, overrun_reason: p.overrun_reason || "" }); setPoOverrunRequired(false); setFormNotification(null); setIsPOModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg"><Edit2 className="w-4 h-4" /></button>
                                                             <button onClick={() => { setDeleteTarget({ type: 'po', id: p.id }); setIsDeleteModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                                                         </div>
                                                     </td>
@@ -1784,6 +1814,22 @@ const MaterialReceiptPage = () => {
                                     {formatINR((poForm.quantity || 0) * (poForm.rate || 0))}
                                 </span>
                             </div>
+
+                            <div className="md:col-span-2">
+                                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 ml-1">
+                                    Overrun Reason {poOverrunRequired ? <span className="text-rose-500">* (Required for BOQ Overrun)</span> : <span className="text-slate-400 font-normal normal-case">(Optional)</span>}
+                                </label>
+                                <textarea
+                                    rows={2}
+                                    maxLength={500}
+                                    required={poOverrunRequired}
+                                    value={poForm.overrun_reason || ""}
+                                    onChange={e => setPoForm({ ...poForm, overrun_reason: e.target.value })}
+                                    className={`w-full min-w-0 px-4 py-2.5 text-slate-800 text-sm font-semibold rounded-xl outline-none transition-all placeholder:text-slate-400 shadow-sm ${poOverrunRequired ? "bg-amber-50 border border-amber-400 ring-2 ring-amber-200" : "bg-white border border-slate-300 hover:border-slate-400 focus:border-purple-600 focus:ring-2 focus:ring-purple-500/20"}`}
+                                    placeholder={poOverrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit (max 500 chars)..." : "Optional reason if exceeding BOQ budget / BOM limit"}
+                                />
+                                {formNotification?.fields?.includes("Overrun Reason") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED FOR BOQ OVERRUN</p>}
+                            </div>
                         </div>
                     </div>
                 </form>
@@ -1820,6 +1866,13 @@ const MaterialReceiptPage = () => {
                                 </span>
                             </div>
                         </div>
+
+                        {selectedPO.overrun_reason && (
+                            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                                <p className="text-[10px] font-black text-amber-900 uppercase tracking-wider">BOQ Budget / BOM Overrun Reason</p>
+                                <p className="text-sm font-semibold text-amber-950 mt-1">{selectedPO.overrun_reason}</p>
+                            </div>
+                        )}
 
                         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-4">
                             <h4 className="text-sm font-bold text-slate-800 border-b border-slate-50 pb-2">Order Specifics</h4>

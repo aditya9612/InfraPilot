@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import Modal from "../common/Modal";
 import type { Invoice } from "../../types/invoice";
 import type { Project } from "../../types/project";
@@ -10,7 +10,7 @@ interface InvoiceDetailsModalProps {
   invoice: Invoice | null;
   projects: Project[];
   owners?: Owner[];
-  onMarkPaid: (id: number) => void;
+  onMarkPaid: (id: number) => void | Promise<void>;
   onDownloadPDF: (id: number) => void;
   onSendInvoice?: (id: number) => void;
 }
@@ -25,17 +25,32 @@ const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
   onDownloadPDF,
   onSendInvoice,
 }) => {
+  const [isMarkingPaid, setIsMarkingPaid] = useState(false);
+
   if (!invoice) return null;
 
   const project = projects.find((p) => p.id === invoice.project_id);
   const owner = owners.find((o) => String(o.id) === String(invoice.owner_id));
   // quotation removed as it is not used in the UI directly
 
-  const statusColors = {
+  const statusKey = String(invoice.status || (invoice as any).payment_status || "pending").toLowerCase();
+  const isPaid = statusKey === "paid";
+
+  const statusColors: Record<string, string> = {
     pending: "bg-amber-100 text-amber-600 border-amber-200",
     paid: "bg-emerald-100 text-emerald-600 border-emerald-200",
     overdue: "bg-rose-100 text-rose-600 border-rose-200",
     cancelled: "bg-slate-100 text-slate-600 border-slate-200",
+  };
+
+  const handleMarkPaidClick = async () => {
+    if (isMarkingPaid) return;
+    setIsMarkingPaid(true);
+    try {
+      await onMarkPaid(invoice.id);
+    } finally {
+      setIsMarkingPaid(false);
+    }
   };
 
   return (
@@ -60,7 +75,7 @@ const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
                 INV-{String(invoice.id).padStart(3, "0")}
               </h2>
               <span
-                className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border ${statusColors[invoice.status]}`}
+                className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border ${statusColors[statusKey] || statusColors.pending}`}
               >
                 {invoice.status}
               </span>
@@ -233,12 +248,14 @@ const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
 
         {/* Footer Actions */}
         <div className="flex items-center justify-end gap-3 pt-8 border-t border-slate-100">
-          {invoice.status !== "paid" && (
+          {!isPaid && (
             <button
-              onClick={() => onMarkPaid(invoice.id)}
-              className="px-8 py-3 bg-emerald-500 text-white rounded-2xl text-sm font-black shadow-lg shadow-emerald-100 hover:bg-emerald-600 transition-all active:scale-95"
+              type="button"
+              onClick={handleMarkPaidClick}
+              disabled={isMarkingPaid}
+              className="px-8 py-3 bg-emerald-500 text-white rounded-2xl text-sm font-black shadow-lg shadow-emerald-100 hover:bg-emerald-600 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Mark as Paid
+              {isMarkingPaid ? "Marking Paid..." : "Mark as Paid"}
             </button>
           )}
           {onSendInvoice && (

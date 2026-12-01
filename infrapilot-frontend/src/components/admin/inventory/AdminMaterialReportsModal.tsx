@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { FileSpreadsheet, FileText, X, BarChart3, RefreshCw, Cloud, Database } from "lucide-react";
 import toast from "react-hot-toast";
+import { formatApiError } from "../../../utils/apiError";
 import type {
   Material,
   PurchaseOrder,
@@ -154,11 +155,12 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     const selectedMatObj = uniqueMaterialOptions.find((m) => m.name === materialFilter);
     const activeDef = REPORT_DEFS.find((d) => d.key === selectedReport);
     return {
+      report_name: activeDef?.apiReportType,
       project_id: siteFilter === "all" ? undefined : Number(siteFilter),
       material_id: materialFilter === "all" ? undefined : selectedMatObj?.id,
-      date_from: dateFrom || undefined,
-      date_to: dateTo || undefined,
-      report_type: activeDef?.apiReportType,
+      movement_date: selectedReport === "daily_movement" && dateFrom ? dateFrom : undefined,
+      start_date: dateFrom ? `${dateFrom}T00:00:00` : undefined,
+      end_date: dateTo ? `${dateTo}T23:59:59` : undefined,
     };
   }, [siteFilter, materialFilter, dateFrom, dateTo, selectedReport, uniqueMaterialOptions]);
 
@@ -604,35 +606,59 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     };
   }, [apiRows, fallbackPayload, maskPrices, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap]);
 
+  const validateExportParams = (params: ReturnType<typeof buildQueryParams>): boolean => {
+    if (selectedReport === "batch_inventory" && !params.project_id) {
+      toast.error("Batch Inventory export requires selecting a Project Site.");
+      return false;
+    }
+    if (selectedReport === "material_lifecycle" && !params.material_id) {
+      toast.error("Movement Register export requires selecting a Material.");
+      return false;
+    }
+    return true;
+  };
+
   const handleExportExcel = async () => {
-    setIsExporting("excel");
     const params = buildQueryParams();
+    if (!validateExportParams(params)) return;
+    setIsExporting("excel");
     try {
       await materialService.exportInventoryReportExcelApi(
         params,
-        `${reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.xlsx`
+        `${params.report_name || reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.xlsx`
       );
       toast.success("Excel downloaded successfully!");
-    } catch {
-      materialService.exportAdminReportExcel(reportPayload.title, reportPayload.columns, reportPayload.rows);
-      toast.success("Excel exported!");
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status && status >= 400 && status < 500) {
+        toast.error(formatApiError(err, "Failed to export Excel report."));
+      } else {
+        materialService.exportAdminReportExcel(reportPayload.title, reportPayload.columns, reportPayload.rows);
+        toast.success("Excel exported!");
+      }
     } finally {
       setIsExporting(null);
     }
   };
 
   const handleExportPdf = async () => {
-    setIsExporting("pdf");
     const params = buildQueryParams();
+    if (!validateExportParams(params)) return;
+    setIsExporting("pdf");
     try {
       await materialService.exportInventoryReportPdfApi(
         params,
-        `${reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.pdf`
+        `${params.report_name || reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.pdf`
       );
       toast.success("PDF downloaded successfully!");
-    } catch {
-      materialService.exportAdminReportPdf(reportPayload.title, scopeLabel, reportPayload.columns, reportPayload.rows);
-      toast.success("PDF exported!");
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status && status >= 400 && status < 500) {
+        toast.error(formatApiError(err, "Failed to export PDF report."));
+      } else {
+        materialService.exportAdminReportPdf(reportPayload.title, scopeLabel, reportPayload.columns, reportPayload.rows);
+        toast.success("PDF exported!");
+      }
     } finally {
       setIsExporting(null);
     }
@@ -740,6 +766,16 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                 >
                   <RefreshCw className={`w-4 h-4 ${isLoadingApi ? "animate-spin text-primary" : ""}`} />
                 </button>
+                {selectedReport === "batch_inventory" && siteFilter === "all" && (
+                  <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                    Select a Project Site (required)
+                  </span>
+                )}
+                {selectedReport === "material_lifecycle" && materialFilter === "all" && (
+                  <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                    Select a Material (required)
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
