@@ -47,7 +47,7 @@ const ApprovalDetailsModal: React.FC<ApprovalDetailsModalProps> = ({
             resolvedName = detail?.item_name || `#${id}`;
             setEntityDetails(detail); // Keep for backwards compatibility
           } else if (type === "document") {
-            const res = await documentService.listDocuments({ limit: 1000 });
+            const res = await documentService.listDocuments({ limit: 100 });
             const docs = Array.isArray(res) ? res : (res as any).items || [];
             const doc = docs.find((d: any) => d.id === id);
             if (doc) resolvedName = doc.title || `#${id}`;

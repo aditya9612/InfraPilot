@@ -177,10 +177,6 @@ const ManagerDocumentsPage = () => {
                         .then(res => { rawAccumulator.push(...(Array.isArray(res) ? res : [])); })
                         .catch(err => console.warn("getList failed:", err)),
 
-                    drawingService.getLatest(Number(selectedProjectId), {})
-                        .then(res => { rawAccumulator.push(...(Array.isArray(res) ? res : [])); })
-                        .catch(err => console.warn("getLatest failed:", err)),
-
                     drawingService.getVersions(Number(selectedProjectId), { skip: 0, limit: 100 })
                         .then(res => { rawAccumulator.push(...(Array.isArray(res) ? res : [])); })
                         .catch(err => console.warn("getVersions failed:", err)),

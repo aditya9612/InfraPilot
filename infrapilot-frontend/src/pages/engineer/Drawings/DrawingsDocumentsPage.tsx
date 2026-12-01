@@ -210,19 +210,12 @@ const DrawingsDocumentsPage = () => {
             // 1. Fetch Drawings (List, Latest, Versions)
             if (typeFilter === "Drawings" || typeFilter === "All") {
                 const listParams = { project_id: activeProjectId, parent_id: currentParentId, limit: 50, offset: 0, latest_only: true };
-                const latestParams = { parent_id: currentParentId };
                 const versionParams = { parent_id: currentParentId, skip: 0, limit: 50 };
 
                 promises.push(
                     drawingService.getList(listParams)
                         .then(res => { versionsResult.value.push(...res); })
                         .catch(err => console.error("Failed getList:", err))
-                );
-
-                promises.push(
-                    drawingService.getLatest(activeProjectId, latestParams)
-                        .then(res => { versionsResult.value.push(...res); })
-                        .catch(err => console.error("Failed getLatest:", err))
                 );
                 
                 promises.push(

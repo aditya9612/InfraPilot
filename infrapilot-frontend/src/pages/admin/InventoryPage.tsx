@@ -291,18 +291,19 @@ const InventoryPage = () => {
   };
 
   const fetchExtendedModules = async (projFilter?: number) => {
-    const [inwData, outData, dailyData, ledgData, otpData, stockSumRes, lowAlertsRes, dailyVarRes, supStockRes, movRegRes] = await Promise.all([
-      materialService.listInwards(projFilter).catch(() => []),
-      materialService.listOutwards(projFilter).catch(() => []),
-      materialService.listDailyStocks(projFilter).catch(() => []),
-      materialService.getStockLedger(projFilter).catch(() => []),
+    const effectiveProjectId = projFilter || Number(localStorage.getItem('infrapilot_selected_project_id')) || undefined;
+    const [inwData, outData, dailyData, ledgData, otpData, stockSumRes, lowAlertsRes, dailyVarRes, supStockRes] = await Promise.all([
+      materialService.listInwards(effectiveProjectId).catch(() => []),
+      materialService.listOutwards(effectiveProjectId).catch(() => []),
+      materialService.listDailyStocks(effectiveProjectId).catch(() => []),
+      effectiveProjectId ? materialService.getStockLedger(effectiveProjectId).catch(() => []) : Promise.resolve([]),
       materialService.listPendingCancellations().catch(() => []),
-      materialService.getInventoryStockSummaryReport({ project_id: projFilter }).catch(() => null),
-      materialService.getInventoryLowStockAlertsReport({ project_id: projFilter }).catch(() => null),
-      materialService.getInventoryDailyStockVarianceReport({ project_id: projFilter }).catch(() => null),
-      materialService.getInventorySupplierStockReport({ project_id: projFilter }).catch(() => null),
-      materialService.getInventoryMovementRegisterReport({ project_id: projFilter }).catch(() => null),
+      materialService.getInventoryStockSummaryReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
+      materialService.getInventoryLowStockAlertsReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
+      materialService.getInventoryDailyStockVarianceReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
+      materialService.getInventorySupplierStockReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
     ]);
+    const movRegRes: any = null;
     setInwards(inwData);
     setOutwards(outData);
     setDailyStocks(dailyData);
@@ -356,7 +357,7 @@ const InventoryPage = () => {
         materialService.listMaterials().catch(() => []),
         materialService.getSuppliers().catch(() => []),
         materialService.listTransfers().catch(() => []),
-        materialService.getLogs({ project_id: 1 }).catch(() => []),
+        materialService.getLogs(inventoryProjectId !== "all" ? { project_id: Number(inventoryProjectId) } : {}).catch(() => []),
         masterService.getEntities("materials").catch(() => []),
         projectService.getProjects(100).catch(() => []),
       ]);
@@ -375,7 +376,6 @@ const InventoryPage = () => {
         map[p.id] = p.name || p.project_name;
       });
       setProjectMap(map);
-      await fetchExtendedModules();
     } catch (error) {
       console.error("Failed to fetch inventory data:", error);
       toast.error("Failed to sync inventory data.");

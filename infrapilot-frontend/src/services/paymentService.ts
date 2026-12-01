@@ -560,18 +560,46 @@ export const paymentService = {
                 queryParams = { ...queryParams, ...params };
             }
 
+            // Fallback to active/selected project from localStorage if project_id is not passed
+            if (!queryParams.project_id) {
+                const savedId = localStorage.getItem('infrapilot_selected_project_id') || localStorage.getItem('client_selected_project_id');
+                if (savedId && Number(savedId)) {
+                    queryParams.project_id = Number(savedId);
+                }
+            }
+
+            // Backend strictly requires query parameter project_id.
+            // If project_id is missing, return [] to prevent 422 Unprocessable Entity
+            if (!queryParams.project_id) {
+                return [];
+            }
+
+            if (queryParams.limit && Number(queryParams.limit) > 200) { queryParams.limit = 200; }
+            queryParams.project_id = Number(queryParams.project_id);
+
             let data: any = null;
             try {
-                if (queryParams.limit && Number(queryParams.limit) > 200) { queryParams.limit = 200; }
-            if (queryParams.project_id) { queryParams.project_id = Number(queryParams.project_id); }
-            const response = await api.get("client-payments/history", { params: queryParams });
+                const response = await api.get("client-payments/history", { params: queryParams });
                 data = response.data;
-            } catch {
-                // Ignore and try fallback
+            } catch (err: any) {
+                const status = err?.response?.status;
+                if (status === 422 || status === 404) {
+                    if (status === 404) {
+                        const pidStr = String(queryParams.project_id);
+                        if (localStorage.getItem('infrapilot_selected_project_id') === pidStr) {
+                            localStorage.removeItem('infrapilot_selected_project_id');
+                        }
+                        if (localStorage.getItem('client_selected_project_id') === pidStr) {
+                            localStorage.removeItem('client_selected_project_id');
+                        }
+                    }
+                    return [];
+                }
+                // Ignore and try fallback for non-404/non-422 errors
             }
 
             let items = Array.isArray(data) ? data : data?.items || data?.data || data?.history || [];
-            if (!items || items.length === 0) {
+            if ((!items || items.length === 0) && data === null) {
                 try {
                     const fallbackRes = await api.get("client-payments", { params: queryParams });
                     const fbData = fallbackRes.data;
@@ -593,12 +621,34 @@ export const paymentService = {
      * GET /api/v1/client-payments/history
      */
     async listClientPayments(params?: any): Promise<any[]> {
+        const queryParams: any = { ...params };
+        if (!queryParams.project_id) {
+            const savedId = localStorage.getItem('infrapilot_selected_project_id') || localStorage.getItem('client_selected_project_id');
+            if (savedId && Number(savedId)) {
+                queryParams.project_id = Number(savedId);
+            }
+        }
+        if (!queryParams.project_id) {
+            return [];
+        }
         try {
-            const queryParams: any = { ...params };
             const response = await api.get("client-payments/history", { params: queryParams });
             const data = response.data;
             return Array.isArray(data) ? data : data?.items || data?.data || data?.payments || data?.history || [];
-        } catch (err) {
+        } catch (err: any) {
+            const status = err?.response?.status;
+            if (status === 422 || status === 404) {
+                if (status === 404 && queryParams.project_id) {
+                    const pidStr = String(queryParams.project_id);
+                    if (localStorage.getItem('infrapilot_selected_project_id') === pidStr) {
+                        localStorage.removeItem('infrapilot_selected_project_id');
+                    }
+                    if (localStorage.getItem('client_selected_project_id') === pidStr) {
+                        localStorage.removeItem('client_selected_project_id');
+                    }
+                }
+                return [];
+            }
             console.error("Failed to fetch client payments list:", err);
             return [];
         }

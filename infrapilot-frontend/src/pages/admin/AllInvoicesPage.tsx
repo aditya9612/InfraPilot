@@ -124,17 +124,34 @@ const AllInvoicesPage = () => {
     const load = async () => {
       setIsLoading(true);
       try {
-        // Fetch invoices, projects, owners and payment history to accurately sync payment statuses
-        const [invData, projData, ownersRes, paymentHistory] = await Promise.all([
+        // Fetch invoices, projects, owners first so we can verify project_id before querying payment history
+        const [invData, projData, ownersRes] = await Promise.all([
           financeService.getInvoices(200).catch(() => []),
           projectService.getProjects(100, 0).catch(() => []),
           ownerService.getOwners().catch(() => []),
-          paymentService.getClientPaymentHistory().catch(() => [])
         ]);
 
         const projList = Array.isArray(projData)
           ? projData
           : projData.items || projData.data || [];
+
+        const savedProjId = localStorage.getItem('infrapilot_selected_project_id');
+        const isSavedValid = Boolean(savedProjId && projList.some((p: any) => String(p.id) === String(savedProjId)));
+        const validProjId = isSavedValid
+          ? Number(savedProjId)
+          : (projList.length > 0 ? Number(projList[0].id) : undefined);
+
+        if (savedProjId && !isSavedValid) {
+          if (validProjId) {
+            localStorage.setItem('infrapilot_selected_project_id', String(validProjId));
+          } else {
+            localStorage.removeItem('infrapilot_selected_project_id');
+          }
+        }
+
+        const paymentHistory = validProjId
+          ? await paymentService.getClientPaymentHistory(validProjId).catch(() => [])
+          : [];
 
         const paidInvIds = new Set<string>();
         const paidProjectIds = new Set<string>();

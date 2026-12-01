@@ -308,14 +308,8 @@ const LabourAttendancePage: React.FC = () => {
             // Fetch users to resolve names for self-checked-in engineers
             let allUsers: any[] = [];
             try {
-                let skip = 0;
-                while (true) {
-                    const userRes = await userService.getAllUsers(100, skip);
-                    const items = userRes.items || (userRes as any).data || (Array.isArray(userRes) ? userRes : []);
-                    allUsers.push(...items);
-                    if (items.length < 100) break;
-                    skip += 100;
-                }
+                const userRes = await userService.getAllUsers(100, 0);
+                allUsers = userRes.items || (userRes as any).data || (Array.isArray(userRes) ? userRes : []);
             } catch (err) {
                 console.error("Failed to fetch users for name resolution", err);
             }

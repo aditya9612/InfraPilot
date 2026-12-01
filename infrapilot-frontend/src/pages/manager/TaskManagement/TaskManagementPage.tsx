@@ -255,7 +255,7 @@ const TaskManagementPage = () => {
     const [userRolesMap, setUserRolesMap] = useState<Record<number, string>>({});
 
     useEffect(() => {
-        userService.getAllUsers(1000, 0).then((res: any) => {
+        userService.getAllUsers(100, 0).then((res: any) => {
             const users = Array.isArray(res) ? res : (res.items || res.data || res.users || []);
             const map: Record<number, string> = {};
             const rMap: Record<number, string> = {};
@@ -486,7 +486,7 @@ const TaskManagementPage = () => {
             let allUsers = allUsersList;
             if (!allUsers || allUsers.length === 0) {
                 try {
-                    const uRes = await userService.getAllUsers(500, 0);
+                    const uRes = await userService.getAllUsers(100, 0);
                     allUsers = Array.isArray(uRes) ? uRes : (uRes.items || uRes.data || uRes.users || []);
                 } catch (err) {
                     console.error("Failed to load users for pass modal", err);

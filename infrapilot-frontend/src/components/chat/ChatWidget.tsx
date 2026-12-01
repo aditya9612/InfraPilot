@@ -66,6 +66,7 @@ const ChatWidget: React.FC = () => {
     useEffect(() => {
         if (activeChatId && isOpen) {
             pollingRef.current = setInterval(async () => {
+                if (document.visibilityState !== 'visible') return;
                 try {
                     const msgs = await chatService.getMessages(activeChatId);
                     setMessages(msgs);

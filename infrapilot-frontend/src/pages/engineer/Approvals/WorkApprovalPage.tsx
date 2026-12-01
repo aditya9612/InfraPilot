@@ -127,8 +127,12 @@ const WorkApprovalPage = () => {
                 });
                 setUnassignedProjectNames(unassigned);
 
-                // 2. Fetch drawings to map drawingId -> projectId
-                const drawings = await drawingService.getList({ limit: 1000 });
+                // 2. Fetch drawings per allowed project to map drawingId -> projectId (project_id is required on /drawings)
+                const projectIdsForDrawings = Array.from(allowedIds);
+                const drawingLists = projectIdsForDrawings.length > 0
+                    ? await Promise.all(projectIdsForDrawings.slice(0, 5).map(pid => drawingService.getList({ project_id: pid, limit: 100 }).catch(() => [])))
+                    : [];
+                const drawings = drawingLists.flat();
                 const dMap: Record<number, number> = {};
                 (drawings || []).forEach((d: any) => {
                     if (d.id && d.project_id) {
@@ -138,7 +142,7 @@ const WorkApprovalPage = () => {
                 setDrawingProjectMap(dMap);
 
                 // 3. Fetch documents to map documentId -> projectId
-                const docsRes: any = await documentService.listDocuments({ limit: 1000 });
+                const docsRes: any = await documentService.listDocuments({ limit: 100 });
                 const docs = Array.isArray(docsRes) ? docsRes : (docsRes?.data || docsRes?.items || []);
                 const docMap: Record<number, number> = {};
                 (docs || []).forEach((doc: any) => {

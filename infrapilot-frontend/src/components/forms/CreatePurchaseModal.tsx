@@ -100,18 +100,10 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         if (isOpen) {
             resetForm();
 
-            // Load all available equipment recursively to bypass 100 limit
+            // Load equipment with clean single-batch fetch
             const fetchAssets = async () => {
-                let allEq: any[] = [];
-                let offset = 0;
-                while (true) {
-                    const res = await equipmentService.listEquipment({ limit: 100, offset }).catch(() => ({ items: [] }));
-                    const items = res.items || [];
-                    allEq = allEq.concat(items);
-                    if (items.length < 100) break;
-                    offset += 100;
-                }
-                setAssets(allEq);
+                const res = await equipmentService.listEquipment({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+                setAssets(res.items || []);
             };
             fetchAssets();
         }

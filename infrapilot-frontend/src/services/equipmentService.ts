@@ -366,47 +366,35 @@ export const equipmentService = {
     async listMaintenance(equipment_id?: number, params?: { project_id?: number }): Promise<MaintenanceItem[]> {
         const queryParams: any = { limit: 500 };
         if (equipment_id) {
-            try {
-                // Try the specific equipment route first
-                const response = await api.get<MaintenanceItem[]>(`/equipment/${equipment_id}/maintenance`, { params: queryParams });
-                let data = Array.isArray(response.data) ? response.data : ((response.data as any)?.items || []);
-                return data;
-            } catch (err) {
-                // Ignore and fall back to query params approach
-            }
             queryParams.equipment_id = equipment_id;
         }
 
         try {
-            const response = await api.get<MaintenanceItem[]>(`/equipment/maintenance`, { params: queryParams })
-                .catch(() => api.get<MaintenanceItem[]>(`/equipment/maintainance`, { params: queryParams }));
+            const response = await api.get<MaintenanceItem[]>(`/equipment/maintenance`, { params: queryParams });
             let data = Array.isArray(response.data) ? response.data : ((response.data as any)?.items || []);
             if (params?.project_id) {
                 data = data.filter((d: any) => d.project_id === params.project_id);
             }
             return data;
-        } catch (error) {
+        } catch {
             return []; // Return empty so Promise.all won't fail
         }
     },
 
     async getAllMaintenance(_params?: { project_id?: number }): Promise<MaintenanceItem[]> {
         try {
-            // First fetch the global list without project_id to avoid 422 errors, try correctly-spelled endpoint first
             const res = await api.get<any>('/equipment/maintenance', { params: { limit: 500 } })
-                .catch(() => api.get<any>('/equipment/maintainance', { params: { limit: 500 } }))
-                .catch(() => ({ data: [] })); // Swallow the 422 or 404 errors so fallback triggers
+                .catch(() => ({ data: [] }));
             let allMaint = Array.isArray(res.data) ? res.data : (res.data?.items || res.data?.data || []);
-            console.log("[DEBUG] allMaint extracted:", allMaint);
 
             if (allMaint.length === 0) {
-                console.log("[DEBUG] allMaint is empty, running fallback to fetch per equipment...");
-                const eqRes = await api.get<any>('/equipment', { params: { limit: 500 } });
-                const equipments = Array.isArray(eqRes.data) ? eqRes.data : (eqRes.data.items || []);
-                const maintPromises = equipments.map((eq: any) => this.listMaintenance(eq.id));
-                const maintResults = await Promise.all(maintPromises);
-                allMaint = maintResults.flat();
-                console.log("[DEBUG] fallback gathered maintenance items:", allMaint.length);
+                const eqRes = await api.get<any>('/equipment', { params: { limit: 100 } }).catch(() => ({ data: [] }));
+                const equipments = Array.isArray(eqRes.data) ? eqRes.data : (eqRes.data?.items || []);
+                if (equipments.length > 0) {
+                    const maintPromises = equipments.slice(0, 10).map((eq: any) => this.listMaintenance(eq.id));
+                    const maintResults = await Promise.all(maintPromises);
+                    allMaint = maintResults.flat();
+                }
             }
 
             // Removed broken project filtering as maintenance objects do not reliably have project_id attached to them; they use equipment_id.

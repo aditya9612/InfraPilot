@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ComposedChart,
@@ -231,10 +231,15 @@ const AdminDashboard = () => {
       const discipline = Array.isArray(data.discipline_progress) ? data.discipline_progress : [];
       setDisciplineProgress(discipline);
 
-      // System Critical Alerts: fetch true alerts only
-      const alertsData = await notificationService.getAlertsOnly();
-      const criticalOnes = alertsData.filter(n => n.type === "Alert" || n.type === "Approval").slice(0, 8);
-      setSystemAlerts(criticalOnes);
+      // System Critical Alerts: fetch true alerts in background (Non-blocking)
+      notificationService.getAlertsOnly()
+        .then((alertsData) => {
+          const criticalOnes = (alertsData || []).filter(n => n.type === "Alert" || n.type === "Approval").slice(0, 8);
+          setSystemAlerts(criticalOnes);
+        })
+        .catch((err) => {
+          console.warn("Non-blocking alerts fetch warning:", err?.message);
+        });
 
       // Activity / alerts feed from recent_activities
       const activities = Array.isArray(data.recent_activities) ? data.recent_activities : [];
@@ -273,16 +278,27 @@ const AdminDashboard = () => {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  // Immediately reflect project status changes made from Projects module or other tabs
+  const lastFocusFetchTimeRef = useRef<number>(0);
+
+  // Reflect project status changes & window focus with 30-second cooldown
   useEffect(() => {
     const handleStatusSync = () => {
       fetchDashboardData();
     };
+    const handleFocusSync = () => {
+      const now = Date.now();
+      // Cooldown: at least 30 seconds must pass before refetching on window focus
+      if (now - lastFocusFetchTimeRef.current < 30000) {
+        return;
+      }
+      lastFocusFetchTimeRef.current = now;
+      fetchDashboardData();
+    };
     window.addEventListener("project-status-updated", handleStatusSync);
-    window.addEventListener("focus", handleStatusSync);
+    window.addEventListener("focus", handleFocusSync);
     return () => {
       window.removeEventListener("project-status-updated", handleStatusSync);
-      window.removeEventListener("focus", handleStatusSync);
+      window.removeEventListener("focus", handleFocusSync);
     };
   }, [fetchDashboardData]);
 

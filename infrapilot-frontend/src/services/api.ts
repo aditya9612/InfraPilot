@@ -128,4 +128,114 @@ api.interceptors.response.use(
   },
 );
 
+
+// ─── In-Flight & Short-Lived GET Request Deduplication Cache ─────────────────
+interface CachedPromiseEntry {
+  promise: Promise<any>;
+  timestamp: number;
+}
+
+const inFlightGetCache = new Map<string, CachedPromiseEntry>();
+const DEDUPE_TTL_MS = 5000; // 5-second short-lived deduplication cache
+
+/**
+ * Generate a cache key from URL and params
+ */
+const createCacheKey = (url: string, config?: any): string => {
+  const cleanUrl = (url || "").replace(/^\//, "");
+  let paramsPart = "";
+  if (config?.params) {
+    try {
+      const sortedKeys = Object.keys(config.params).sort();
+      const sortedParams: Record<string, any> = {};
+      sortedKeys.forEach((k) => {
+        if (config.params[k] !== undefined && config.params[k] !== null) {
+          sortedParams[k] = config.params[k];
+        }
+      });
+      paramsPart = JSON.stringify(sortedParams);
+    } catch {
+      paramsPart = String(config.params);
+    }
+  }
+  return `GET:${cleanUrl}?${paramsPart}`;
+};
+
+/**
+ * Invalidate cached GET requests when a mutation occurs (POST, PUT, DELETE, PATCH)
+ */
+export const clearApiCache = (urlPattern?: string) => {
+  if (!urlPattern) {
+    inFlightGetCache.clear();
+    return;
+  }
+  const cleanPattern = urlPattern.replace(/^\//, "").split("?")[0].split("/")[0];
+  for (const key of inFlightGetCache.keys()) {
+    if (key.includes(cleanPattern)) {
+      inFlightGetCache.delete(key);
+    }
+  }
+};
+
+// Wrap api.get for seamless request deduplication
+const rawGet = api.get.bind(api);
+api.get = function <T = any, R = any, D = any>(url: string, config?: any): Promise<R> {
+  // If responseType is blob or buffer, or if explicitly requested to skip cache, bypass deduplication
+  if (config?.responseType === "blob" || config?.responseType === "arraybuffer" || config?.skipCache) {
+    return rawGet<T, R, D>(url, config);
+  }
+
+  const cacheKey = createCacheKey(url, config);
+  const now = Date.now();
+  const existing = inFlightGetCache.get(cacheKey);
+
+  if (existing && (now - existing.timestamp < DEDUPE_TTL_MS)) {
+    return existing.promise as Promise<R>;
+  }
+
+  const promise = rawGet<T, R, D>(url, config)
+    .then((response) => {
+      // Keep entry in cache until DEDUPE_TTL_MS expires, then clean up
+      setTimeout(() => {
+        if (inFlightGetCache.get(cacheKey)?.promise === promise) {
+          inFlightGetCache.delete(cacheKey);
+        }
+      }, DEDUPE_TTL_MS);
+      return response;
+    })
+    .catch((error) => {
+      // Remove immediately on error so retries can occur without waiting
+      inFlightGetCache.delete(cacheKey);
+      throw error;
+    });
+
+  inFlightGetCache.set(cacheKey, { promise, timestamp: now });
+  return promise as Promise<R>;
+} as typeof api.get;
+
+// Automatically invalidate matching GET cache on mutations
+const rawPost = api.post.bind(api);
+api.post = function <T = any, R = any, D = any>(url: string, data?: D, config?: any): Promise<R> {
+  clearApiCache(url);
+  return rawPost<T, R, D>(url, data, config);
+} as typeof api.post;
+
+const rawPut = api.put.bind(api);
+api.put = function <T = any, R = any, D = any>(url: string, data?: D, config?: any): Promise<R> {
+  clearApiCache(url);
+  return rawPut<T, R, D>(url, data, config);
+} as typeof api.put;
+
+const rawDelete = api.delete.bind(api);
+api.delete = function <T = any, R = any, D = any>(url: string, config?: any): Promise<R> {
+  clearApiCache(url);
+  return rawDelete<T, R, D>(url, config);
+} as typeof api.delete;
+
+const rawPatch = api.patch.bind(api);
+api.patch = function <T = any, R = any, D = any>(url: string, data?: D, config?: any): Promise<R> {
+  clearApiCache(url);
+  return rawPatch<T, R, D>(url, data, config);
+} as typeof api.patch;
+
 export default api;

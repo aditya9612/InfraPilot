@@ -83,13 +83,32 @@ export const clientPaymentService = {
         const p = parseParams(params);
         if (p.limit && Number(p.limit) > 200) { p.limit = 200; }
         if (p.project_id) { p.project_id = Number(p.project_id); }
+        if (!p.project_id) {
+            const savedId = localStorage.getItem('infrapilot_selected_project_id') || localStorage.getItem('client_selected_project_id');
+            if (savedId && Number(savedId)) {
+                p.project_id = Number(savedId);
+            }
+        }
+        if (!p.project_id) {
+            return [];
+        }
         console.log("GET /api/v1/client-payments/history", p);
         try {
             const response = await api.get("/client-payments/history", { params: p });
             return Array.isArray(response.data) ? response.data : (response.data.items || response.data.history || []);
         } catch (e: any) {
-            if (e.response?.status === 422) {
-                console.error("422 Validation Error on history:", JSON.stringify(e.response.data));
+            const status = e.response?.status;
+            if (status === 422 || status === 404) {
+                if (status === 404 && p.project_id) {
+                    const pidStr = String(p.project_id);
+                    if (localStorage.getItem('infrapilot_selected_project_id') === pidStr) {
+                        localStorage.removeItem('infrapilot_selected_project_id');
+                    }
+                    if (localStorage.getItem('client_selected_project_id') === pidStr) {
+                        localStorage.removeItem('client_selected_project_id');
+                    }
+                }
+                return [];
             }
             throw e;
         }
@@ -174,17 +193,43 @@ export const clientPaymentService = {
      */
     async listPayments(params?: any): Promise<{ items: ClientPayment[]; total: number }> {
         const p = parseParams(params);
-        console.log("GET /api/v1/client-payments/history", p);
-        const response = await api.get("/client-payments/history", { params: p });
-
-        let items = [];
-        if (Array.isArray(response.data)) {
-            items = response.data;
-        } else {
-            items = response.data.items || response.data.history || response.data.payments || [];
+        if (!p.project_id) {
+            const savedId = localStorage.getItem('infrapilot_selected_project_id') || localStorage.getItem('client_selected_project_id');
+            if (savedId && Number(savedId)) {
+                p.project_id = Number(savedId);
+            }
         }
+        if (!p.project_id) {
+            return { items: [], total: 0 };
+        }
+        console.log("GET /api/v1/client-payments/history", p);
+        try {
+            const response = await api.get("/client-payments/history", { params: p });
 
-        return { items, total: response.data.total || items.length };
+            let items = [];
+            if (Array.isArray(response.data)) {
+                items = response.data;
+            } else {
+                items = response.data.items || response.data.history || response.data.payments || [];
+            }
+
+            return { items, total: response.data.total || items.length };
+        } catch (e: any) {
+            const status = e.response?.status;
+            if (status === 422 || status === 404) {
+                if (status === 404 && p.project_id) {
+                    const pidStr = String(p.project_id);
+                    if (localStorage.getItem('infrapilot_selected_project_id') === pidStr) {
+                        localStorage.removeItem('infrapilot_selected_project_id');
+                    }
+                    if (localStorage.getItem('client_selected_project_id') === pidStr) {
+                        localStorage.removeItem('client_selected_project_id');
+                    }
+                }
+                return { items: [], total: 0 };
+            }
+            throw e;
+        }
     },
 
     /**

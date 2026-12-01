@@ -285,19 +285,10 @@ export const notificationService = {
                 // Determine if ID is virtual or numeric
                 const numericId = String(id).replace('sys-', '').replace('notif-', '');
                 if (!isNaN(Number(numericId))) {
-                    await Promise.allSettled([
-                        api.patch(`/notifications/${numericId}/read`),
-                        api.put(`/notifications/${numericId}/read`),
-                        api.patch(`/notifications/${numericId}`, { is_read: true }),
-                        api.put(`/notifications/${numericId}`, { is_read: true })
-                    ]);
+                    await api.put(`/notifications/${numericId}/read`).catch(() => {});
                 }
             } else if (source === "general" && !String(id).includes('proj-') && !String(id).includes('task-') && !String(id).includes('.')) {
-                await Promise.allSettled([
-                    api.patch(`/alerts/${id}/read`),
-                    api.put(`/alerts/${id}/read`),
-                    api.patch(`/alerts/${id}`, { is_read: true })
-                ]).catch(() => { });
+                await api.put(`/alerts/${id}/read`).catch(() => {});
                 const readIdsStr = localStorage.getItem('infrapilot_alerts_read_ids');
                 const readIds = readIdsStr ? JSON.parse(readIdsStr) : [];
                 if (!readIds.includes(String(id))) {
@@ -327,11 +318,8 @@ export const notificationService = {
             // Use bulk endpoint for system notifications
             const hasSystemNotifs = unread.some(n => n.source === 'system' || n.source === 'direct');
             if (hasSystemNotifs) {
-                await Promise.allSettled([
-                    api.patch('/notifications/read-all'),
-                    api.put('/notifications/read-all'),
-                ]).catch(e =>
-                    console.warn('PUT/PATCH /notifications/read-all failed:', e)
+                await api.put('/notifications/read-all').catch(e =>
+                    console.warn('PUT /notifications/read-all failed:', e)
                 );
             }
 

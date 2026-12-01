@@ -349,6 +349,7 @@ const ChatView: React.FC = () => {
     useEffect(() => {
         if (activeChatId) {
             pollingRef.current = setInterval(async () => {
+                if (document.visibilityState !== 'visible') return;
                 try {
                     const msgs = await chatService.getMessages(activeChatId);
                     setMessages(prev => {
@@ -386,7 +387,7 @@ const ChatView: React.FC = () => {
                         if (status) setUserStatus(status);
                     }
                 } catch { }
-            }, 1500);
+            }, 4000);
         }
         return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
     }, [activeChatId, myUserId, activeChat]);

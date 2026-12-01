@@ -125,16 +125,8 @@ const DocumentsPage = () => {
     project_id?: number | null;
   }): Promise<{ items: any[]; total: number }> => {
     const BATCH = 100;
-    let offset = 0;
-    const allItems: any[] = [];
-
-    while (true) {
-      const res = await documentService.listDocuments({ ...params, limit: BATCH, offset }) as any;
-      const items: any[] = Array.isArray(res) ? res : (res.items || res.data || []);
-      allItems.push(...items);
-      if (items.length < BATCH) break; // last page
-      offset += BATCH;
-    }
+    const res = await documentService.listDocuments({ ...params, limit: BATCH, offset: 0 }) as any;
+    const allItems: any[] = Array.isArray(res) ? res : (res.items || res.data || []);
 
     // Override the backend's potentially buggy meta.total with the actual physical count we retrieved
     return { items: allItems, total: allItems.length };
@@ -154,7 +146,7 @@ const DocumentsPage = () => {
         // At root level on Drawings tab, fetch specialized drawings
         (folderId === null && mainTab === "Drawings")
           ? (async () => {
-            const projectIdsToFetch = selectedProjectId ? [selectedProjectId] : projects.map(p => p.id);
+            const projectIdsToFetch = selectedProjectId ? [selectedProjectId] : projects.slice(0, 3).map(p => p.id);
             if (projectIdsToFetch.length === 0) return [];
 
             const rawAcc: any[] = [];
@@ -162,7 +154,6 @@ const DocumentsPage = () => {
               const listParams = { project_id: pid, limit: 100, offset: 0, latest_only: true };
               await Promise.allSettled([
                 drawingService.getList(listParams).then(res => rawAcc.push(...(Array.isArray(res) ? res : []))).catch(() => []),
-                drawingService.getLatest(pid).then(res => rawAcc.push(...(Array.isArray(res) ? res : []))).catch(() => []),
                 drawingService.getVersions(pid, { skip: 0, limit: 100 }).then(res => rawAcc.push(...(Array.isArray(res) ? res : []))).catch(() => [])
               ]);
             });

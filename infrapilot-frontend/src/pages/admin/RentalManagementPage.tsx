@@ -47,16 +47,8 @@ const RentalManagementPage = () => {
             setPendingPurchases(pItems.filter((p: any) => !p.is_received));
 
             // Also fetch basic equipment lookup (Backend limits to 100 max per request)
-            let allEq: Equipment[] = [];
-            let offset = 0;
-            while (true) {
-                const res = await equipmentService.listEquipment({ limit: 100, offset });
-                const items = res.items || [];
-                allEq = allEq.concat(items);
-                if (items.length < 100) break;
-                offset += 100;
-            }
-            setEquipmentList(allEq);
+            const res = await equipmentService.listEquipment({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+            setEquipmentList(res.items || []);
         } catch (error) {
             toast.error('Failed to load rentals');
         } finally {

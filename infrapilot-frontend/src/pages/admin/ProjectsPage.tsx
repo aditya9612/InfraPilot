@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatDateBySettings } from "../../utils/dateUtils";
 import { useAuth } from "../../context/AuthContext";
@@ -197,15 +197,26 @@ const ProjectsPage = () => {
     fetchProjects();
   }, [fetchProjects]);
 
+  const lastFocusFetchTimeRef = useRef<number>(0);
+
   useEffect(() => {
     const handleStatusSync = () => {
       fetchProjects();
     };
+    const handleFocusSync = () => {
+      const now = Date.now();
+      // Cooldown: at least 30 seconds must pass before refetching on window focus
+      if (now - lastFocusFetchTimeRef.current < 30000) {
+        return;
+      }
+      lastFocusFetchTimeRef.current = now;
+      fetchProjects();
+    };
     window.addEventListener("project-status-updated", handleStatusSync);
-    window.addEventListener("focus", handleStatusSync);
+    window.addEventListener("focus", handleFocusSync);
     return () => {
       window.removeEventListener("project-status-updated", handleStatusSync);
-      window.removeEventListener("focus", handleStatusSync);
+      window.removeEventListener("focus", handleFocusSync);
     };
   }, [fetchProjects]);
 

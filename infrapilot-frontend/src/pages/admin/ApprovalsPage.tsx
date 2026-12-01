@@ -162,7 +162,7 @@ const ApprovalsPage = () => {
 
   useEffect(() => {
     // Fetch users once to build an id→name lookup map
-    userService.getAllUsers(1000, 0).then((data) => {
+    userService.getAllUsers(100, 0).then((data) => {
       const list = Array.isArray(data) ? data : data?.items || data?.data || data?.users || [];
       const map: Record<number, string> = {};
       list.forEach((u: any) => {
@@ -236,7 +236,7 @@ const ApprovalsPage = () => {
     let currentUsersMap = { ...usersMap };
     if (Object.keys(currentUsersMap).length === 0) {
       try {
-        const data = await userService.getAllUsers(1000, 0);
+        const data = await userService.getAllUsers(100, 0);
         const list = Array.isArray(data) ? data : data?.items || data?.data || data?.users || [];
         list.forEach((u: any) => {
           const uid = u.user_id ?? u.id;

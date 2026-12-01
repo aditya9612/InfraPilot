@@ -7,9 +7,10 @@ export const userService = {
    * GET /api/v1/users
    */
   async getAllUsers(limit = 20, skip = 0, search = "") {
+    const safeLimit = Math.min(Math.max(1, Number(limit) || 20), 100);
     const params: any = {
-      limit,
-      skip
+      limit: safeLimit,
+      offset: Math.max(0, Number(skip) || 0)
     };
     if (search) params.search = search;
 

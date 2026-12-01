@@ -31,7 +31,9 @@ export const documentService = {
         limit?: number;
         offset?: number;
     }): Promise<DocumentListResponse> {
-        const response = await api.get("/documents", { params });
+        const safeParams = { ...params };
+        if (safeParams.limit && safeParams.limit > 100) safeParams.limit = 100;
+        const response = await api.get("/documents", { params: safeParams });
         return response.data;
     },
 

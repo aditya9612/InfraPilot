@@ -299,13 +299,7 @@ export const financeService = {
         console.warn(`Fallback POST /invoices/${id}/pay failed:`, payErr);
       }
 
-      // Fallback 3: PATCH /invoices/{id}
-      try {
-        const patchRes = await api.patch(`/invoices/${id}`, { status: "paid", payment_status: "PAID" });
-        if (patchRes.data) return patchRes.data;
-      } catch (patchErr) {
-        console.warn(`Fallback PATCH /invoices/${id} failed:`, patchErr);
-      }
+
 
       // Fallback: record payment in localStorage so status persists across UI reloads
       try {

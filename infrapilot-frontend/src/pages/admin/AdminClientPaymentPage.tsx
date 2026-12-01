@@ -799,8 +799,12 @@ const AdminClientPaymentPage = () => {
   useEffect(() => {
     if (activeTab !== "history") return;
     const fetchApiData = async () => {
+      const activeProjectId = projectId ? Number(projectId) : undefined;
+      if (!activeProjectId) {
+        setApiLoading(false);
+        return;
+      }
       setApiLoading(true);
-      const activeProjectId = projectId ? Number(projectId) : 4;
       try {
         const [summary, pending, historyList, analytics] = await Promise.all([
           paymentService.getInvoiceSummary(activeProjectId),

@@ -69,20 +69,20 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
                     setAssignedProjects(finalProjects);
 
-                    // Auto-select first project if none selected
-                    if (finalProjects.length > 0 && !selectedProjectId) {
+                    // Validate selected/saved project against actual accessible projects
+                    if (finalProjects.length > 0) {
                         const savedId = localStorage.getItem('infrapilot_selected_project_id');
-                        const idToSelect = savedId ? Number(savedId) : finalProjects[0].id;
-
-                        // Trust the saved ID if it exists, otherwise use the first assigned project
-                        setSelectedProjectIdState(idToSelect);
-
-                        // If the ID isn't in finalProjects, it might have been selected in settings
-                        if (savedId && !finalProjects.some(p => p.id === idToSelect)) {
-                            // Optionally fetch the specific project or let the UI handle the missing name
-                            const cachedName = localStorage.getItem('infrapilot_selected_project_name') || `Project ${idToSelect}`;
-                            finalProjects.push({ id: idToSelect, project_name: cachedName, status: 'Active' } as unknown as Project);
+                        const candidateId = selectedProjectId || (savedId ? Number(savedId) : null);
+                        if (candidateId && finalProjects.some(p => Number(p.id) === Number(candidateId))) {
+                            setSelectedProjectIdState(Number(candidateId));
+                        } else {
+                            const firstId = Number(finalProjects[0].id);
+                            setSelectedProjectIdState(firstId);
+                            localStorage.setItem('infrapilot_selected_project_id', String(firstId));
                         }
+                    } else {
+                        setSelectedProjectIdState(null);
+                        localStorage.removeItem('infrapilot_selected_project_id');
                     }
                 } catch (error) {
                     console.error('Failed to fetch assigned projects:', error);
@@ -111,18 +111,28 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
                     }
                 }
             } else if (user.role === 'Admin') {
-                let allAdminProjects: any[] = [];
-                let offset = 0;
-                const limit = 100;
-                while (true) {
-                    const res = await projectService.getProjects(limit, undefined, "", "", offset);
-                    const chunk = (res as any)?.items || (Array.isArray(res) ? res : []);
-                    if (chunk.length === 0) break;
-                    allAdminProjects = [...allAdminProjects, ...chunk];
-                    if (chunk.length < limit || allAdminProjects.length >= 2000) break;
-                    offset += limit;
+                try {
+                    const res = await projectService.getProjects(100, undefined, "", "", 0);
+                    const adminProjects = (res as any)?.items || (Array.isArray(res) ? res : []);
+                    setAssignedProjects(adminProjects);
+
+                    // Restore saved project for Admin only if it still exists on the backend
+                    const savedId = localStorage.getItem('infrapilot_selected_project_id');
+                    const candidateId = selectedProjectId || (savedId ? Number(savedId) : null);
+                    if (candidateId && adminProjects.some((p: any) => Number(p.id) === Number(candidateId))) {
+                        setSelectedProjectIdState(Number(candidateId));
+                    } else if (adminProjects.length > 0) {
+                        const firstId = Number(adminProjects[0].id);
+                        setSelectedProjectIdState(firstId);
+                        localStorage.setItem('infrapilot_selected_project_id', String(firstId));
+                    } else {
+                        setSelectedProjectIdState(null);
+                        localStorage.removeItem('infrapilot_selected_project_id');
+                        localStorage.removeItem('client_selected_project_id');
+                    }
+                } catch (e) {
+                    console.error("ProjectContext: Failed to fetch admin projects", e);
                 }
-                setAssignedProjects(allAdminProjects);
             } else if (user.role === 'Client' || (user.role as string)?.toLowerCase() === 'client') {
                 try {
                     const clientProjects = await projectService.getAssignedProjects(Number(user.id), force);
@@ -149,24 +159,24 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
                         } as Project];
                     }
                     setAssignedProjects(finalProjects);
-                    if (finalProjects.length > 0 && !selectedProjectId) {
+                    if (finalProjects.length > 0) {
                         const savedId = localStorage.getItem('client_selected_project_id') || localStorage.getItem('infrapilot_selected_project_id');
-                        const idToSelect = savedId && finalProjects.some(p => p.id === Number(savedId)) ? Number(savedId) : finalProjects[0].id;
-                        setSelectedProjectIdState(idToSelect);
+                        const candidateId = selectedProjectId || (savedId ? Number(savedId) : null);
+                        if (candidateId && finalProjects.some(p => Number(p.id) === Number(candidateId))) {
+                            setSelectedProjectIdState(Number(candidateId));
+                        } else {
+                            const firstId = Number(finalProjects[0].id);
+                            setSelectedProjectIdState(firstId);
+                            localStorage.setItem('client_selected_project_id', String(firstId));
+                            localStorage.setItem('infrapilot_selected_project_id', String(firstId));
+                        }
+                    } else {
+                        setSelectedProjectIdState(null);
+                        localStorage.removeItem('client_selected_project_id');
+                        localStorage.removeItem('infrapilot_selected_project_id');
                     }
                 } catch (e) {
                     console.warn("ProjectContext: Failed to fetch client assigned projects", e);
-                }
-
-                // Restore saved project for Admin only if one was previously selected
-                const savedId = localStorage.getItem('infrapilot_selected_project_id');
-                if (savedId) {
-                    const idToSelect = Number(savedId);
-                    if (!selectedProjectId || !allAdminProjects.some(p => p.id === selectedProjectId)) {
-                        if (allAdminProjects.some(p => p.id === idToSelect)) {
-                            setSelectedProjectIdState(idToSelect);
-                        }
-                    }
                 }
             }
         } catch (error) {

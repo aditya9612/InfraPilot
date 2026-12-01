@@ -116,6 +116,7 @@ const REVERSE_CANCELLATION_DOC_TYPE_MAP: Record<string, "PO" | "INWARD" | "OUTWA
 };
 
 let cachedCompanyId: number | null = null;
+let reportViewDeniedToken: string | null = null;
 
 const decodeJwtPayload = (token: string): Record<string, any> | null => {
   try {
@@ -1672,14 +1673,49 @@ export const materialService = {
   },
 
   async getStockLedger(projectId?: number): Promise<StockLedgerEntry[]> {
+    const resolvedProjectId = projectId || Number(localStorage.getItem('infrapilot_selected_project_id')) || Number(localStorage.getItem('client_selected_project_id')) || undefined;
+    if (!resolvedProjectId) {
+      return readLocalStore<StockLedgerEntry[]>("infrapilot_admin_ledger", []);
+    }
     try {
-      const response = await api.get<any>("/materials/ledger", {
-        params: projectId ? { project_id: projectId } : undefined,
+      let rows: any[] = [];
+      try {
+        const txRes = await api.get<any>(`/materials/projects/${resolvedProjectId}/transactions`, {
+          params: { limit: 100, offset: 0 },
+        });
+        rows = Array.isArray(txRes.data) ? txRes.data : (txRes.data?.items || txRes.data?.data || []);
+      } catch {
+        const logRes = await api.get<any>("/materials/logs", {
+          params: { project_id: resolvedProjectId, limit: 100, offset: 0 },
+        });
+        rows = Array.isArray(logRes.data) ? logRes.data : (logRes.data?.items || logRes.data?.data || []);
+      }
+      return rows.map((r: any, idx: number) => {
+        const txTypeRaw = String(r.tx_type || r.type || r.transaction_type || "INWARD").toUpperCase();
+        const isOut = txTypeRaw.includes("OUT") || txTypeRaw.includes("USAGE") || txTypeRaw.includes("ISSUE");
+        const qty = Number(r.quantity ?? r.qty ?? 0);
+        return {
+          id: Number(r.id || Date.now() + idx),
+          created_at: r.created_at || r.date || r.transaction_date || new Date().toISOString(),
+          project_id: Number(r.project_id || resolvedProjectId),
+          material_id: Number(r.material_id || 0),
+          material_name: r.material_name || r.material?.name || "Material",
+          material_code: r.material_code || r.material?.code,
+          unit: r.unit || r.unit_name || "Units",
+          tx_type: (isOut ? "OUTWARD" : "INWARD") as any,
+          ref_no: r.ref_no || r.reference_no || r.invoice_number || `TX-${r.id || idx + 1}`,
+          in_qty: Number(r.in_qty ?? (!isOut ? qty : 0)),
+          out_qty: Number(r.out_qty ?? (isOut ? qty : 0)),
+          running_balance: Number(r.running_balance ?? r.balance ?? r.remaining_stock ?? 0),
+          rate: Number(r.rate ?? r.unit_price ?? 0),
+          value: Number(r.value ?? r.total_value ?? (qty * Number(r.rate ?? 0))),
+          user_name: r.user_name || r.created_by_name || r.created_by || "Admin",
+          notes: r.notes || r.remarks || "",
+        };
       });
-      return Array.isArray(response.data) ? response.data : (response.data?.items || []);
     } catch {
       const all = readLocalStore<StockLedgerEntry[]>("infrapilot_admin_ledger", []);
-      return projectId ? all.filter((e) => e.project_id === projectId) : all;
+      return all.filter((e) => e.project_id === resolvedProjectId);
     }
   },
 
@@ -1918,14 +1954,49 @@ export const materialService = {
   // ─── Admin Inventory Reports APIs (14 Endpoints) ──────────────────────
 
   async _fetchInventoryReport(endpoint: string, params?: Record<string, any>): Promise<any> {
+    const currentToken = localStorage.getItem('infrapilot_token') || '';
+    // Avoid repeated 403 spam if backend already reported missing report.view permission for this session
+    if (reportViewDeniedToken && reportViewDeniedToken === currentToken) {
+      return { items: [], records: [] };
+    }
+
     const cleanParams: Record<string, any> = {};
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
         if (v !== undefined && v !== null && v !== "" && v !== "all") cleanParams[k] = v;
       });
     }
-    const response = await api.get<any>(endpoint, { params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined });
-    return response.data;
+
+    // Auto-resolve project_id from localStorage if not provided
+    if (!cleanParams.project_id && !endpoint.includes("movement-register")) {
+      const savedId = localStorage.getItem('infrapilot_selected_project_id') || localStorage.getItem('client_selected_project_id');
+      if (savedId && Number(savedId)) {
+        cleanParams.project_id = Number(savedId);
+      }
+    }
+
+    // movement-register strictly requires material_id; batch-inventory strictly requires project_id
+    if (endpoint.includes("movement-register") && !cleanParams.material_id) {
+      return { items: [], records: [] };
+    }
+    if (endpoint.includes("batch-inventory") && !cleanParams.project_id) {
+      return { items: [], records: [] };
+    }
+
+    try {
+      const response = await api.get<any>(endpoint, { params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined });
+      return response.data;
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 403) {
+        reportViewDeniedToken = currentToken;
+        return { items: [], records: [] };
+      }
+      if (status === 422 || status === 404) {
+        return { items: [], records: [] };
+      }
+      throw err;
+    }
   },
 
   // 1. GET /api/v1/inventory/reports/stock-summary

@@ -101,18 +101,9 @@ const DailyProgressEntryPage = () => {
   const loadActivities = useCallback(async () => {
     if (!projectId) return;
     try {
-      // Backend caps limit at 100, so paginate to get all activities
-      let allActivities: any[] = [];
-      let offset = 0;
-      const batchSize = 100;
-      while (true) {
-        const batch = await workProgressService.listActivities(projectId, undefined, batchSize, offset);
-        if (!batch || batch.length === 0) break;
-        allActivities = allActivities.concat(batch);
-        if (batch.length < batchSize) break; // last page
-        offset += batchSize;
-      }
-      const data = allActivities;
+      // Fetch activities with clean single 100-batch
+      const batch = await workProgressService.listActivities(projectId, undefined, 100, 0);
+      const data = batch || [];
       const normalizedData = data.map((a: any) => {
         let status = a.status;
         if (status) {
@@ -213,24 +204,11 @@ const DailyProgressEntryPage = () => {
       if (!hasLoadedAll) {
         setLoading(true);
       }
-      let allEntriesList: any[] = [];
-      let offset = 0;
-      const limit = 100;
-      while (true) {
-        const res = await workProgressService.listDailyEntries(undefined, undefined, projectId, limit, offset);
-
-        let batch: any[] = [];
-        if (Array.isArray(res)) batch = res;
-        else if (res && Array.isArray((res as any).data)) batch = (res as any).data;
-        else if (res && (res as any).data && Array.isArray((res as any).data.data)) batch = (res as any).data.data;
-
-        if (!batch || batch.length === 0) break;
-        allEntriesList = allEntriesList.concat(batch);
-        if (batch.length < limit) break;
-        offset += limit;
-      }
-
-      const entries = allEntriesList;
+      const res = await workProgressService.listDailyEntries(undefined, undefined, projectId, 100, 0);
+      let entries: any[] = [];
+      if (Array.isArray(res)) entries = res;
+      else if (res && Array.isArray((res as any).data)) entries = (res as any).data;
+      else if (res && (res as any).data && Array.isArray((res as any).data.data)) entries = (res as any).data.data;
       setAllEntries(entries);
       setHasLoadedAll(true);
 

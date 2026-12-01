@@ -116,11 +116,17 @@ export const drawingService = {
         offset?: number;
     }) {
         try {
-            console.log(`GET /api/v1/drawings`, params);
-            const response = await api.get(`/drawings`, { params });
+            const safeParams = { ...params };
+            if (!safeParams.project_id) {
+                return [];
+            }
+            if (safeParams.limit && safeParams.limit > 500) safeParams.limit = 500;
+            const response = await api.get(`/drawings`, { params: safeParams });
             return Array.isArray(response.data) ? response.data : (response.data?.items || []);
         } catch (error: any) {
-            console.error("Fetch Drawings List Failed:", error?.message);
+            if (error?.response?.status !== 404) {
+                console.error("Fetch Drawings List Failed:", error?.message);
+            }
             return [];
         }
     },
@@ -145,12 +151,14 @@ export const drawingService = {
      * GET /api/v1/drawings/{project_id}/latest
      */
     async getLatest(projectId: number, params?: { parent_id?: number | null }) {
+        if (!projectId) return [];
         try {
-            console.log(`GET /api/v1/drawings/${projectId}/latest`, params);
             const response = await api.get(`/drawings/${projectId}/latest`, { params });
             return Array.isArray(response.data) ? response.data : [response.data]; // Wrap in array if single object
         } catch (error: any) {
-            console.error("Fetch Latest Drawing Failed:", error?.message);
+            if (error?.response?.status !== 404) {
+                console.warn("Fetch Latest Drawing Failed:", error?.message);
+            }
             return [];
         }
     },

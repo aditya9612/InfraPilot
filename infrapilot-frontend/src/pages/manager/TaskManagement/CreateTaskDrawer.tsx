@@ -113,7 +113,7 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
 
                 let allCompanyUsers: any[] = [];
                 try {
-                    const uRes = await userService.getAllUsers(500, 0);
+                    const uRes = await userService.getAllUsers(100, 0);
                     allCompanyUsers = Array.isArray(uRes) ? uRes : (uRes.items || uRes.data || uRes.users || []);
                 } catch (e) {
                     console.warn("Failed to load all company users", e);

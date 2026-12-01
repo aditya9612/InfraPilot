@@ -161,17 +161,8 @@ const LabourRegistryPage = () => {
     const fetchAllLabours = async () => {
         setIsFetchingAll(true);
         try {
-            // Paginate in batches of 100 to stay within backend limit constraint
-            let allItems: LabourItem[] = [];
-            let offset = 0;
-            const batchSize = 100;
-            while (true) {
-                const response = await labourService.getLabours(undefined, { limit: batchSize, offset });
-                const batch = response.items || [];
-                allItems = [...allItems, ...batch];
-                if (batch.length < batchSize) break;
-                offset += batchSize;
-            }
+            const response = await labourService.getLabours(undefined, { limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+            const allItems = response.items || [];
             // Filter out labourers who are already assigned to this project
             const currentIds = new Set(laborers.map((l: any) => l.id));
             setAllAvailableLabours(allItems.filter((l: any) => !currentIds.has(l.id)));

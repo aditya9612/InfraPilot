@@ -276,16 +276,8 @@ const EquipmentPage = () => {
                 try {
                     // Fetch equipment in batches of 100 to avoid backend 422 limit validation errors
                     const fetchAllEquipment = async () => {
-                        let allEq: any[] = [];
-                        let offset = 0;
-                        while (true) {
-                            const res = await equipmentService.listEquipment({ limit: 100, offset }).catch(() => ({ items: [] }));
-                            const items = res.items || [];
-                            allEq = allEq.concat(items);
-                            if (items.length < 100) break;
-                            offset += 100;
-                        }
-                        return { items: allEq };
+                        const res = await equipmentService.listEquipment({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+                        return { items: res.items || [] };
                     };
 
                     const [eqRes, rRes, mRes] = await Promise.all([

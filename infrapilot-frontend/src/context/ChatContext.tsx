@@ -60,9 +60,6 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Persistent status map (survives page refresh via localStorage)
     const localStatusMapRef = useRef<LocalStatusMap>(loadLocalStatuses());
 
-    // Keep ref in sync
-    useEffect(() => { activeChatIdRef.current = activeChatId; }, [activeChatId]);
-
     // Helper: merge server conversations with local overrides
     const mergeWithLocalStatuses = useCallback((data: Conversation[]): Conversation[] => {
         const now = Date.now();
@@ -122,26 +119,33 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!isBackground) setIsLoading(true);
             const data = await chatService.getEnhancedChatList();
 
-            // Fetch typing and online status ONLY for the active chat (or top 2 if none active) to prevent API spam
-            try {
-                const chatsToPoll = activeChatIdRef.current
-                    ? data.filter(c => c.id === activeChatIdRef.current)
-                    : data.slice(0, 2);
+            // Fetch typing and online status ONLY if an active chat is actually open
+            if (activeChatIdRef.current) {
+                try {
+                    const activeConv = data.find(c => c.id === activeChatIdRef.current);
+                    if (activeConv) {
+                        const typersRes = await chatService.getTypingUsers(activeConv.id).catch(() => null);
+                        if (typersRes?.users && typersRes.users.length > 0) {
+                            const typerNames = typersRes.users.map((u: any) => u.name).join(', ');
+                            setTypingStatus(prev => ({ ...prev, [activeConv.id]: `${typerNames} is typing...` }));
+                        } else {
+                            setTypingStatus(prev => {
+                                if (!prev[activeConv.id]) return prev;
+                                const next = { ...prev };
+                                delete next[activeConv.id];
+                                return next;
+                            });
+                        }
 
-                await Promise.all(chatsToPoll.map(async (conv) => {
-                    try {
-                        const _res = await chatService.getTypingUsers(conv.id);
-                        // Do something with typers if needed
-                    } catch { }
-
-                    if (conv.type !== 'group' && conv.other_user_id) {
-                        try {
-                            const _statusRes = await chatService.getUserStatus(conv.other_user_id);
-                            // Do something with status if needed
-                        } catch { }
+                        if (activeConv.type !== 'group' && activeConv.other_user_id) {
+                            const statusRes = await chatService.getUserStatus(activeConv.other_user_id).catch(() => null);
+                            if (statusRes && typeof statusRes.online === 'boolean') {
+                                setOnlineStatus(prev => ({ ...prev, [activeConv.other_user_id!]: statusRes.online }));
+                            }
+                        }
                     }
-                }));
-            } catch { /* silent fetch err */ }
+                } catch { /* silent fetch err */ }
+            }
 
             // Merge with local overrides (in-memory + localStorage) BEFORE checking unread messages to ensure mute state is accurate
             const mergedData = mergeWithLocalStatuses(data);
@@ -241,18 +245,37 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     }, [isAuthenticated, user, mergeWithLocalStatuses]);
 
-    // Recursive poll
+    // Recursive poll with throttling & pause when tab is hidden
     const startPolling = useCallback(() => {
         if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
 
         const poll = async () => {
-            if (isAuthenticated && document.visibilityState === 'visible' && user?.role !== "Labour") {
-                await refreshChatList(true);
+            // Completely pause polling if document is hidden or user is logged out
+            if (!isAuthenticated || document.visibilityState !== 'visible' || user?.role === "Labour") {
+                return;
             }
-            pollTimerRef.current = setTimeout(poll, 5000);
+
+            await refreshChatList(true);
+
+            // Throttle: 6s if active chat is open, 30s light background check if chat is closed
+            const nextDelay = activeChatIdRef.current ? 6000 : 30000;
+            if (document.visibilityState === 'visible') {
+                pollTimerRef.current = setTimeout(poll, nextDelay);
+            }
         };
-        pollTimerRef.current = setTimeout(poll, 5000);
+
+        const initialDelay = activeChatIdRef.current ? 6000 : 30000;
+        pollTimerRef.current = setTimeout(poll, initialDelay);
     }, [isAuthenticated, user, refreshChatList]);
+
+    // Keep ref in sync & speed up polling when chat is opened
+    useEffect(() => {
+        activeChatIdRef.current = activeChatId;
+        if (activeChatId && isAuthenticated && document.visibilityState === 'visible') {
+            refreshChatList(true);
+            startPolling();
+        }
+    }, [activeChatId, isAuthenticated, refreshChatList, startPolling]);
 
     useEffect(() => {
         const handleRefresh = () => refreshChatList();
@@ -274,15 +297,34 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
             window.addEventListener('click', unlockAudio);
 
+            // Tab visibility listener: stop timer when hidden, refresh & resume when visible
+            const handleVisibility = () => {
+                if (document.visibilityState === 'visible') {
+                    if (isAuthenticated && user?.role !== "Labour") {
+                        refreshChatList(true);
+                        startPolling();
+                    }
+                } else {
+                    if (pollTimerRef.current) {
+                        clearTimeout(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                    }
+                }
+            };
+            document.addEventListener('visibilitychange', handleVisibility);
+
             return () => {
                 if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
                 window.removeEventListener('click', unlockAudio);
+                document.removeEventListener('visibilitychange', handleVisibility);
             };
         } else {
             setConversations([]);
             setActiveChatId(null);
             activeChatIdRef.current = null;
             unreadCountsRef.current = {};
+            setTypingStatus({});
+            setOnlineStatus({});
             isFirstLoad.current = true;
             if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
         }

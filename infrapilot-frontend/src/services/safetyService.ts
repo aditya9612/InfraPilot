@@ -68,7 +68,7 @@ const DEFAULT_INCIDENTS: IncidentItem[] = [
 export const safetyService = {
     listIncidents: async (project_id?: number, violation_type?: string): Promise<IncidentResponse> => {
         const params: Record<string, any> = {
-            limit: 1000,  // fetch all records — backend default is 20
+            limit: 200,  // Safe limit within backend validation constraints
             offset: 0,
         };
         if (project_id) {
@@ -77,7 +77,6 @@ export const safetyService = {
         if (violation_type) {
             params.violation_type = violation_type;
         }
-        params.limit = 1000;
 
         let defaultItems = DEFAULT_INCIDENTS;
         if (project_id) {
