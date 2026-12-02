@@ -349,7 +349,7 @@ const WorkOrdersPage = () => {
                     <th className="px-4 py-3 whitespace-nowrap">Total Amount</th>
                     <th className="px-4 py-3 whitespace-nowrap">Start Date</th>
                     <th className="px-4 py-3 whitespace-nowrap">End Date</th>
-                    <th className="px-4 py-3 whitespace-nowrap">BOQ</th>
+                    <th className="px-4 py-3 whitespace-nowrap">BOQ ID"</th>
                     <th className="px-4 py-3 whitespace-nowrap">Status</th>
                     <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
                   </tr>
