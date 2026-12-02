@@ -5,6 +5,7 @@ import { materialService } from "../../../services/materialService";
 import { masterService } from "../../../services/masterService";
 import { siteRequestService, type SiteRequestResponse } from "../../../services/siteRequestService";
 import { Plus, Trash2, X, AlertTriangle } from "lucide-react";
+import { CustomSelect } from "../../common/CustomDropdown";
 
 interface CreatePOModalProps {
   isOpen: boolean;
@@ -59,6 +60,14 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
   const [siteRequests, setSiteRequests] = useState<SiteRequestResponse[]>([]);
   const [localMasters, setLocalMasters] = useState<any[]>([]);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    supplier?: string;
+    project?: string;
+    overrunReason?: string;
+  }>({});
+  const [itemErrors, setItemErrors] = useState<
+    Record<number, { material_name?: string; quantity?: string; rate?: string; unit?: string }>
+  >({});
   const [loading, setLoading] = useState<boolean>(false);
 
   const resetForm = () => {
@@ -72,6 +81,8 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
     setOverrunRequired(false);
     setItems([emptyItem()]);
     setErrorMsg("");
+    setFieldErrors({});
+    setItemErrors({});
   };
 
   useEffect(() => {
@@ -251,33 +262,81 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
     }
   };
 
+  const clearRowFieldErrors = (index: number, keys: Array<"material_name" | "quantity" | "rate" | "unit">) => {
+    setItemErrors((prev) => {
+      const existing = prev[index];
+      if (!existing) return prev;
+      const updated = { ...existing };
+      keys.forEach((k) => { delete updated[k]; });
+      if (Object.keys(updated).length === 0) {
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      }
+      return { ...prev, [index]: updated };
+    });
+  };
+
   const addRow = () => setItems((prev) => [...prev, emptyItem()]);
 
   const removeRow = (index: number) => {
     if (items.length <= 1) return;
     setItems((prev) => prev.filter((_, i) => i !== index));
+    setItemErrors((prev) => {
+      const next: Record<number, { material_name?: string; quantity?: string; rate?: string; unit?: string }> = {};
+      Object.entries(prev).forEach(([k, v]) => {
+        const n = Number(k);
+        if (n < index) next[n] = v;
+        else if (n > index) next[n - 1] = v;
+      });
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const nextFieldErrors: { supplier?: string; project?: string; overrunReason?: string } = {};
     if (!supplierId) {
-      setErrorMsg("Please select Supplier.");
-      return;
+      nextFieldErrors.supplier = "Please select a supplier.";
     }
     if (!isCompanyWide && !projectId) {
-      setErrorMsg("Please select Project.");
+      nextFieldErrors.project = "Please select a project.";
+    }
+    if (overrunRequired && !overrunReason.trim()) {
+      nextFieldErrors.overrunReason = "Overrun reason is required when exceeding BOQ budget / BOM limit.";
+    }
+
+    const nextItemErrors: Record<number, { material_name?: string; quantity?: string; rate?: string; unit?: string }> = {};
+    items.forEach((row, idx) => {
+      const rowErr: { material_name?: string; quantity?: string; rate?: string; unit?: string } = {};
+      if (!row.material_name.trim()) {
+        rowErr.material_name = "Material name is required.";
+      }
+      if (row.quantity === "" || Number(row.quantity) <= 0) {
+        rowErr.quantity = "Qty > 0 required.";
+      }
+      if (row.rate === "" || Number(row.rate) < 0) {
+        rowErr.rate = "Valid rate required.";
+      }
+      if (!row.unit.trim()) {
+        rowErr.unit = "Unit is required.";
+      }
+      if (Object.keys(rowErr).length > 0) {
+        nextItemErrors[idx] = rowErr;
+      }
+    });
+
+    if (Object.keys(nextFieldErrors).length > 0 || Object.keys(nextItemErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setItemErrors(nextItemErrors);
+      setErrorMsg("Please fill in all highlighted mandatory fields before submitting.");
       return;
     }
 
-    const validItems = items.filter((r) => r.material_name.trim() !== "" && r.quantity !== "" && Number(r.quantity) > 0 && r.rate !== "" && Number(r.rate) >= 0);
-    if (validItems.length === 0) {
-      setErrorMsg("Please select/enter at least one item with material name, quantity > 0, and rate.");
-      return;
-    }
-    if (overrunRequired && !overrunReason.trim()) {
-      setErrorMsg("BOQ budget / BOM limit exceeded. Please enter Overrun Reason before submitting.");
-      return;
-    }
+    setFieldErrors({});
+    setItemErrors({});
+    const validItems = items;
 
     setLoading(true);
     try {
@@ -343,7 +402,7 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
           {errorMsg && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -373,54 +432,70 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
             </div>
 
             {/* 2. supplier_id */}
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Supplier <span className="text-rose-500">*</span>
               </label>
-              <select
-                required
-                value={supplierId || ""}
-                onChange={(e) => setSupplierId(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
-              >
-                <option value="" disabled>Select Supplier</option>
-                {suppliers.map((s: any) => (
-                  <option key={s.id ?? s.supplier_id} value={s.id ?? s.supplier_id}>
-                    {s.name || s.supplier_name || s.contactPerson}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                value={supplierId ? String(supplierId) : ""}
+                onChange={(val) => {
+                  setSupplierId(val ? Number(val) : 0);
+                  setFieldErrors((prev) => ({ ...prev, supplier: undefined }));
+                  if (errorMsg) setErrorMsg("");
+                }}
+                options={[
+                  { id: "", label: "Select Supplier" },
+                  ...suppliers.map((s: any) => ({
+                    id: String(s.id ?? s.supplier_id),
+                    label: s.name || s.supplier_name || s.contactPerson || "Supplier",
+                  })),
+                ]}
+                placeholder="Select Supplier"
+                searchable={suppliers.length > 6}
+                placement="bottom"
+                maxHeight="max-h-44"
+                error={Boolean(fieldErrors.supplier)}
+              />
+              {fieldErrors.supplier && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-600">{fieldErrors.supplier}</p>
+              )}
             </div>
 
             {/* 3. project_id */}
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Project {!isCompanyWide && <span className="text-rose-500">*</span>}
               </label>
-              <select
-                required={!isCompanyWide}
+              <CustomSelect
                 disabled={isCompanyWide}
-                value={isCompanyWide ? "" : projectId || ""}
-                onChange={(e) => {
-                  setProjectId(Number(e.target.value));
+                value={isCompanyWide ? "" : projectId ? String(projectId) : ""}
+                onChange={(val) => {
+                  setProjectId(val ? Number(val) : 0);
                   setBoqItemId(0);
                   setSiteRequestId(0);
+                  setFieldErrors((prev) => ({ ...prev, project: undefined }));
+                  if (errorMsg) setErrorMsg("");
                 }}
-                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${
-                  isCompanyWide ? "opacity-60 cursor-not-allowed" : ""
-                }`}
-              >
-                <option value="">{isCompanyWide ? "Company-wide (All Projects)" : "Select Project"}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || p.project_name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { id: "", label: isCompanyWide ? "Company-wide (All Projects)" : "Select Project" },
+                  ...projects.map((p) => ({
+                    id: String(p.id),
+                    label: p.name || p.project_name || `Project #${p.id}`,
+                  })),
+                ]}
+                placeholder={isCompanyWide ? "Company-wide (All Projects)" : "Select Project"}
+                searchable={projects.length > 6}
+                placement="bottom"
+                maxHeight="max-h-44"
+                error={!isCompanyWide && Boolean(fieldErrors.project)}
+              />
+              {!isCompanyWide && fieldErrors.project && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-600">{fieldErrors.project}</p>
+              )}
             </div>
 
             {/* 4. is_company_wide */}
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Is Company Wide
               </label>
@@ -433,6 +508,7 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                     setProjectId(0);
                     setBoqItemId(0);
                     setSiteRequestId(0);
+                    setFieldErrors((prev) => ({ ...prev, project: undefined }));
                   }
                 }}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
@@ -443,51 +519,70 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
             </div>
 
             {/* 5. boq_item_id */}
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 BOQ Item
               </label>
-              <select
+              <CustomSelect
                 disabled={isCompanyWide || !projectId}
-                value={boqItemId || ""}
-                onChange={(e) => setBoqItemId(Number(e.target.value))}
-                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${
-                  isCompanyWide || !projectId ? "opacity-60 cursor-not-allowed" : ""
-                }`}
-              >
-                <option value="">
-                  {!projectId ? "Select Project First" : boqItems.length === 0 ? "No BOQ Items Found" : "Select BOQ Item"}
-                </option>
-                {boqItems.map((b: any) => (
-                  <option key={b.id} value={b.id}>
-                    {b.item_name || b.description || b.name}{b.unit ? ` (${b.unit})` : ""}
-                  </option>
-                ))}
-              </select>
+                value={boqItemId ? String(boqItemId) : ""}
+                onChange={(val) => setBoqItemId(val ? Number(val) : 0)}
+                options={[
+                  {
+                    id: "",
+                    label: !projectId
+                      ? "Select Project First"
+                      : boqItems.length === 0
+                      ? "No BOQ Items Found"
+                      : "Select BOQ Item",
+                  },
+                  ...boqItems.map((b: any) => ({
+                    id: String(b.id),
+                    label: `${b.item_name || b.item_description || b.description || b.name}${b.unit ? ` (${b.unit})` : ""}`,
+                  })),
+                ]}
+                placeholder={!projectId ? "Select Project First" : boqItems.length === 0 ? "No BOQ Items Found" : "Select BOQ Item"}
+                searchable={boqItems.length > 6}
+                placement="bottom"
+                maxHeight="max-h-36"
+              />
             </div>
 
             {/* 6. site_request_id */}
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Site Request
               </label>
-              <select
+              <CustomSelect
                 disabled={isCompanyWide || !projectId}
-                value={siteRequestId || ""}
-                onChange={(e) => handleSiteRequestSelect(Number(e.target.value))}
-                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${
-                  isCompanyWide || !projectId ? "opacity-60 cursor-not-allowed" : ""
-                }`}
-              >
-                <option value="">
-                  {!projectId ? "Select Project First" : siteRequests.length === 0 ? "No Site Requests Found" : "Select Site Request"}
-                </option>
-                {siteRequests.map((sr) => (
-                  <option key={sr.id} value={sr.id}>
-                    {sr.description} ({sr.quantity || 0} {sr.unit || "Units"})
-                  </option>
-                ))}
-              </select>
+                value={siteRequestId ? String(siteRequestId) : ""}
+                onChange={(val) => {
+                  const id = val ? Number(val) : 0;
+                  handleSiteRequestSelect(id);
+                  if (id > 0) setItemErrors({});
+                }}
+                options={[
+                  {
+                    id: "",
+                    label: !projectId
+                      ? "Select Project First"
+                      : siteRequests.length === 0
+                      ? "No Site Requests Found"
+                      : "Select Site Request",
+                  },
+                  ...siteRequests.map((sr) => {
+                    const cleanDesc = (sr.description || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+                    return {
+                      id: String(sr.id),
+                      label: `${cleanDesc || `Request #${sr.id}`} (${sr.quantity || 0} ${sr.unit || "Units"})`,
+                    };
+                  }),
+                ]}
+                placeholder={!projectId ? "Select Project First" : siteRequests.length === 0 ? "No Site Requests Found" : "Select Site Request"}
+                searchable={siteRequests.length > 5}
+                placement="bottom"
+                maxHeight="max-h-28"
+              />
             </div>
 
             {/* 7. po_number */}
@@ -512,12 +607,25 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
               <input
                 type="text"
                 maxLength={500}
-                required={overrunRequired}
                 value={overrunReason}
-                onChange={(e) => setOverrunReason(e.target.value)}
+                onChange={(e) => {
+                  setOverrunReason(e.target.value);
+                  if (fieldErrors.overrunReason && e.target.value.trim()) {
+                    setFieldErrors((prev) => ({ ...prev, overrunReason: undefined }));
+                  }
+                }}
                 placeholder={overrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit (max 500 chars)..." : "Optional reason if exceeding BOQ budget / BOM limit"}
-                className={`w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${overrunRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "bg-slate-50 border-slate-200"}`}
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${
+                  fieldErrors.overrunReason
+                    ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15"
+                    : overrunRequired
+                    ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200"
+                    : "bg-slate-50 border-slate-200"
+                }`}
               />
+              {fieldErrors.overrunReason && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-600">{fieldErrors.overrunReason}</p>
+              )}
             </div>
           </div>
 
@@ -538,23 +646,28 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
                   <tr>
-                    <th className="px-3 py-3">Material Master</th>
-                    <th className="px-3 py-3">Material</th>
-                    <th className="px-3 py-3">Material Name *</th>
-                    <th className="px-3 py-3 w-24">Quantity *</th>
-                    <th className="px-3 py-3 w-28">Rate *</th>
-                    <th className="px-3 py-3 w-28">Unit *</th>
+                    <th className="px-3 py-3 whitespace-nowrap">Material Master</th>
+                    <th className="px-3 py-3 whitespace-nowrap">Material</th>
+                    <th className="px-3 py-3 min-w-[170px] whitespace-nowrap">Material Name <span className="text-rose-500">*</span></th>
+                    <th className="px-3 py-3 min-w-[115px] whitespace-nowrap">Quantity <span className="text-rose-500">*</span></th>
+                    <th className="px-3 py-3 min-w-[110px] whitespace-nowrap">Rate <span className="text-rose-500">*</span></th>
+                    <th className="px-3 py-3 min-w-[110px] whitespace-nowrap">Unit <span className="text-rose-500">*</span></th>
                     <th className="px-3 py-3 w-10"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {items.map((row, idx) => (
+                  {items.map((row, idx) => {
+                    const rowErr = itemErrors[idx] || {};
+                    return (
                     <tr key={idx}>
                       {/* 1. material_master_id */}
-                      <td className="px-3 py-2.5 min-w-[180px]">
+                      <td className="px-3 py-2.5 align-top min-w-[180px]">
                         <select
                           value={row.material_master_id || ""}
-                          onChange={(e) => handleMasterPick(idx, Number(e.target.value))}
+                          onChange={(e) => {
+                            handleMasterPick(idx, Number(e.target.value));
+                            clearRowFieldErrors(idx, ["material_name", "rate", "unit"]);
+                          }}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
                         >
                           <option value="">Select Material Master</option>
@@ -567,10 +680,13 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                       </td>
 
                       {/* 2. material_id */}
-                      <td className="px-3 py-2.5 min-w-[180px]">
+                      <td className="px-3 py-2.5 align-top min-w-[180px]">
                         <select
                           value={row.material_id || ""}
-                          onChange={(e) => handleInventoryMaterialPick(idx, Number(e.target.value))}
+                          onChange={(e) => {
+                            handleInventoryMaterialPick(idx, Number(e.target.value));
+                            clearRowFieldErrors(idx, ["material_name", "rate", "unit"]);
+                          }}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
                         >
                           <option value="">Select Material</option>
@@ -583,58 +699,96 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                       </td>
 
                       {/* 3. material_name */}
-                      <td className="px-3 py-2.5 min-w-[170px]">
+                      <td className="px-3 py-2.5 align-top min-w-[170px]">
                         <input
                           type="text"
-                          required
                           value={row.material_name}
-                          onChange={(e) => updateRow(idx, { material_name: e.target.value })}
+                          onChange={(e) => {
+                            updateRow(idx, { material_name: e.target.value });
+                            if (e.target.value.trim()) clearRowFieldErrors(idx, ["material_name"]);
+                          }}
                           placeholder="Material Name"
-                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
+                          className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
+                            rowErr.material_name
+                              ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                              : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                         />
+                        {rowErr.material_name && (
+                          <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">{rowErr.material_name}</p>
+                        )}
                       </td>
 
                       {/* 4. quantity */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 align-top min-w-[115px]">
                         <input
                           type="number"
                           min={0.01}
                           step="any"
-                          required
                           placeholder="Qty"
                           value={row.quantity}
-                          onChange={(e) => updateRow(idx, { quantity: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)) })}
-                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
+                          onChange={(e) => {
+                            const nextVal = e.target.value === "" ? "" : Math.max(0, Number(e.target.value));
+                            updateRow(idx, { quantity: nextVal });
+                            if (nextVal !== "" && Number(nextVal) > 0) clearRowFieldErrors(idx, ["quantity"]);
+                          }}
+                          className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
+                            rowErr.quantity
+                              ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                              : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                         />
+                        {rowErr.quantity && (
+                          <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">{rowErr.quantity}</p>
+                        )}
                       </td>
 
                       {/* 5. rate */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 align-top min-w-[110px]">
                         <input
                           type="number"
                           min={0}
                           step="any"
-                          required
                           placeholder="Rate"
                           value={row.rate}
-                          onChange={(e) => updateRow(idx, { rate: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)) })}
-                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
+                          onChange={(e) => {
+                            const nextVal = e.target.value === "" ? "" : Math.max(0, Number(e.target.value));
+                            updateRow(idx, { rate: nextVal });
+                            if (nextVal !== "" && Number(nextVal) >= 0) clearRowFieldErrors(idx, ["rate"]);
+                          }}
+                          className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
+                            rowErr.rate
+                              ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                              : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                         />
+                        {rowErr.rate && (
+                          <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">{rowErr.rate}</p>
+                        )}
                       </td>
 
                       {/* 6. unit */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 align-top min-w-[110px]">
                         <input
                           type="text"
-                          required
                           value={row.unit}
-                          onChange={(e) => updateRow(idx, { unit: e.target.value })}
+                          onChange={(e) => {
+                            updateRow(idx, { unit: e.target.value });
+                            if (e.target.value.trim()) clearRowFieldErrors(idx, ["unit"]);
+                          }}
                           placeholder="Unit"
-                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
+                          className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
+                            rowErr.unit
+                              ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                              : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                         />
+                        {rowErr.unit && (
+                          <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">{rowErr.unit}</p>
+                        )}
                       </td>
 
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="px-3 py-2.5 align-top text-right">
                         <button
                           type="button"
                           disabled={items.length <= 1}
@@ -645,7 +799,8 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

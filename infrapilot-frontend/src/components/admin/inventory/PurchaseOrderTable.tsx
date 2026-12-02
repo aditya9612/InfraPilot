@@ -97,7 +97,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                   <p className="text-xs font-bold text-slate-700">
                     {isCommon
                       ? "Company-wide Pool"
-                      : (po.project_id && projectMap[po.project_id]) || po.project_name || `Site #${po.project_id}`}
+                      : (po.project_id && projectMap[po.project_id]) || po.project_name || "—"}
                   </p>
                 </td>
                 <td className="px-5 py-4">
@@ -105,29 +105,17 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                   {po.items && po.items.length > 1 && (
                     <p className="text-[11px] font-semibold text-primary">{po.items.length} line items</p>
                   )}
-                  {(po.site_request_id || po.boq_item_id || po.overrun_reason) && (
+                  {po.overrun_reason && (
                     <div className="mt-1 flex flex-wrap gap-1">
-                      {po.site_request_id && (
-                        <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">
-                          SR #{po.site_request_id}
-                        </span>
-                      )}
-                      {po.boq_item_id && (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-bold">
-                          BOQ #{po.boq_item_id}
-                        </span>
-                      )}
-                      {po.overrun_reason && (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold" title={po.overrun_reason}>
-                          Overrun Reason: {po.overrun_reason}
-                        </span>
-                      )}
+                      <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold" title={po.overrun_reason}>
+                        Overrun Reason: {po.overrun_reason}
+                      </span>
                     </div>
                   )}
                 </td>
                 <td className="px-5 py-4">
                   <p className="font-semibold text-slate-700">
-                    {po.supplier_name || (po.supplier_id && supplierMap[po.supplier_id]) || `Supplier #${po.supplier_id}`}
+                    {po.supplier_name || (po.supplier_id && supplierMap[po.supplier_id]) || "—"}
                   </p>
                 </td>
                 <td className="px-5 py-4 min-w-[140px]">

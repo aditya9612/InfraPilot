@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "../common/Modal";
+import { CustomSelect } from "../common/CustomDropdown";
 
 interface PassTaskModalProps {
     isOpen: boolean;
@@ -20,8 +21,6 @@ const PassTaskModal = ({
     const [remark, setRemark] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success', message: string, fields?: string[] } | null>(null);
-
-    const inputClasses = (error?: boolean) => `w-full px-4 py-2.5 bg-white border ${error ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} rounded-xl text-sm outline-none transition-all cursor-pointer`;
 
     // Exclude current assigned user
     const availableMembers = members.filter(
@@ -124,7 +123,7 @@ const PassTaskModal = ({
                 </div>
             )}
 
-            <form id="pass-task-form" onSubmit={handleSubmit} className="space-y-4">
+            <form id="pass-task-form" onSubmit={handleSubmit} className="space-y-4 min-h-[245px]">
                 {/* Inline Validation Error Banner */}
                 {formNotification && formNotification.type === 'error' && (
                     <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200">
@@ -149,18 +148,22 @@ const PassTaskModal = ({
                     <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">
                         New Assigned User <span className="text-rose-500">*</span>
                     </label>
-                    <select
+                    <CustomSelect
                         value={userId}
-                        onChange={(e) => setUserId(e.target.value)}
-                        className={inputClasses(formNotification !== null)}
-                    >
-                        <option value="">Select User</option>
-                        {availableMembers.map((m) => (
-                            <option key={m.user_id} value={m.user_id}>
-                                {m.full_name || m.user?.name || m.email || `User ${m.user_id}`}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(val) => setUserId(val ? String(val) : "")}
+                        options={[
+                            { id: "", label: "Select User" },
+                            ...availableMembers.map((m) => ({
+                                id: String(m.user_id),
+                                label: m.full_name || m.user?.name || m.email || `User ${m.user_id}`,
+                            })),
+                        ]}
+                        placeholder="Select User"
+                        searchable={availableMembers.length > 5}
+                        placement="bottom"
+                        maxHeight="max-h-36"
+                        error={formNotification !== null && !userId}
+                    />
                     {formNotification !== null && !userId && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1 uppercase tracking-wider">REQUIRED</p>}
                 </div>
 

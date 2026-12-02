@@ -65,7 +65,7 @@ const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMa
               </td>
               <td className="px-6 py-4">
                 <p className="text-sm font-bold text-slate-700">
-                  {log.project_id ? (projectMap[log.project_id] || `ID: ${log.project_id}`) : ((log as any).material_name || "All Sites")}
+                  {log.project_id ? (projectMap[log.project_id] || "Unknown Site") : ((log as any).material_name || "All Sites")}
                 </p>
               </td>
               <td className="px-6 py-4 text-sm font-semibold text-slate-600">

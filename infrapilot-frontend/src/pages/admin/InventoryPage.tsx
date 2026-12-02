@@ -976,7 +976,7 @@ const InventoryPage = () => {
         setInventory((prev) => prev.map((m) => (m.id === selectedMaterial.id ? { ...m, ...updatedMaterial } : m)));
         toast.success("Material updated successfully!");
       } else {
-        const supplier = suppliers.find((s) => s.name === data.supplier_name || s.contactPerson === data.supplier_name);
+        const supplier = suppliers.find((s: any) => s.name === data.supplier_name || s.supplier_name === data.supplier_name || s.contactPerson === data.supplier_name || s.phone === data.supplier_name);
         const payload = {
           project_id: Number(data.project_id || 1),
           material_master_id: Number(data.material_master_id),
@@ -1000,6 +1000,7 @@ const InventoryPage = () => {
       setMaterialApiErrors({});
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
+      const errMessage = typeof detail === "string" ? detail : error?.response?.data?.message;
       if (Array.isArray(detail)) {
         const fieldErrors: Record<string, string> = {};
         detail.forEach((err: any) => {
@@ -1007,9 +1008,12 @@ const InventoryPage = () => {
           if (field) fieldErrors[field] = err.msg;
         });
         setMaterialApiErrors(fieldErrors);
-      } else if (typeof detail === "string") {
-        if (detail.toLowerCase().includes("already exists")) setMaterialApiErrors({ material_name: detail });
-        else toast.error(detail);
+        toast.error("Please fix the highlighted validation errors.");
+      } else if (typeof errMessage === "string" && errMessage.trim()) {
+        toast.error(errMessage);
+        if (errMessage.toLowerCase().includes("already exists")) {
+          setMaterialApiErrors({ duplicate: errMessage, material_master_id: errMessage, supplier_name: errMessage });
+        }
       } else {
         toast.error("Failed to save material");
       }
@@ -1897,7 +1901,10 @@ const InventoryPage = () => {
                         onReview={async (dsrId, payload) => {
                           await materialService.reviewDailyStock(dsrId, payload);
                           const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
-                          await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
+                          await Promise.all([
+                            fetchData(),
+                            fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
+                          ]);
                         }}
                         onRecount={async (dsrId, payload) => {
                           await materialService.recountDailyStock(dsrId, payload);
@@ -2210,20 +2217,20 @@ const InventoryPage = () => {
                             <td className="px-5 py-3.5 font-mono text-xs font-black text-slate-900">
                               <div>{out.issue_slip_no}</div>
                               <div className="mt-1 flex flex-wrap gap-1 font-sans">
-                                {out.work_order_id && (
+                                {(out as any).work_order_number && (
                                   <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
-                                    WO #{out.work_order_id}
+                                    {(out as any).work_order_number}
                                   </span>
                                 )}
                                 {out.parent_issue_id && (
                                   <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-bold">
-                                    MRN (MIN #{out.parent_issue_id})
+                                    MRN Return
                                   </span>
                                 )}
                               </div>
                             </td>
                             <td className="px-5 py-3.5 text-xs font-semibold text-slate-700">{out.issue_date}</td>
-                            <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[out.project_id] || `Site #${out.project_id}`}</td>
+                            <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[out.project_id] || "—"}</td>
                             <td className="px-5 py-3.5">
                               <p className="text-xs font-bold text-slate-900">{out.issued_to}</p>
                               <p className="text-[11px] text-slate-500">{out.purpose}</p>
@@ -2522,7 +2529,7 @@ const InventoryPage = () => {
                                     <div key={rid} className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between gap-3 text-xs">
                                       <div className="min-w-0">
                                         <p className="font-bold text-slate-900">
-                                          #{rid} • {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
+                                          {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
                                         </p>
                                         <p className="text-slate-600 truncate">
                                           Requested by: <span className="font-semibold">{req.requested_by_name || req.requested_by}</span>
@@ -2577,7 +2584,7 @@ const InventoryPage = () => {
                                       <div key={rid} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
                                         <div className="min-w-0">
                                           <p className="font-bold text-slate-900">
-                                            #{rid} • {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
+                                            {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
                                           </p>
                                           <p className="text-slate-500 truncate">
                                             By {req.requested_by_name || req.requested_by} • {req.reason}
@@ -2586,9 +2593,6 @@ const InventoryPage = () => {
                                             <p className="text-[11px] text-emerald-700 font-semibold">
                                               Verified by: {req.verified_by_name}
                                             </p>
-                                          )}
-                                          {req.reversal_id && (
-                                            <p className="text-[11px] text-emerald-700 font-mono">Reversal ID: {req.reversal_id}</p>
                                           )}
                                         </div>
                                         {req.status === "APPROVED" ? (
@@ -2928,7 +2932,6 @@ const InventoryPage = () => {
                   <table className="w-full text-left">
                     <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
                       <tr>
-                        <th className="px-4 py-2">Batch ID</th>
                         <th className="px-4 py-2 text-right">Allocated Qty</th>
                         <th className="px-4 py-2 text-right">Unit Rate</th>
                         <th className="px-4 py-2 text-right">Total</th>
@@ -2937,7 +2940,6 @@ const InventoryPage = () => {
                     <tbody className="divide-y divide-slate-100">
                       {viewingOutward.allocations.map((a) => (
                         <tr key={a.id}>
-                          <td className="px-4 py-2 font-mono font-bold">#{a.batch_id}</td>
                           <td className="px-4 py-2 text-right font-bold">{a.allocated_quantity}</td>
                           <td className="px-4 py-2 text-right">{formatValuationCurrency(Number(a.unit_rate), maskPrices)}</td>
                           <td className="px-4 py-2 text-right font-black">{formatValuationCurrency(Number(a.total_amount), maskPrices)}</td>

@@ -15,6 +15,7 @@ import CreateTaskDrawer from './CreateTaskDrawer';
 import AudioRecordModal from './AudioRecordModal';
 import TaskRequestModal from '../../../components/projects/TaskRequestModal';
 import Modal from '../../../components/common/Modal';
+import { CustomSelect } from '../../../components/common/CustomDropdown';
 import { projectService } from '../../../services/projectService';
 import { boqService } from '../../../services/boqService';
 import { workProgressService } from '../../../services/workProgressService';
@@ -3224,25 +3225,24 @@ const TaskManagementPage = () => {
                     </>
                 }
             >
-                <div className="space-y-4">
+                <div className="space-y-4 min-h-[245px]">
                     <div>
                         <label className="block text-sm font-bold text-slate-800 mb-2">Select New User <span className="text-rose-500">*</span></label>
-                        <div className="relative">
-                            <select
-                                value={passNewUserId}
-                                onChange={(e) => setPassNewUserId(Number(e.target.value))}
-                                className="w-full appearance-none bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-700 outline-none cursor-pointer focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                                required
-                            >
-                                <option value="">-- Select Team Member --</option>
-                                {(passModalMembers.length > 0 ? passModalMembers : projectMembers).map((m: any) => (
-                                    <option key={m.user_id || m.id} value={m.user_id || m.id}>{m.full_name || m.name} ({m.role || 'Member'})</option>
-                                ))}
-                            </select>
-                            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
-                                <ChevronDown className="w-4 h-4" />
-                            </div>
-                        </div>
+                        <CustomSelect
+                            value={passNewUserId ? String(passNewUserId) : ""}
+                            onChange={(val) => setPassNewUserId(val ? Number(val) : "")}
+                            options={[
+                                { id: "", label: "-- Select Team Member --" },
+                                ...(passModalMembers.length > 0 ? passModalMembers : projectMembers).map((m: any) => ({
+                                    id: String(m.user_id || m.id),
+                                    label: `${m.full_name || m.name} (${m.role || 'Member'})`,
+                                })),
+                            ]}
+                            placeholder="-- Select Team Member --"
+                            searchable={(passModalMembers.length > 0 ? passModalMembers : projectMembers).length > 5}
+                            placement="bottom"
+                            maxHeight="max-h-36"
+                        />
                     </div>
                     <div>
                         <label className="block text-sm font-bold text-slate-800 mb-2">Reason / Remarks</label>

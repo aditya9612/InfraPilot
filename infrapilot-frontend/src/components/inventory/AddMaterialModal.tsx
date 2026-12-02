@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import Modal from "../common/Modal";
+import { CustomSelect } from "../common/CustomDropdown";
 import { ChevronDown, Check } from "lucide-react";
 
 interface AddMaterialModalProps {
@@ -114,7 +115,7 @@ export default function AddMaterialModal({
           ? (value === "" ? "" : Number(value))
           : value,
     }));
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
+    if (errors[name] || errors.duplicate) setErrors((prev) => ({ ...prev, [name]: "", duplicate: "" }));
   };
 
   const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -216,6 +217,11 @@ export default function AddMaterialModal({
         onSubmit={handleSubmit}
         className="space-y-6"
       >
+        {errors.duplicate && (
+          <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+            {errors.duplicate}
+          </div>
+        )}
         <div>
           <div className="flex items-center gap-2 mb-4">
             <div className="w-1 h-6 bg-primary rounded-full"></div>
@@ -224,56 +230,64 @@ export default function AddMaterialModal({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {!initialData && (
-              <div className="md:col-span-2 space-y-1">
+              <div className="md:col-span-2 space-y-1 min-w-0">
                 <label className="block text-sm font-medium text-gray-600 mb-1">
                   Project Name <span className="text-rose-500">*</span>
                 </label>
-                <select
-                  name="project_id"
-                  value={formData.project_id}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all appearance-none outline-none"
-                >
-                  {projects.map((proj) => (
-                    <option key={proj.id} value={proj.id}>
-                      {proj.name || proj.project_name}
-                    </option>
-                  ))}
-                </select>
+                <CustomSelect
+                  value={formData.project_id ? String(formData.project_id) : ""}
+                  onChange={(val) => {
+                    const pId = val ? Number(val) : 0;
+                    setFormData((prev) => ({ ...prev, project_id: pId }));
+                    if (errors.project_id || errors.duplicate) {
+                      setErrors((prev) => ({ ...prev, project_id: "", duplicate: "" }));
+                    }
+                  }}
+                  options={projects.map((proj) => ({
+                    id: String(proj.id),
+                    label: proj.name || proj.project_name || `Project #${proj.id}`,
+                  }))}
+                  placeholder="Select Project"
+                  searchable={projects.length > 6}
+                  placement="bottom"
+                  maxHeight="max-h-40"
+                />
               </div>
             )}
 
-            <div className="md:col-span-2 space-y-1">
+            <div className="md:col-span-2 space-y-1 min-w-0">
               <label className="block text-sm font-medium text-gray-600 mb-1">
                 Material Master <span className="text-rose-500">*</span>
               </label>
-              <select
-                name="material_master_id"
-                value={formData.material_master_id || ""}
-                onChange={(e) => {
-                  const mId = Number(e.target.value);
-                  const mat = masterMaterials.find((m) => m.id === mId);
+              <CustomSelect
+                value={formData.material_master_id ? String(formData.material_master_id) : ""}
+                onChange={(val) => {
+                  const mId = val ? Number(val) : 0;
+                  const mat = masterMaterials.find((m) => Number(m.id) === mId);
                   setFormData((prev) => ({
                     ...prev,
-                    material_master_id: mId,
+                    material_master_id: mId || undefined,
                     material_name: mat ? (mat.title || mat.name || mat.material_name || prev.material_name) : prev.material_name,
                     category: mat && mat.category ? mat.category : prev.category,
                     unit: mat && mat.unit ? mat.unit : prev.unit,
                   }));
-                  if (errors.material_master_id) setErrors((prev) => ({ ...prev, material_master_id: "" }));
+                  if (errors.material_master_id || errors.duplicate) {
+                    setErrors((prev) => ({ ...prev, material_master_id: "", duplicate: "" }));
+                  }
                 }}
-                className={`w-full px-4 py-2 bg-gray-50 border rounded-xl text-sm focus:outline-none focus:ring-4 transition-all outline-none ${errors.material_master_id
-                  ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
-                  : "border-gray-200 focus:ring-primary/10 focus:border-primary"
-                  }`}
-              >
-                <option value="" disabled>Select Master Material</option>
-                {masterMaterials.map((m: any) => (
-                  <option key={m.id} value={m.id}>
-                    {m.title || m.name || m.material_name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { id: "", label: "Select Master Material" },
+                  ...masterMaterials.map((m: any) => ({
+                    id: String(m.id),
+                    label: m.title || m.name || m.material_name || `Material #${m.id}`,
+                  })),
+                ]}
+                placeholder="Select Master Material"
+                searchable={masterMaterials.length > 6}
+                placement="bottom"
+                maxHeight="max-h-44"
+                error={Boolean(errors.material_master_id)}
+              />
               {errors.material_master_id && (
                 <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">
                   {errors.material_master_id}
@@ -317,8 +331,8 @@ export default function AddMaterialModal({
                             onClick={() => {
                               const val = initialData ? Number(supId) : supName;
                               setFormData(prev => ({ ...prev, [initialData ? "supplier_id" : "supplier_name"]: val }));
-                              if (errors[initialData ? "supplier_id" : "supplier_name"]) {
-                                setErrors((prev) => ({ ...prev, [initialData ? "supplier_id" : "supplier_name"]: "" }));
+                              if (errors[initialData ? "supplier_id" : "supplier_name"] || errors.duplicate) {
+                                setErrors((prev) => ({ ...prev, [initialData ? "supplier_id" : "supplier_name"]: "", duplicate: "" }));
                               }
                               setIsSupplierDropdownOpen(false);
                             }}

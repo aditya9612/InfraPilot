@@ -17,11 +17,9 @@ interface DailyStockTableProps {
 }
 
 const REVIEW_OUTCOMES = [
-  { value: "ACCEPT_VARIANCE", label: "Accept Variance & Reconcile" },
-  { value: "APPROVED", label: "Approve Stock Adjustment" },
-  { value: "AUDITED", label: "Mark Physically Audited" },
-  { value: "RECOUNT_REQUIRED", label: "Request Recount" },
-  { value: "REJECTED", label: "Reject Entry" },
+  { value: "ACCEPTED_WITHOUT_ADJUSTMENT", label: "ACCEPTED_WITHOUT_ADJUSTMENT" },
+  { value: "UNDER_AUDIT", label: "UNDER_AUDIT" },
+  { value: "ADJUST_INVENTORY", label: "ADJUST_INVENTORY" },
 ];
 
 const DailyStockTable: React.FC<DailyStockTableProps> = ({
@@ -38,7 +36,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null);
 
   const [reviewTarget, setReviewTarget] = useState<DailyStockRecord | null>(null);
-  const [reviewOutcome, setReviewOutcome] = useState<string>("ACCEPT_VARIANCE");
+  const [reviewOutcome, setReviewOutcome] = useState<string>("ACCEPTED_WITHOUT_ADJUSTMENT");
   const [reviewNotes, setReviewNotes] = useState<string>("");
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
@@ -64,13 +62,21 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
 
   const getStatusBadge = (status?: string) => {
     const s = String(status || "").toUpperCase();
-    if (s === "APPROVED" || s === "REVIEWED" || s === "RECONCILED" || s === "MATCHED") {
+    if (
+      s === "APPROVED" ||
+      s === "REVIEWED" ||
+      s === "RECONCILED" ||
+      s === "MATCHED" ||
+      s === "ADJUSTED" ||
+      s === "ADJUST_INVENTORY" ||
+      s === "ACCEPTED_WITHOUT_ADJUSTMENT"
+    ) {
       return "bg-emerald-50 text-emerald-700 border-emerald-200";
     }
     if (s === "REJECTED" || s === "CANCELLED") {
       return "bg-rose-50 text-rose-700 border-rose-200";
     }
-    if (s.includes("VARIANCE") || s.includes("PENDING") || s.includes("RECOUNT")) {
+    if (s.includes("VARIANCE") || s.includes("PENDING") || s.includes("RECOUNT") || s === "UNDER_AUDIT") {
       return "bg-amber-50 text-amber-700 border-amber-200";
     }
     return "bg-slate-100 text-slate-700 border-slate-200";
@@ -99,8 +105,13 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
   };
 
   const handleOpenReview = (rec: DailyStockRecord) => {
+    const validValues = REVIEW_OUTCOMES.map((o) => o.value);
     setReviewTarget(rec);
-    setReviewOutcome(rec.review_outcome || "ACCEPT_VARIANCE");
+    setReviewOutcome(
+      rec.review_outcome && validValues.includes(rec.review_outcome)
+        ? rec.review_outcome
+        : "ACCEPTED_WITHOUT_ADJUSTMENT"
+    );
     setReviewNotes("");
   };
 
@@ -521,35 +532,11 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center gap-2">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const rec = detailRecord;
-                    setDetailRecord(null);
-                    handleOpenRecount(rec);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 flex items-center gap-1.5"
-                >
-                  <RefreshCw className="w-4 h-4" /> Recount
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const rec = detailRecord;
-                    setDetailRecord(null);
-                    handleOpenReview(rec);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 flex items-center gap-1.5"
-                >
-                  <ClipboardCheck className="w-4 h-4" /> Review This Record
-                </button>
-              </div>
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end items-center">
               <button
                 type="button"
                 onClick={() => setDetailRecord(null)}
-                className="px-5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold"
+                className="px-5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
               >
                 Close
               </button>

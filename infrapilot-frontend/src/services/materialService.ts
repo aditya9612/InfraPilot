@@ -1631,7 +1631,7 @@ export const materialService = {
       if (!target) throw new Error("Daily stock record not found.");
       const updated: DailyStockRecord = {
         ...target,
-        status: payload.review_outcome === "REJECTED" ? "REJECTED" : "REVIEWED",
+        status: payload.review_outcome === "UNDER_AUDIT" ? "UNDER_AUDIT" : payload.review_outcome === "ADJUST_INVENTORY" ? "ADJUSTED" : "REVIEWED",
         review_outcome: payload.review_outcome,
         reviewed_at: new Date().toISOString(),
         remarks: payload.review_notes || target.remarks,

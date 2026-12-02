@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../../context/AuthContext";
+import { useProject } from "../../context/ProjectContext";
 import { sidebarMenus, type MenuItem } from "../../config/sidebarMenu";
 import { useChat } from "../../context/ChatContext";
 import ConfirmModal from "./ConfirmModal";
@@ -1221,6 +1222,14 @@ const SidebarItem = ({
 
 const Sidebar = ({ onClose }: SidebarProps) => {
   const { user, logout } = useAuth();
+  const { selectedProject, assignedProjects } = useProject();
+  const activeProjectName =
+    selectedProject?.project_name ||
+    (selectedProject as any)?.name ||
+    assignedProjects?.[0]?.project_name ||
+    (assignedProjects?.[0] as any)?.name ||
+    user?.project_name ||
+    "";
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [manualPaymentsBadge, setManualPaymentsBadge] = useState<number>(0);
@@ -1272,7 +1281,7 @@ const Sidebar = ({ onClose }: SidebarProps) => {
   return (
     <aside className="w-full h-full bg-white border-r border-slate-100 flex flex-col shadow-sm shrink-0 overflow-hidden">
       {/* Logo container */}
-      <div className="px-6 py-3 border-b border-slate-100 flex items-center justify-center relative shrink-0">
+      <div className="px-6 py-3 border-b border-slate-100 flex flex-col items-center justify-center relative shrink-0">
         <Link
           to={rolePaths[user.role] || "/"}
           className="flex items-center justify-center transition-transform hover:scale-[1.02] active:scale-[0.98]"
@@ -1280,13 +1289,21 @@ const Sidebar = ({ onClose }: SidebarProps) => {
           <img
             src={logoUrl || logo}
             alt="InfraPilot Logo"
-            className="h-24 w-auto object-contain"
+            className="h-20 w-auto object-contain"
           />
         </Link>
+        {activeProjectName && (
+          <p
+            className="mt-1.5 text-xs font-extrabold text-primary tracking-tight text-center truncate w-full px-2"
+            title={activeProjectName}
+          >
+            {activeProjectName}
+          </p>
+        )}
         {onClose && (
           <button
             onClick={onClose}
-            className="lg:hidden absolute right-4 text-slate-500 p-2 hover:bg-slate-50 rounded-lg"
+            className="lg:hidden absolute right-4 top-4 text-slate-500 p-2 hover:bg-slate-50 rounded-lg"
           >
             <svg
               className="w-6 h-6"

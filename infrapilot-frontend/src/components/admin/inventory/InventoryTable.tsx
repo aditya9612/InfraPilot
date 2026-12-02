@@ -40,16 +40,17 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
       <table className="w-full text-left whitespace-nowrap">
         <thead className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider sticky top-0 border-b border-slate-200">
           <tr>
-            <th className="px-6 py-4 font-bold text-slate-800">Code & Material</th>
-            <th className="px-6 py-4 font-bold text-slate-800">Category / Brand</th>
-            <th className="px-6 py-4 font-bold text-slate-800">Unit</th>
-            <th className="px-6 py-4 text-center font-bold text-slate-800">Stock</th>
-            <th className="px-6 py-4 text-center font-bold text-slate-800">Min Level</th>
-            <th className="px-6 py-4 text-right font-bold text-slate-800">Rate ({valuationMethod})</th>
-            <th className="px-6 py-4 text-right font-bold text-slate-800">Valuation</th>
-            <th className="px-6 py-4 font-bold text-slate-800">Alert Status</th>
-            <th className="px-6 py-4 font-bold text-slate-800">Supplier</th>
-            <th className="px-6 py-4 text-right font-bold text-slate-800">Actions</th>
+            <th className="px-4 py-3.5 font-bold text-slate-800">Project Name</th>
+            <th className="px-4 py-3.5 font-bold text-slate-800">Material</th>
+            <th className="px-4 py-3.5 font-bold text-slate-800">Category / Brand</th>
+            <th className="px-4 py-3.5 font-bold text-slate-800">Unit</th>
+            <th className="px-4 py-3.5 text-center font-bold text-slate-800">Stock</th>
+            <th className="px-4 py-3.5 text-center font-bold text-slate-800">Min Level</th>
+            <th className="px-4 py-3.5 text-right font-bold text-slate-800">Rate ({valuationMethod})</th>
+            <th className="px-4 py-3.5 text-right font-bold text-slate-800">Valuation</th>
+            <th className="px-4 py-3.5 text-center font-bold text-slate-800">Alert Status</th>
+            <th className="px-4 py-3.5 font-bold text-slate-800">Supplier</th>
+            <th className="px-4 py-3.5 text-right font-bold text-slate-800">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-50 text-sm">
@@ -62,28 +63,30 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
 
             return (
               <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
-                <td className="px-6 py-4">
+                <td className="px-4 py-3.5 max-w-[190px]">
+                  <p className="text-xs sm:text-sm font-bold text-slate-800 truncate" title={projects[item.project_id] || "Unknown Site"}>
+                    {projects[item.project_id] || "Unknown Site"}
+                  </p>
+                </td>
+                <td className="px-4 py-3.5">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold shrink-0">
                       {item.material_code || `MAT-${item.id}`}
                     </span>
                     <p className="text-sm font-bold text-slate-900">{item.material_name}</p>
                   </div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-                    {projects[item.project_id] || "Unknown Site"}
-                  </p>
                 </td>
-                <td className="px-6 py-4 text-sm text-slate-600">
+                <td className="px-4 py-3.5 text-sm text-slate-600">
                   <p className="font-semibold text-slate-800">{item.category || "General"}</p>
                   {item.material_master_brand && (
                     <p className="text-[10px] text-slate-400 font-semibold">{item.material_master_brand}</p>
                   )}
                 </td>
-                <td className="px-6 py-4 text-sm text-slate-600 font-medium">{item.unit_name || item.unit || "-"}</td>
-                <td className="px-6 py-4 text-sm font-black text-slate-900 text-center">
+                <td className="px-4 py-3.5 text-sm text-slate-600 font-medium">{item.unit_name || item.unit || "-"}</td>
+                <td className="px-4 py-3.5 text-sm font-black text-slate-900 text-center">
                   {stock.toLocaleString()}
                 </td>
-                <td className="px-6 py-4 text-sm text-slate-600 font-semibold text-center">
+                <td className="px-4 py-3.5 text-sm text-slate-600 font-semibold text-center">
                   <button
                     type="button"
                     onClick={() => onConfigureThreshold?.(item)}
@@ -91,19 +94,17 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
                     title="Configure Min Stock Threshold"
                   >
                     <span>{minLvl.toLocaleString()}</span>
-                    {/* Hides the Threshold Config Button */}
-                    {/* {onConfigureThreshold && <Sliders className="w-3 h-3 text-slate-400" />} */}
                   </button>
                 </td>
-                <td className="px-6 py-4 text-sm font-bold text-slate-800 text-right">
+                <td className="px-4 py-3.5 text-sm font-bold text-slate-800 text-right">
                   {formatValuationCurrency(valuation.unitRate, maskPrices)}
                 </td>
-                <td className="px-6 py-4 text-sm font-black text-primary text-right">
+                <td className="px-4 py-3.5 text-sm font-black text-primary text-right">
                   {formatValuationCurrency(valuation.totalValue, maskPrices)}
                 </td>
-                <td className="px-6 py-4">
+                <td className="px-4 py-3.5 text-center">
                   <span
-                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase border ${
+                    className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold uppercase border ${
                       currentAlert === "IN_STOCK"
                         ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                         : currentAlert === "LOW_STOCK"
@@ -114,8 +115,10 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
                     {currentAlert === "IN_STOCK" ? "In Stock" : currentAlert === "LOW_STOCK" ? "Low Stock" : "Out of Stock"}
                   </span>
                 </td>
-                <td className="px-6 py-4 text-sm text-slate-600 font-medium">{item.supplier_name || "N/A"}</td>
-                <td className="px-6 py-4 text-right">
+                <td className="px-4 py-3.5 text-sm text-slate-600 font-medium max-w-[170px] truncate" title={item.supplier_name || "N/A"}>
+                  {item.supplier_name || "N/A"}
+                </td>
+                <td className="px-4 py-3.5 text-right">
                   <div className="flex items-center justify-end gap-1">
                     <button
                       onClick={() => onView(item)}
@@ -191,7 +194,7 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
           })}
           {materials.length === 0 && (
             <tr>
-              <td colSpan={10} className="py-12 text-center text-slate-400 font-bold">
+              <td colSpan={11} className="py-12 text-center text-slate-400 font-bold">
                 No inventory records found.
               </td>
             </tr>

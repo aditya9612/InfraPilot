@@ -510,20 +510,21 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     }
     const rawKeys = Object.keys(apiRows[0]);
     const keySet = new Set(rawKeys);
-    const hasHumanIdentifier = [
-      "material_name",
-      "receipt_no",
-      "issue_no",
-      "po_number",
-      "slip_no",
-      "code",
-      "material_code",
-      "batch_number",
-      "entity_name",
-    ].some((k) => keySet.has(k));
+    const resolvableNameKeys = new Set([
+      "project_id",
+      "receiving_project_id",
+      "from_project_id",
+      "to_project_id",
+      "supplier_id",
+      "material_id",
+      "material_master_id",
+      "po_id",
+      "purchase_order_id",
+      "company_id",
+    ]);
 
     const shouldSkipKey = (k: string): boolean => {
-      if (k === "id" && hasHumanIdentifier) return true;
+      if (k === "id") return true;
       if (k === "project_id" && apiRows.some((r) => Boolean(r.project_name || r.site_name))) return true;
       if (k === "receiving_project_id" && keySet.has("receiving_project_name")) return true;
       if (k === "from_project_id" && keySet.has("from_project_name")) return true;
@@ -533,10 +534,8 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       if (k === "material_master_id" && keySet.has("material_id")) return true;
       if ((k === "po_id" || k === "purchase_order_id") && (keySet.has("po_number") || keySet.has("po_no"))) return true;
       if (k === "company_id" && keySet.has("company_name")) return true;
-      if (k === "contractor_id" && keySet.has("contractor_name")) return true;
-      if (k === "work_order_id" && (keySet.has("work_order_no") || keySet.has("work_order_number"))) return true;
-      if (k === "boq_item_id" && keySet.has("boq_item_name")) return true;
-      if ((k === "user_id" || k === "created_by_id") && (keySet.has("user_name") || keySet.has("created_by"))) return true;
+      if (resolvableNameKeys.has(k)) return false;
+      if (k.endsWith("_id") || k.endsWith("_by_id")) return true;
       return false;
     };
 
@@ -660,7 +659,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       rows: finalRows,
       isLiveApi: true,
     };
-  }, [apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, supplierFilter, statusFilter, createdByFilter]);
+  }, [apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, supplierFilter, statusFilter, createdByFilter, selectedReport]);
 
   const validateExportParams = (params: ReturnType<typeof buildQueryParams>): boolean => {
     if (selectedReport === "batch_inventory" && !params.project_id) {
@@ -903,9 +902,36 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {reportPayload.rows.map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/70">
-                      {row.map((cell, cIdx) => (
-                        <td key={cIdx} className="px-4 py-2.5 text-slate-700 font-medium">{String(cell ?? "—")}</td>
-                      ))}
+                      {row.map((cell, cIdx) => {
+                        const colName = String(reportPayload.columns[cIdx] || "").toUpperCase();
+                        const textVal = String(cell ?? "—");
+                        const upperVal = textVal.toUpperCase();
+                        const isStatusCol =
+                          colName === "STATUS" ||
+                          colName === "ALERT STATUS" ||
+                          colName === "ALERT TYPE" ||
+                          colName === "INSPECTION STATUS";
+                        if (isStatusCol && textVal !== "—") {
+                          const badgeCls =
+                            upperVal.includes("OUT") || upperVal === "CANCELLED" || upperVal === "REJECTED" || upperVal.includes("CRITICAL")
+                              ? "bg-rose-100 text-rose-700 border-rose-200"
+                              : upperVal.includes("LOW") || upperVal.includes("PENDING") || upperVal.includes("VARIANCE") || upperVal.includes("PARTIALLY") || upperVal.includes("UNDER_AUDIT")
+                              ? "bg-amber-100 text-amber-800 border-amber-200"
+                              : upperVal.includes("IN STOCK") || upperVal === "IN_STOCK" || upperVal === "APPROVED" || upperVal === "POSTED" || upperVal === "COMPLETED" || upperVal === "VERIFIED" || upperVal.includes("FULLY") || upperVal.includes("ACCEPTED")
+                              ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                              : "bg-slate-100 text-slate-700 border-slate-200";
+                          return (
+                            <td key={cIdx} className="px-4 py-2.5">
+                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${badgeCls}`}>
+                                {textVal.replace(/_/g, " ")}
+                              </span>
+                            </td>
+                          );
+                        }
+                        return (
+                          <td key={cIdx} className="px-4 py-2.5 text-slate-700 font-medium">{textVal}</td>
+                        );
+                      })}
                     </tr>
                   ))}
                   {reportPayload.rows.length === 0 && (

@@ -66,33 +66,69 @@ const WorkOrdersPage = () => {
     }
   };
 
-  const loadBoqsForProjects = async (projectIds: number[]) => {
+  const extractFlatBoqs = (list: any[]): any[] => {
+    const out: any[] = [];
+    list.forEach((b) => {
+      if (!b) return;
+      out.push(b);
+      if (Array.isArray(b.items)) out.push(...extractFlatBoqs(b.items));
+      if (Array.isArray(b.boq_items)) out.push(...extractFlatBoqs(b.boq_items));
+    });
+    return out;
+  };
+
+  const getResolvedBoqLabel = (b: any): string =>
+    b?.item_name || b?.item_description || b?.boq_name || b?.boq_item_name || b?.name || b?.description || b?.title || "";
+
+  const loadBoqsForProjects = async (projectIds: number[], boqIds: number[] = []) => {
     const uniquePids = Array.from(new Set(projectIds.filter((pid) => pid > 0 && !boqCacheByProject[pid])));
-    if (uniquePids.length === 0) return;
-    try {
-      const results = await Promise.all(
-        uniquePids.map((pid) =>
-          boqService.getBoqsByProject(pid).then((items) => ({ pid, items: Array.isArray(items) ? items : [] })).catch(() => ({ pid, items: [] }))
-        )
-      );
-      setBoqCacheByProject((prev) => {
-        const next = { ...prev };
-        results.forEach(({ pid, items }) => { next[pid] = items; });
-        return next;
-      });
-      setBoqMap((prev) => {
-        const next = { ...prev };
+    const nextEntries: Record<number, string> = {};
+
+    if (uniquePids.length > 0) {
+      try {
+        const results = await Promise.all(
+          uniquePids.map((pid) =>
+            boqService.getBoqsByProject(pid).then((items) => ({ pid, items: extractFlatBoqs(Array.isArray(items) ? items : []) })).catch(() => ({ pid, items: [] }))
+          )
+        );
+        setBoqCacheByProject((prev) => {
+          const next = { ...prev };
+          results.forEach(({ pid, items }) => { next[pid] = items; });
+          return next;
+        });
         results.forEach(({ items }) => {
           items.forEach((b: any) => {
             const bid = Number(b.id ?? b.boq_id ?? 0);
-            const bName = b.item_name || b.name || b.description || "";
-            if (bid > 0 && bName) next[bid] = bName;
+            const bName = getResolvedBoqLabel(b);
+            if (bid > 0 && bName) nextEntries[bid] = bName;
           });
         });
-        return next;
-      });
-    } catch {
-      // ignore non-blocking BOQ lookup error
+      } catch {
+        // ignore non-blocking BOQ lookup error
+      }
+    }
+
+    const missingBoqIds = Array.from(
+      new Set(boqIds.filter((bid) => bid > 0 && !boqMap[bid] && !nextEntries[bid]))
+    );
+    if (missingBoqIds.length > 0) {
+      try {
+        const singleResults = await Promise.all(
+          missingBoqIds.map((bid) => boqService.getBoqById(bid).catch(() => null))
+        );
+        singleResults.forEach((b: any, idx) => {
+          if (!b) return;
+          const bid = Number(b.id ?? b.boq_id ?? missingBoqIds[idx] ?? 0);
+          const bName = getResolvedBoqLabel(b);
+          if (bid > 0 && bName) nextEntries[bid] = bName;
+        });
+      } catch {
+        // ignore non-blocking single BOQ lookup error
+      }
+    }
+
+    if (Object.keys(nextEntries).length > 0) {
+      setBoqMap((prev) => ({ ...prev, ...nextEntries }));
     }
   };
 
@@ -102,7 +138,8 @@ const WorkOrdersPage = () => {
       setWorkOrders(data);
       const pids = (Array.isArray(data) ? data : []).map((w: WorkOrder) => Number(w.project_id)).filter((pid: number) => pid > 0);
       if (projectId) pids.push(Number(projectId));
-      loadBoqsForProjects(pids);
+      const bids = (Array.isArray(data) ? data : []).map((w: WorkOrder) => Number(w.boq_id)).filter((bid: number) => bid > 0);
+      loadBoqsForProjects(pids, bids);
     } catch (error) {
       toast.error("Failed to load work orders");
     } finally {
@@ -434,7 +471,7 @@ const WorkOrdersPage = () => {
                     paginatedWorkOrders.map((order) => {
                       const projectName = projects.find(p => p.id === order.project_id)?.name || `Project #${order.project_id}`;
                       const contractorName = order.contractor_id ? (contractors.find(c => c.id === order.contractor_id)?.name || `Contractor #${order.contractor_id}`) : <span className="text-slate-400 italic">Unassigned</span>;
-                      const boqName = order.boq_id ? ((order as any).boq_name || (order as any).boq_item_name || boqMap[Number(order.boq_id)] || `BOQ #${order.boq_id}`) : null;
+                      const boqName = order.boq_id ? ((order as any).boq_name || (order as any).boq_item_name || boqMap[Number(order.boq_id)] || "") : "";
                       return (
                         <tr key={order.id} className="hover:bg-slate-50/50 transition-colors group">
                           <td className="px-4 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{order.work_order_number || `WO-${order.id.toString().padStart(4, '0')}`}</td>
@@ -599,7 +636,7 @@ const WorkOrdersPage = () => {
                       { id: "", label: "-- None --" },
                       ...modalBoqs.map((b: any) => ({
                         id: String(b.id),
-                        label: `${b.item_name || b.name}${b.unit ? ` (${b.unit})` : ""}`,
+                        label: `${getResolvedBoqLabel(b) || "BOQ Item"}${b.unit ? ` (${b.unit})` : ""}`,
                       })),
                     ]}
                     placeholder="-- None --"
@@ -699,7 +736,7 @@ const WorkOrdersPage = () => {
                       { id: "", label: "-- None --" },
                       ...modalBoqs.map((b: any) => ({
                         id: String(b.id),
-                        label: `${b.item_name || b.name}${b.unit ? ` (${b.unit})` : ""}`,
+                        label: `${getResolvedBoqLabel(b) || "BOQ Item"}${b.unit ? ` (${b.unit})` : ""}`,
                       })),
                     ]}
                     placeholder="-- None --"
@@ -854,7 +891,7 @@ const WorkOrdersPage = () => {
                   <p className="text-xs font-bold text-slate-500 uppercase mb-1">BOQ ITEM</p>
                   <p className="font-medium text-slate-900">
                     {selectedViewOrder.boq_id
-                      ? ((selectedViewOrder as any).boq_name || (selectedViewOrder as any).boq_item_name || boqMap[Number(selectedViewOrder.boq_id)] || `BOQ #${selectedViewOrder.boq_id}`)
+                      ? ((selectedViewOrder as any).boq_name || (selectedViewOrder as any).boq_item_name || boqMap[Number(selectedViewOrder.boq_id)] || '—')
                       : '—'}
                   </p>
                 </div>

@@ -187,15 +187,15 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
         </div>
       ) : (
         <div className="overflow-x-auto min-h-[300px]">
-          <table className="w-full text-left whitespace-nowrap">
+          <table className="w-full table-fixed min-w-[760px] text-left whitespace-nowrap">
             <thead>
               <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                <th className="px-5 py-4 w-10"></th>
-                <th className="px-5 py-4 font-bold text-slate-800">Material</th>
-                <th className="px-5 py-4 font-bold text-slate-800">Code</th>
-                <th className="px-5 py-4 font-bold text-slate-800">Sites Count</th>
-                <th className="px-5 py-4 text-right font-bold text-slate-800">Consolidated Stock</th>
-                <th className="px-5 py-4 text-right font-bold text-slate-800">Total Valuation ({valuationMethod})</th>
+                <th className="px-4 py-4 w-12"></th>
+                <th className="px-5 py-4 w-[14%] font-bold text-slate-800">Code</th>
+                <th className="px-5 py-4 w-[32%] font-bold text-slate-800">Material</th>
+                <th className="px-5 py-4 w-[16%] text-center font-bold text-slate-800">Sites Count</th>
+                <th className="px-5 py-4 w-[19%] text-right font-bold text-slate-800">Consolidated Stock</th>
+                <th className="px-6 py-4 pr-8 w-[19%] text-right font-bold text-slate-800">Total Valuation ({valuationMethod})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -207,16 +207,26 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                       onClick={() => setExpandedMaterial(isExpanded ? null : row.key)}
                       className="hover:bg-slate-50/70 cursor-pointer transition-colors"
                     >
-                      <td className="px-5 py-4 text-slate-400">
-                        {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      <td className="px-4 py-4 text-slate-400 text-center">
+                        {isExpanded ? <ChevronDown className="w-4 h-4 mx-auto" /> : <ChevronRight className="w-4 h-4 mx-auto" />}
                       </td>
-                      <td className="px-5 py-4 font-bold text-slate-900">{row.material_name}</td>
-                      <td className="px-5 py-4 font-mono text-xs font-bold text-slate-600">{row.material_code}</td>
-                      <td className="px-5 py-4 text-xs font-bold text-primary">{row.sites.length} Sites</td>
+                      <td className="px-5 py-4">
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-slate-100 font-mono text-xs font-bold text-slate-700">
+                          {row.material_code}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 font-bold text-slate-900 truncate" title={row.material_name}>
+                        {row.material_name}
+                      </td>
+                      <td className="px-5 py-4 text-center">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-primary text-xs font-bold">
+                          {row.sites.length} {row.sites.length === 1 ? "Site" : "Sites"}
+                        </span>
+                      </td>
                       <td className="px-5 py-4 text-right font-black text-slate-900">
                         {row.totalStock.toLocaleString()} <span className="text-xs font-normal text-slate-400">{row.unit}</span>
                       </td>
-                      <td className="px-5 py-4 text-right font-black text-primary">
+                      <td className="px-6 py-4 pr-8 text-right font-black text-primary">
                         {formatValuationCurrency(row.totalValue, maskPrices)}
                       </td>
                     </tr>
@@ -227,10 +237,10 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                             <table className="w-full text-xs">
                               <thead className="bg-slate-100 text-slate-700 font-bold uppercase">
                                 <tr>
-                                  <th className="px-4 py-2">Site / Project</th>
-                                  <th className="px-4 py-2 text-right">Site Stock</th>
-                                  <th className="px-4 py-2 text-right">Unit Rate</th>
-                                  <th className="px-4 py-2 text-right">Site Valuation</th>
+                                  <th className="px-4 py-2.5 w-[40%]">Site / Project</th>
+                                  <th className="px-4 py-2.5 w-[20%] text-right">Site Stock</th>
+                                  <th className="px-4 py-2.5 w-[20%] text-right">Unit Rate</th>
+                                  <th className="px-4 py-2.5 w-[20%] text-right">Site Valuation</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">

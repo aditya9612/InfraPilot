@@ -47,8 +47,14 @@ export function useInventoryPermissions() {
       return;
     }
 
-    // SuperAdmin and Admin bypass RBAC restrictions cleanly
-    if (role === "SuperAdmin" || role === "Admin") {
+    // SuperAdmin, Admin, ProjectManager, and SiteEngineer bypass admin-only RBAC endpoints to avoid 403 network errors
+    if (
+      role === "SuperAdmin" ||
+      role === "Admin" ||
+      role === "ProjectManager" ||
+      (role as string) === "Manager" ||
+      role === "SiteEngineer"
+    ) {
       setExplicitMap({});
       setLoaded(true);
       return;

@@ -27,20 +27,21 @@ const MasterDataDetailsModal: React.FC<MasterDataDetailsModalProps> = ({
 
     setDetailedItem(item);
 
-    // If material or labour is missing extended fields (e.g. from /master/all)
-    if (item.system_tag === "MATERIAL" && (item.brand === undefined || item.default_rate === undefined)) {
-      masterService.getEntities("materials")
+    const entityEndpoint: "materials" | "labour-types" | "activity-types" | "units" | null =
+      item.system_tag === "MATERIAL"
+        ? "materials"
+        : item.system_tag === "LABOR"
+        ? "labour-types"
+        : item.system_tag === "ACTIVITY"
+        ? "activity-types"
+        : item.system_tag === "UNIT"
+        ? "units"
+        : null;
+
+    if (entityEndpoint) {
+      masterService.getEntities(entityEndpoint)
         .then((list) => {
           const found = list.find((m) => m.id === item.id);
-          if (found && !isCancelled) {
-            setDetailedItem((prev: any) => ({ ...prev, ...found }));
-          }
-        })
-        .catch(console.error);
-    } else if (item.system_tag === "LABOR" && (item.default_daily_wage === undefined || item.skill_category === undefined)) {
-      masterService.getEntities("labour-types")
-        .then((list) => {
-          const found = list.find((l) => l.id === item.id);
           if (found && !isCancelled) {
             setDetailedItem((prev: any) => ({ ...prev, ...found }));
           }

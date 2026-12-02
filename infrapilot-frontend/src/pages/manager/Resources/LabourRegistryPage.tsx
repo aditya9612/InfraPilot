@@ -1127,49 +1127,179 @@ const LabourRegistryPage = () => {
             )}
 
             {/* View Details Modal */}
-            <Modal isOpen={isViewModalOpen} onClose={() => setIsViewModalOpen(false)} title={selectedLabour?.attendance_date ? "Attendance Details" : "Labour Details"} maxWidth="max-w-md">
+            <Modal
+                isOpen={isViewModalOpen}
+                onClose={() => setIsViewModalOpen(false)}
+                title={selectedLabour?.attendance_date ? "Attendance Details" : "Labour Details"}
+                maxWidth="max-w-2xl"
+                footer={
+                    <button
+                        type="button"
+                        onClick={() => setIsViewModalOpen(false)}
+                        className="px-6 py-2.5 bg-primary hover:bg-blue-600 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
+                    >
+                        Close
+                    </button>
+                }
+            >
                 {selectedLabour && (
-                    <div className="p-6 space-y-4">
+                    <div className="space-y-5">
                         {selectedLabour.attendance_date ? (
                             <>
-                                {[["Labour", selectedLabour.labour_name || "—"], ["Date", selectedLabour.attendance_date || "—"], ["Contractor", selectedLabour.contractor_name || "—"], ["Department", selectedLabour.department || selectedLabour.skill_type || "—"], ["Check In", selectedLabour.in_time || "—"], ["Check Out", selectedLabour.out_time || "—"], ["Working Hours", selectedLabour.working_hours != null ? `${selectedLabour.working_hours} hrs` : "—"], ["Overtime Hours", selectedLabour.overtime_hours != null ? `${selectedLabour.overtime_hours} hrs` : "—"], ["Overtime Rate", selectedLabour.overtime_rate != null ? `₹${selectedLabour.overtime_rate}` : "—"], ["Task ID", selectedLabour.task_id != null ? selectedLabour.task_id : "—"], ["Task Description", selectedLabour.task_description || "—"], ["Remarks", selectedLabour.remarks || "—"], ["Work Summary", selectedLabour.work_summary || "—"], ["Approved", typeof selectedLabour.is_approved === "boolean" ? (selectedLabour.is_approved ? "Yes" : "No") : "—"], ["Approved By", selectedLabour.approved_by_id != null ? selectedLabour.approved_by_id : "—"], ["Late", typeof selectedLabour.is_late === "boolean" ? (selectedLabour.is_late ? "Yes" : "No") : "—"], ["Late Minutes", selectedLabour.late_minutes != null ? selectedLabour.late_minutes : "—"], ["Early Minutes", selectedLabour.early_minutes != null ? selectedLabour.early_minutes : "—"], ["Work Location", selectedLabour.work_location_type || "—"], ["Status", selectedLabour.status || "—"]].map(([label, value]) => (
-                                    <div key={label as string} className="flex justify-between items-start border-b border-slate-50 pb-2 last:border-0">
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{label}</span>
-                                        <span className="text-sm font-bold text-slate-800">{value}</span>
+                                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                                    <div>
+                                        <h3 className="text-base font-extrabold text-slate-900">{selectedLabour.labour_name || "Worker"}</h3>
+                                        <p className="text-xs font-medium text-slate-500 mt-0.5">
+                                            {selectedLabour.attendance_date || "—"} • {selectedLabour.department || selectedLabour.skill_type || "General"}
+                                        </p>
                                     </div>
-                                ))}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {selectedLabour.check_in_image && (
-                                        <button type="button" onClick={() => setPreviewImage({ url: selectedLabour.check_in_image, title: "Check-In Image" })} className="group rounded-2xl border border-slate-200 p-3 text-left hover:border-primary hover:bg-slate-50 transition-all">
-                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Check-In Image</p>
-                                            <div className="h-28 overflow-hidden rounded-2xl bg-slate-100 flex items-center justify-center">
-                                                <img src={selectedLabour.check_in_image} alt="Check In" className="h-full object-cover" />
-                                            </div>
-                                        </button>
-                                    )}
-                                    {selectedLabour.check_out_image && (
-                                        <button type="button" onClick={() => setPreviewImage({ url: selectedLabour.check_out_image, title: "Check-Out Image" })} className="group rounded-2xl border border-slate-200 p-3 text-left hover:border-primary hover:bg-slate-50 transition-all">
-                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Check-Out Image</p>
-                                            <div className="h-28 overflow-hidden rounded-2xl bg-slate-100 flex items-center justify-center">
-                                                <img src={selectedLabour.check_out_image} alt="Check Out" className="h-full object-cover" />
-                                            </div>
-                                        </button>
-                                    )}
+                                    <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        {selectedLabour.status || "Present"}
+                                    </span>
                                 </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {[
+                                        ["Contractor", selectedLabour.contractor_name || "—"],
+                                        ["Check In", selectedLabour.in_time || "—"],
+                                        ["Check Out", selectedLabour.out_time || "—"],
+                                        ["Working Hours", selectedLabour.working_hours != null ? `${selectedLabour.working_hours} hrs` : "—"],
+                                        ["Overtime Hours", selectedLabour.overtime_hours != null ? `${selectedLabour.overtime_hours} hrs` : "—"],
+                                        ["Overtime Rate", selectedLabour.overtime_rate != null ? `₹${selectedLabour.overtime_rate}` : "—"],
+                                        ["Work Location", selectedLabour.work_location_type || "—"],
+                                        ["Task Description", selectedLabour.task_description || "—"],
+                                        ["Approved", typeof selectedLabour.is_approved === "boolean" ? (selectedLabour.is_approved ? "Yes" : "No") : "—"],
+                                        ["Late Status", typeof selectedLabour.is_late === "boolean" ? (selectedLabour.is_late ? `Yes (${selectedLabour.late_minutes ?? 0}m)` : "On Time") : "—"],
+                                        ["Early Minutes", selectedLabour.early_minutes != null ? `${selectedLabour.early_minutes}m` : "—"],
+                                        ["Remarks", selectedLabour.remarks || "—"],
+                                    ].map(([label, value]) => (
+                                        <div key={label as string} className="bg-white p-3.5 rounded-xl border border-slate-200/80">
+                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
+                                            <p className="text-xs font-bold text-slate-800 break-words">{value}</p>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {selectedLabour.work_summary && (
+                                    <div className="bg-white p-4 rounded-xl border border-slate-200/80">
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Work Summary</p>
+                                        <p className="text-xs font-semibold text-slate-700 leading-relaxed">{selectedLabour.work_summary}</p>
+                                    </div>
+                                )}
+
+                                {(selectedLabour.check_in_image || selectedLabour.check_out_image) && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {selectedLabour.check_in_image && (
+                                            <button type="button" onClick={() => setPreviewImage({ url: selectedLabour.check_in_image, title: "Check-In Image" })} className="group rounded-2xl border border-slate-200 bg-white p-3 text-left hover:border-primary transition-all">
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Check-In Image</p>
+                                                <div className="h-28 overflow-hidden rounded-xl bg-slate-100 flex items-center justify-center">
+                                                    <img src={selectedLabour.check_in_image} alt="Check In" className="h-full object-cover" />
+                                                </div>
+                                            </button>
+                                        )}
+                                        {selectedLabour.check_out_image && (
+                                            <button type="button" onClick={() => setPreviewImage({ url: selectedLabour.check_out_image, title: "Check-Out Image" })} className="group rounded-2xl border border-slate-200 bg-white p-3 text-left hover:border-primary transition-all">
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Check-Out Image</p>
+                                                <div className="h-28 overflow-hidden rounded-xl bg-slate-100 flex items-center justify-center">
+                                                    <img src={selectedLabour.check_out_image} alt="Check Out" className="h-full object-cover" />
+                                                </div>
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </>
                         ) : (
                             <>
-                                {[["Labour ID", selectedLabour.id ?? "—"], ["Name", selectedLabour.labour_name || "—"], ["Worker Code", selectedLabour.worker_code || "—"], ["Labour Type", selectedLabour.labour_type_name || selectedLabour.skill_type || "—"], ["Contractor", selectedLabour.contractor_name || "—"], ["Status", selectedLabour.status || "—"], ["Aadhaar", selectedLabour.aadhaar_number || "—"], ["PAN", selectedLabour.pan_number || "—"], ["Mobile", selectedLabour.mobile_number || "—"], ["Email", selectedLabour.email || "—"], ["Address", selectedLabour.address || "—"], ["Daily Wage", selectedLabour.custom_daily_wage_rate || selectedLabour.daily_wage_rate ? `₹${selectedLabour.custom_daily_wage_rate || selectedLabour.daily_wage_rate}` : "—"], ["OT Rate", selectedLabour.custom_ot_rate_per_hour != null ? `₹${selectedLabour.custom_ot_rate_per_hour}` : "—"], ["Notes", selectedLabour.notes || "—"]].map(([label, value]) => (
-                                    <div key={label as string} className="flex justify-between items-start border-b border-slate-50 pb-2 last:border-0">
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{label}</span>
-                                        <span className="text-sm font-bold text-slate-800">{value}</span>
+                                {/* Top Summary Card */}
+                                <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                                    <div className="flex items-center gap-3.5 min-w-0">
+                                        <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-extrabold text-lg shrink-0 overflow-hidden">
+                                            {selectedLabour.profile_image ? (
+                                                <img src={selectedLabour.profile_image} alt={selectedLabour.labour_name || "Labour"} className="w-full h-full object-cover" />
+                                            ) : (
+                                                (selectedLabour.labour_name || "L").charAt(0).toUpperCase()
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="text-base font-extrabold text-slate-900 truncate">{selectedLabour.labour_name || "—"}</h3>
+                                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                                                {selectedLabour.worker_code && (
+                                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 font-mono text-[11px] font-bold text-slate-700">
+                                                        {selectedLabour.worker_code}
+                                                    </span>
+                                                )}
+                                                <span className="text-xs font-semibold text-slate-500">
+                                                    {selectedLabour.labour_type_name || selectedLabour.skill_type || "—"}
+                                                </span>
+                                            </div>
+                                        </div>
                                     </div>
-                                ))}
-                                {selectedLabour.profile_image && (
-                                    <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-100">
-                                        <img src={selectedLabour.profile_image} alt="Profile" className="w-full h-64 object-cover" />
+                                    <div className="flex items-center gap-2">
+                                        {selectedLabour.id != null && (
+                                            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">
+                                                ID #{selectedLabour.id}
+                                            </span>
+                                        )}
+                                        <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
+                                            String(selectedLabour.status || "Active").toLowerCase() === "active"
+                                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                                        }`}>
+                                            {selectedLabour.status || "Active"}
+                                        </span>
                                     </div>
-                                )}
+                                </div>
+
+                                {/* Employment & Contact Information */}
+                                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                                    <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+                                        <div className="w-1 h-4 bg-primary rounded-full"></div>
+                                        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Identity & Contact</h4>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        {[
+                                            ["Contractor", selectedLabour.contractor_name || "—"],
+                                            ["Mobile", selectedLabour.mobile_number || "—"],
+                                            ["Email", selectedLabour.email || "—"],
+                                            ["Address", selectedLabour.address || "—"],
+                                            ["Aadhaar", selectedLabour.aadhaar_number || "—"],
+                                            ["PAN", selectedLabour.pan_number || "—"],
+                                        ].map(([label, value]) => (
+                                            <div key={label as string} className="bg-slate-50/70 p-3 rounded-xl border border-slate-100">
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
+                                                <p className="text-xs font-bold text-slate-800 break-words">{value}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Compensation & Notes */}
+                                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                                    <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+                                        <div className="w-1 h-4 bg-emerald-500 rounded-full"></div>
+                                        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Wage Rates & Notes</h4>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        <div className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">
+                                            <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-1">Daily Wage</p>
+                                            <p className="text-sm font-black text-emerald-900">
+                                                {selectedLabour.custom_daily_wage_rate || selectedLabour.daily_wage_rate
+                                                    ? `₹${selectedLabour.custom_daily_wage_rate || selectedLabour.daily_wage_rate}`
+                                                    : "—"}
+                                            </p>
+                                        </div>
+                                        <div className="bg-blue-50/50 p-3 rounded-xl border border-blue-100">
+                                            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-wider mb-1">OT Rate / Hr</p>
+                                            <p className="text-sm font-black text-blue-900">
+                                                {selectedLabour.custom_ot_rate_per_hour != null ? `₹${selectedLabour.custom_ot_rate_per_hour}` : "—"}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-50/70 p-3 rounded-xl border border-slate-100">
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Notes</p>
+                                        <p className="text-xs font-semibold text-slate-700 leading-relaxed">{selectedLabour.notes || "—"}</p>
+                                    </div>
+                                </div>
                             </>
                         )}
                     </div>

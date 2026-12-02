@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { RotateCcw } from "lucide-react";
 import Modal from "../../common/Modal";
 import { formatCurrency } from "../../../utils/currencyUtils";
 import { materialService } from "../../../services/materialService";
@@ -21,7 +20,7 @@ export default function MaterialTransactionsModal({
     onClose,
     material,
     projectsList = [],
-    onReverseUsage,
+    onReverseUsage: _onReverseUsage,
     refreshTrigger = 0,
 }: MaterialTransactionsModalProps) {
     const [transactions, setTransactions] = useState<InventoryLog[]>([]);
@@ -87,16 +86,13 @@ export default function MaterialTransactionsModal({
                                 <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Qty</th>
                                 <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Financials (Rate/Avg)</th>
                                 <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Paid / Pending</th>
-                                {onReverseUsage && (
-                                    <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Action</th>
-                                )}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 bg-white">
                             {isLoading ? (
-                                <tr><td colSpan={onReverseUsage ? 8 : 7} className="p-12 text-center"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div></td></tr>
+                                <tr><td colSpan={7} className="p-12 text-center"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div></td></tr>
                             ) : transactions.length === 0 ? (
-                                <tr><td colSpan={onReverseUsage ? 8 : 7} className="p-12 text-center text-slate-500 font-medium">No transactions found for this material.</td></tr>
+                                <tr><td colSpan={7} className="p-12 text-center text-slate-500 font-medium">No transactions found for this material.</td></tr>
                             ) : (
                                 transactions.map((log) => {
                                     const projName = projectsList?.find((p) => p.id === log.project_id)?.name || `ID #${log.project_id}`;
@@ -132,21 +128,7 @@ export default function MaterialTransactionsModal({
                                                 <p className="font-bold text-emerald-600 text-xs mb-0.5">Paid: {formatCurrency(log.amount_paid)}</p>
                                                 <p className={`font-bold text-xs ${log.payment_pending > 0 ? 'text-rose-500' : 'text-slate-400'}`}>Pending: {formatCurrency(log.payment_pending)}</p>
                                             </td>
-                                            {onReverseUsage && (
-                                                <td className="px-4 py-3 text-right">
-                                                    {log.type === "USAGE" ? (
-                                                        <button
-                                                            onClick={() => onReverseUsage(log)}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition-colors"
-                                                            title="Reverse Usage Transaction"
-                                                        >
-                                                            <RotateCcw className="w-3.5 h-3.5" /> Reverse
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-xs text-slate-300">—</span>
-                                                    )}
-                                                </td>
-                                            )}
+
                                         </tr>
                                     );
                                 })
