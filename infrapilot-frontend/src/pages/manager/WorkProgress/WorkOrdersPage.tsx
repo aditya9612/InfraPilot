@@ -179,7 +179,7 @@ const WorkOrdersPage = () => {
         .then((freshOrder) => {
           setSelectedViewOrder((prev) => (prev && Number(prev.id) === Number(id) ? freshOrder : prev));
         })
-        .catch(() => {});
+        .catch(() => { });
       return;
     }
 

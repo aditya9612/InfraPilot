@@ -48,6 +48,7 @@ const ProtectedRoute = ({ children, allowedRoles }: Props) => {
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
     return <Navigate to="/unauthorized" replace />;
   }
+  
 
   return children ? children : <Outlet />;
 };
