@@ -69,6 +69,36 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["xlsx", "xls", "csv"].includes(ext)) {
+      toast.error("Unsupported file format. Please upload .xlsx, .xls, or .csv.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File exceeds 5 MB limit. Please split into smaller batches.");
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: "" });
+      if (rawRows.length > 1000) {
+        toast.error("Row count exceeds maximum 1,000 rows per upload.");
+        return;
+      }
+      const hasFormulaRisk = rawRows.some((r) =>
+        Object.values(r).some((v) => typeof v === "string" && /^[=+\-@]/.test(v.trim()))
+      );
+      if (hasFormulaRisk) {
+        toast.error("Blocked: Formula/macro prefix (=, +, -, @) detected in uploaded cells.");
+        return;
+      }
+    } catch {
+      // Let backend parser validate if binary/encoding differs
+    }
+
     setFileName(file.name);
     setImportToken(null);
     setServerErrors([]);

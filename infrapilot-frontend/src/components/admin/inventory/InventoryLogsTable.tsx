@@ -39,47 +39,56 @@ const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMa
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-50">
-          {logs.map((log) => (
-            <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
+          {logs.map((log, idx) => {
+            const rawDate = log.created_at ? new Date(log.created_at) : null;
+            const validDate = rawDate && !isNaN(rawDate.getTime()) ? rawDate : null;
+            const logType = log.type || (log as any).action || "LOG";
+            const rateNum = Number(log.rate ?? 0);
+            const totalNum = Number(log.total_amount ?? 0);
+            const paidNum = Number(log.amount_paid ?? 0);
+            const pendingNum = Number(log.payment_pending ?? 0);
+            const qtyNum = Number(log.quantity ?? 0);
+            return (
+            <tr key={log.id ?? idx} className="hover:bg-slate-50/50 transition-colors">
               <td className="px-6 py-4">
                 <p className="font-bold text-slate-800">
-                  {new Date(log.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })}
+                  {validDate ? validDate.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}
                 </p>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  {new Date(log.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                  {validDate ? validDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—"}
                 </p>
               </td>
               <td className="px-6 py-4">
-                <span className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-widest ${getTypeStyle(log.type)}`}>
-                  {log.type}
+                <span className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-widest ${getTypeStyle(logType)}`}>
+                  {logType}
                 </span>
               </td>
               <td className="px-6 py-4">
                 <p className="text-sm font-bold text-slate-700">
-                  {projectMap[log.project_id] || `ID: ${log.project_id}`}
+                  {log.project_id ? (projectMap[log.project_id] || `ID: ${log.project_id}`) : ((log as any).material_name || "All Sites")}
                 </p>
               </td>
               <td className="px-6 py-4 text-sm font-semibold text-slate-600">
-                {log.quantity} units
+                {qtyNum} units
               </td>
               <td className="px-6 py-4 text-sm font-semibold text-slate-600">
-                ₹{log.rate.toLocaleString()}
+                ₹{(isNaN(rateNum) ? 0 : rateNum).toLocaleString()}
               </td>
               <td className="px-6 py-4 text-sm font-bold text-slate-800">
-                ₹{log.total_amount.toLocaleString()}
+                ₹{(isNaN(totalNum) ? 0 : totalNum).toLocaleString()}
               </td>
               <td className="px-6 py-4">
                 <p className="text-sm font-bold text-emerald-600">
-                  ₹{(log.amount_paid || 0).toLocaleString()}
+                  ₹{(isNaN(paidNum) ? 0 : paidNum).toLocaleString()}
                 </p>
               </td>
               <td className="px-6 py-4">
-                <p className={`text-sm font-bold ${log.payment_pending && log.payment_pending > 0 ? "text-amber-500" : "text-emerald-500"}`}>
-                  ₹{(log.payment_pending || 0).toLocaleString()}
+                <p className={`text-sm font-bold ${pendingNum > 0 ? "text-amber-500" : "text-emerald-500"}`}>
+                  ₹{(isNaN(pendingNum) ? 0 : pendingNum).toLocaleString()}
                 </p>
               </td>
               <td className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-tight">
-                {log.issue_type}
+                {log.issue_type || (log as any).entity_type || "—"}
               </td>
               {onReverseUsage && (
                 <td className="px-6 py-4 text-right">
@@ -97,7 +106,8 @@ const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMa
                 </td>
               )}
             </tr>
-          ))}
+            );
+          })}
           {logs.length === 0 && (
             <tr>
               <td colSpan={onReverseUsage ? 10 : 9} className="py-12 text-center text-slate-400">

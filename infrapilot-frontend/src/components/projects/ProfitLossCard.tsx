@@ -64,7 +64,7 @@ const ProfitLossCard = ({ data }: ProfitLossCardProps) => {
           <div>
             <p className={`text-[10px] font-bold uppercase mb-1 ${isProfit ? 'text-green-600' : 'text-red-600'}`}>Net {isProfit ? 'Profit' : 'Loss'}</p>
             <p className={`text-xl font-bold ${isProfit ? 'text-success' : 'text-red-600'}`}>
-              {isProfit ? '+' : '-'}{formatCurrency(data.profit)}
+              {isProfit ? '+' : '-'}{formatCurrency(Math.abs(Number(data.profit) || 0))}
             </p>
           </div>
           <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isProfit ? 'bg-green-100 text-success' : 'bg-red-100 text-red-600'}`}>

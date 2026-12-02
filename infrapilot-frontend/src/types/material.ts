@@ -496,23 +496,35 @@ export interface StockLedgerEntry {
 
 export interface OTPCancellationRequest {
   id: number;
+  request_id?: number;
   entity_type: 'PO' | 'INWARD' | 'OUTWARD' | 'DAILY_STOCK';
   entity_id: number;
   entity_ref: string;
   project_id?: number;
   requested_by: string;
   requested_by_id?: number;
+  requested_by_name?: string;
   requested_at: string;
+  created_at?: string;
   reason: string;
   status: 'PENDING_OTP' | 'APPROVED' | 'REJECTED';
+  raw_status?: 'PENDING' | 'VERIFIED' | 'EXPIRED' | 'FAILED' | 'CANCELLED' | string;
   otp_hint?: string;
   approved_by?: string;
   approved_at?: string;
+  verified_by_id?: number | null;
+  verified_by_name?: string | null;
+  verified_at?: string | null;
   reversal_id?: string;
   company_id?: number;
   document_type?: string;
+  document_id?: number;
+  document_number?: string;
   expires_at?: string;
   attempts?: number;
+  max_attempts?: number;
+  is_expired?: boolean;
+  can_approve?: boolean;
   message?: string;
 }
 

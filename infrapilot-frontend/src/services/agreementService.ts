@@ -6,10 +6,10 @@ export const agreementService = {
      * List all agreements with optional filters
      * GET /api/v1/agreements/
      */
-    async listAgreements(filters: { search?: string; owner_id?: number; project_id?: number } = {}): Promise<Agreement[]> {
+    async listAgreements(filters: { search?: string; owner_id?: number; project_id?: number; limit?: number } = {}): Promise<Agreement[]> {
         try {
-            const response = await api.get("/agreements/", { params: filters });
-            return response.data;
+            const response = await api.get("/agreements/", { params: { limit: 100, ...filters } });
+            return Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
         } catch (error: any) {
             console.error("List Agreements API Error:", error.response?.data || error.message);
             throw error;

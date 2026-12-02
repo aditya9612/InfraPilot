@@ -34,9 +34,11 @@ export default function SupplierModal({
   useEffect(() => {
     setErrors({});
     if (initialData) {
-      const contactStr = initialData.contact || "";
-      const phone = initialData.phone || contactStr.match(/\d{10,15}/)?.[0] || (!contactStr.includes("@") ? contactStr : "");
-      const email = initialData.email || contactStr.match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0] || (contactStr.includes("@") ? contactStr : "");
+      const contactStr = initialData.contact || initialData.phone_email || "";
+      const emailMatch = contactStr.match(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/);
+      const email = initialData.email || emailMatch?.[0] || (contactStr.includes("@") ? contactStr : "");
+      const withoutEmail = contactStr.replace(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/g, " ").trim();
+      const phone = initialData.phone || withoutEmail.match(/\d{10,15}/)?.[0] || (!contactStr.includes("@") ? contactStr.replace(/\D/g, "").slice(0, 10) : "");
       setFormData({
         name: initialData.name || "",
         contactPerson: initialData.contactPerson || "",
@@ -102,16 +104,15 @@ export default function SupplierModal({
     const phoneVal = formData.phone.trim();
     const emailVal = formData.email.trim();
 
-    if (!phoneVal && !emailVal) {
-      newErrors.phone = "At least phone or email is required.";
-      newErrors.email = "At least phone or email is required.";
-    } else {
-      if (phoneVal && !/^\d{10}$/.test(phoneVal)) {
-        newErrors.phone = "Enter a valid 10-digit phone number.";
-      }
-      if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-        newErrors.email = "Enter a valid email address.";
-      }
+    if (!phoneVal) {
+      newErrors.phone = "Phone number is required.";
+    } else if (!/^\d{10}$/.test(phoneVal)) {
+      newErrors.phone = "Enter a valid 10-digit phone number.";
+    }
+    if (!emailVal) {
+      newErrors.email = "Email ID is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+      newErrors.email = "Enter a valid email address.";
     }
 
     if (!formData.gst.trim()) newErrors.gst = "GST Number is required.";
@@ -125,7 +126,7 @@ export default function SupplierModal({
     }
 
     setErrors({});
-    const combinedContact = [phoneVal, emailVal].filter(Boolean).join(" ");
+    const combinedContact = [phoneVal, emailVal].filter(Boolean).join(" | ");
     onSubmit({
       ...formData,
       contact: combinedContact,
@@ -219,7 +220,7 @@ export default function SupplierModal({
 
               <div className="space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Phone Number
+                  Phone Number <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -238,7 +239,7 @@ export default function SupplierModal({
 
               <div className="space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Email ID
+                  Email ID <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"

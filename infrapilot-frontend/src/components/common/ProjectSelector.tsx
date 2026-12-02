@@ -53,7 +53,7 @@ const ProjectSelector: React.FC<ProjectSelectorProps> = ({ variant = 'navbar', h
                 <div className="flex-1 text-left truncate">
                     <p className={`text-[10px] font-bold uppercase tracking-widest leading-none mb-0.5 ${isNavbar ? "text-blue-200" : "text-slate-400"}`}>Project View</p>
                     <p className="text-xs font-bold truncate leading-tight">
-                        {selectedProject?.project_name || 'All Projects'}
+                        {selectedProject?.project_name || (selectedProject as any)?.name || 'All Projects'}
                     </p>
                 </div>
                 <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${isNavbar ? "text-blue-200" : "text-slate-400"} ${isOpen ? 'rotate-180' : ''}`} />
@@ -98,7 +98,7 @@ const ProjectSelector: React.FC<ProjectSelectorProps> = ({ variant = 'navbar', h
                                     <Briefcase className="w-4 h-4" />
                                 </div>
                                 <div className="min-w-0">
-                                    <p className="text-sm truncate">{project.project_name}</p>
+                                    <p className="text-sm truncate">{project.project_name || (project as any).name}</p>
                                 </div>
                             </button>
                         )) : (

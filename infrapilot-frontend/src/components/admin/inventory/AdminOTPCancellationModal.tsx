@@ -229,6 +229,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
               ) : (() => {
                 const currentUid = getCurrentUserId();
                 const isSelfMaker =
+                  activeRequest?.can_approve === false ||
                   justRequestedBySelf ||
                   Boolean(currentUid && activeRequest?.requested_by_id && currentUid === Number(activeRequest.requested_by_id));
 
@@ -257,7 +258,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
                             <span>Strict 2-Person (Maker-Checker) Rule</span>
                           </p>
                           <p className="text-[11px] leading-relaxed">
-                            You created Request <strong>#{activeRequest?.id}</strong> as the <strong>Maker</strong>, so your account cannot approve it. Ask another authorized <strong>Checker</strong> user to sign in and verify using <strong>Verify OTP</strong> with Request ID <strong>#{activeRequest?.id}</strong>.
+                            <strong>Waiting for checker approval.</strong> Request <strong>#{activeRequest?.request_id || activeRequest?.id}</strong> cannot be approved by the Maker (or is no longer pending). Ask another authorized <strong>Checker</strong> user to check their Notification (<code>OTP: ... | Request ID: {activeRequest?.request_id || activeRequest?.id}</code>) and click <strong>Enter OTP &amp; Approve Cancellation</strong>.
                           </p>
                         </div>
                         <div className="flex justify-end pt-2">
@@ -295,7 +296,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
                             disabled={submitting || otp.length !== 6}
                             className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-md shadow-rose-600/20 disabled:opacity-50"
                           >
-                            {submitting ? "Executing Reversal..." : "Verify OTP & Cancel"}
+                            {submitting ? "Executing Reversal..." : "Enter OTP & Approve Cancellation"}
                           </button>
                         </div>
                       </>

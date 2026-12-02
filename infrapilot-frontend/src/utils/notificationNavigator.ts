@@ -147,10 +147,13 @@ export function resolveNotificationRoute(
 
   // ── 3. Engineer Routes ──
   if (isEngineer) {
+    if (fullText.includes("otp") || fullText.includes("cancellation") || fullText.includes("request id")) {
+      return { path: "/inventory/stock", targetEntity: "cancellation" };
+    }
     if (fullText.includes("task")) return { path: "/engineer/tasks", targetEntity: "task" };
     if (fullText.includes("dsr")) return { path: "/engineer/dsr", targetEntity: "dsr" };
     if (fullText.includes("photo")) return { path: "/engineer/photos", targetEntity: "photo" };
-    if (fullText.includes("material")) return { path: "/engineer/material/receipt", targetEntity: "material" };
+    if (fullText.includes("material")) return { path: "/inventory/stock", targetEntity: "material" };
     if (fullText.includes("qc") || fullText.includes("inspection")) return { path: "/engineer/qc/inspection", targetEntity: "qc" };
     if (fullText.includes("attendance") || fullText.includes("labour")) return { path: "/engineer/labor/attendance", targetEntity: "attendance" };
     if (fullText.includes("issue")) return { path: "/engineer/issues", targetEntity: "issue" };
@@ -160,6 +163,10 @@ export function resolveNotificationRoute(
 
   // ── 4. Project Manager Routes ──
   if (isManager) {
+    if (fullText.includes("otp") || fullText.includes("cancellation") || fullText.includes("request id")) {
+      return { path: "/inventory/stock", targetEntity: "cancellation" };
+    }
+    if (fullText.includes("material")) return { path: "/inventory/stock", targetEntity: "material" };
     if (fullText.includes("task")) return { path: "/manager/tasks", targetEntity: "task" };
     if (fullText.includes("approval")) return { path: "/manager/approvals", targetEntity: "approval" };
     if (fullText.includes("qc") || fullText.includes("quality")) return { path: "/manager/quality", targetEntity: "quality" };
@@ -179,6 +186,9 @@ export function resolveNotificationRoute(
   }
 
   // ── 6. Admin Fallback ──
+  if (fullText.includes("otp") || fullText.includes("cancellation") || fullText.includes("request id")) {
+    return { path: "/inventory/stock", targetEntity: "cancellation" };
+  }
   if (fullText.includes("invoice")) return { path: "/admin/invoices/all", targetEntity: "invoice" };
   if (fullText.includes("quotation")) return { path: "/admin/quotations", targetEntity: "quotation" };
   if (fullText.includes("approval") || fullText.includes("approved")) return { path: "/admin/approvals", targetEntity: "approval" };

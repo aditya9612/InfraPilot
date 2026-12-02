@@ -1173,6 +1173,7 @@ const DailyProgressEntryPage = () => {
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Status</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Progress Added</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Total Completed</th>
+                          <th className="px-6 py-4 font-inter whitespace-nowrap">Remaining Quantity</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Action Type</th>
                         </tr>
                       </thead>
@@ -1203,6 +1204,16 @@ const DailyProgressEntryPage = () => {
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700">
                                 {e.running_total || e.new_value?.total_completed || 0} {currentActivity?.unit || ""}
                               </td>
+                              <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700">
+                                {e.remaining_quantity !== undefined && e.remaining_quantity !== null
+                                  ? e.remaining_quantity
+                                  : (e.new_value?.remaining_quantity !== undefined && e.new_value?.remaining_quantity !== null
+                                      ? e.new_value.remaining_quantity
+                                      : (currentActivity?.planned_quantity !== undefined
+                                          ? Math.max(0, Number(currentActivity.planned_quantity) - Number(e.running_total || e.new_value?.total_completed || 0)).toFixed(2)
+                                          : "0.00"))}{" "}
+                                {e.unit || currentActivity?.unit || ""}
+                              </td>
                               <td className="px-6 py-6 font-inter text-xs font-bold text-slate-500 uppercase tracking-tight">
                                 {e.action || "DAILY_PROGRESS"}
                               </td>
@@ -1210,7 +1221,7 @@ const DailyProgressEntryPage = () => {
                           );
                         }) : (
                           <tr>
-                            <td colSpan={6} className="px-6 py-32 text-center text-slate-400 font-medium text-sm font-inter">
+                            <td colSpan={7} className="px-6 py-32 text-center text-slate-400 font-medium text-sm font-inter">
                               No history records found for the selected filters.
                             </td>
                           </tr>

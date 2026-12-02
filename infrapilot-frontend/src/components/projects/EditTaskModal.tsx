@@ -74,14 +74,39 @@ const EditTaskModal = ({
     CRITICAL: 4, Critical: 4,
   };
 
+  const PRIORITY_NUM_TO_ENUM: Record<number, string> = {
+    1: "High",
+    2: "Medium",
+    3: "Low",
+    4: "Critical",
+  };
+
   const sanitizePriority = (p: any): number => {
     if (typeof p === 'number' && !isNaN(p)) return p;
     if (typeof p === 'string') {
-      const asNum = parseInt(p);
+      const trimmed = p.trim();
+      const asNum = parseInt(trimmed, 10);
       if (!isNaN(asNum)) return asNum;
-      return PRIORITY_LABEL_MAP[p] ?? 3; // default to Low (3)
+      return PRIORITY_LABEL_MAP[trimmed] ?? PRIORITY_LABEL_MAP[trimmed.toUpperCase()] ?? 3;
     }
     return 3;
+  };
+
+  const toPriorityPayload = (p: any): string | number => {
+    if (typeof p === 'string') {
+      const upper = p.trim().toUpperCase();
+      if (upper === 'HIGH') return 'High';
+      if (upper === 'MEDIUM') return 'Medium';
+      if (upper === 'LOW') return 'Low';
+      if (upper === 'CRITICAL') return 'Critical';
+      const asNum = parseInt(upper, 10);
+      if (!isNaN(asNum) && PRIORITY_NUM_TO_ENUM[asNum]) return PRIORITY_NUM_TO_ENUM[asNum];
+      return p;
+    }
+    if (typeof p === 'number' && PRIORITY_NUM_TO_ENUM[p]) {
+      return PRIORITY_NUM_TO_ENUM[p];
+    }
+    return sanitizePriority(p);
   };
 
   useEffect(() => {
@@ -282,10 +307,12 @@ const EditTaskModal = ({
       let submitData: any;
       const hasFiles = audioBlob || audioFile || instructionImage;
 
-      // If user did not touch priority, preserve task.priority exactly so progress updates don't alter priority
+      // If user did not touch priority, preserve task.priority exactly so updates without changes don't alter priority
       const finalPriority = isPriorityTouched.current
-        ? sanitizePriority(formData.priority)
-        : (task.priority !== undefined && task.priority !== null ? task.priority : sanitizePriority(formData.priority));
+        ? toPriorityPayload(formData.priority)
+        : (task.priority !== undefined && task.priority !== null && String(task.priority).trim() !== ""
+            ? toPriorityPayload(task.priority)
+            : toPriorityPayload(formData.priority));
 
       if (hasFiles) {
         const form = new FormData();
@@ -332,7 +359,7 @@ const EditTaskModal = ({
           project_id: task.project_id,
           title: formData.title,
           description: formData.description,
-          priority: typeof finalPriority === 'number' ? finalPriority : sanitizePriority(finalPriority),
+          priority: finalPriority,
           status: formData.status,
           ...(formData.start_date ? { start_date: formData.start_date } : {}),
           ...(formData.end_date ? { end_date: formData.end_date } : {}),

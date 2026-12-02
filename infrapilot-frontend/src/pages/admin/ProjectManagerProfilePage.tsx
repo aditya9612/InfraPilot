@@ -318,15 +318,19 @@ const ProjectManagerProfilePage: React.FC = () => {
     }
 
     const handleExport = async () => {
-        if (!engineer || !activeProjectId) {
-            toast.error("No active project selected to export report.");
+        if (!engineer) {
+            toast.error("Project Manager data is still loading.");
             return;
         }
         const toastId = toast.loading("Compiling Site Report...");
+        const targetProjectId = activeProjectId || (assignedProjects.length === 1 ? Number(assignedProjects[0].id) : null);
         try {
-            // Try the backend DSR export API first
-            await dsrService.exportDsrExcel(activeProjectId);
-            toast.success("Site Report Downloaded!", { id: toastId });
+            if (targetProjectId) {
+                await dsrService.exportDsrExcel(targetProjectId);
+                toast.success("Site Report Downloaded!", { id: toastId });
+                return;
+            }
+            throw new Error("Portfolio export");
         } catch (apiErr: any) {
             // API not available — fall back to client-side PDF generation
             console.warn("DSR export API unavailable, generating PDF locally:", apiErr?.message);

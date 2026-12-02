@@ -10,6 +10,7 @@ interface StockLedgerTableProps {
   inwards?: InwardReceipt[];
   valuationMethod?: ValuationMethod;
   maskPrices?: boolean;
+  onSelectSite?: (projectId: number) => void;
 }
 
 const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
@@ -19,6 +20,7 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
   inwards = [],
   valuationMethod = "WAC",
   maskPrices = false,
+  onSelectSite,
 }) => {
   const [viewMode, setViewMode] = useState<"consolidated" | "chronological">("chronological");
   const [expandedMaterial, setExpandedMaterial] = useState<string | null>(null);
@@ -233,7 +235,12 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                               </thead>
                               <tbody className="divide-y divide-slate-100">
                                 {row.sites.map((s, idx) => (
-                                  <tr key={idx}>
+                                  <tr
+                                    key={idx}
+                                    onClick={() => onSelectSite?.(s.project_id)}
+                                    className={onSelectSite ? "hover:bg-blue-50/60 cursor-pointer" : ""}
+                                    title={onSelectSite ? "Click to filter inventory by this site" : undefined}
+                                  >
                                     <td className="px-4 py-2 font-bold text-slate-800">{s.siteName}</td>
                                     <td className="px-4 py-2 text-right font-bold">{s.stock.toLocaleString()} {row.unit}</td>
                                     <td className="px-4 py-2 text-right">{formatValuationCurrency(s.rate, maskPrices)}</td>

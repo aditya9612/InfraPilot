@@ -238,13 +238,12 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
       ]
     },
     {
-      label: "Material Management",
-      path: "/manager/material/receipt",
+      label: "Material & Inventory",
+      path: "/inventory",
       icon: "package",
       subNav: [
-        { label: "Material Receipt", path: "/manager/material/receipt", icon: "package" },
-        { label: "Material Consumption", path: "/manager/material/consumption", icon: "tool" },
-        { label: "Stock Summary", path: "/manager/material/stock", icon: "database" },
+        { label: "Material Master", path: "/inventory/master", icon: "database" },
+        { label: "Inventory Management", path: "/inventory/stock", icon: "box" },
       ],
     },
     {
@@ -332,13 +331,12 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
       icon: "check-square",
     },
     {
-      label: "Material Management",
-      path: "/engineer/material/receipt",
+      label: "Material & Inventory",
+      path: "/inventory",
       icon: "package",
       subNav: [
-        { label: "Material Receipt", path: "/engineer/material/receipt", icon: "package" },
-        { label: "Material Consumption", path: "/engineer/material/consumption", icon: "tool" },
-        { label: "Stock Summary", path: "/engineer/material/stock", icon: "database" },
+        { label: "Material Master", path: "/inventory/master", icon: "database" },
+        { label: "Inventory Management", path: "/inventory/stock", icon: "box" },
       ],
     },
     { label: "Machinery & Equipment", path: "/engineer/machinery", icon: "tool" },

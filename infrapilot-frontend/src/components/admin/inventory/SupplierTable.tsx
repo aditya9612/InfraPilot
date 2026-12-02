@@ -43,22 +43,25 @@ const SupplierTable: React.FC<SupplierTableProps> = ({
               <td className="px-6 py-4 text-sm font-semibold text-slate-600">
                 <div className="flex flex-col gap-0.5">
                   {(() => {
-                    const phone = sup.contact?.match(/\d{10,15}/)?.[0] || (!sup.contact?.includes("@") ? sup.contact : "");
-                    const email = sup.contact?.match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0] || (sup.contact?.includes("@") ? sup.contact : "");
+                    const rawContact = String(sup.contact || (sup as any).phone_email || "").trim();
+                    const emailMatch = rawContact.match(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/);
+                    const withoutEmail = rawContact.replace(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/g, " ").trim();
+                    const phone = sup.phone || withoutEmail.match(/\d{10,15}/)?.[0] || (!rawContact.includes("@") ? rawContact : "");
+                    const email = sup.email || emailMatch?.[0] || "";
                     return (
                       <>
                         {phone && (
-                          <span className="text-slate-800 font-bold block">
+                          <span className="text-sm font-semibold text-slate-700 block">
                             {phone}
                           </span>
                         )}
                         {email && (
-                          <span className="block font-semibold text-blue-600 text-xs hover:underline">
+                          <span className="text-sm font-semibold text-slate-700 block">
                             {email}
                           </span>
                         )}
                         {!phone && !email && (
-                          <span className="text-slate-400 text-xs font-normal">N/A</span>
+                          <span className="text-slate-400 text-sm font-normal">N/A</span>
                         )}
                       </>
                     );

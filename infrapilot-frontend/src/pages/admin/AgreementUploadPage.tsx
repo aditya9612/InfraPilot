@@ -25,13 +25,12 @@ export default function AgreementUploadPage() {
   const PAGE_SIZE = 10;
   const searchRequestIdRef = useRef(0);
 
-  const fetchAgreements = useCallback(async (query = "") => {
+  const fetchAgreements = useCallback(async () => {
     const currentRequestId = ++searchRequestIdRef.current;
     setIsLoading(true);
     try {
-      const trimmed = query.trim();
       const [data, statsData] = await Promise.all([
-        agreementService.listAgreements(trimmed ? { search: trimmed } : {}),
+        agreementService.listAgreements({ limit: 100 }),
         agreementService.getAgreementStats()
       ]);
       if (currentRequestId !== searchRequestIdRef.current) return;
@@ -50,12 +49,8 @@ export default function AgreementUploadPage() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchAgreements(searchTerm);
-      setCurrentPage(0);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchTerm, fetchAgreements]);
+    fetchAgreements();
+  }, [fetchAgreements]);
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(e.target.value);
@@ -170,8 +165,11 @@ export default function AgreementUploadPage() {
   const sortedAgreements = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     const filtered = agreements.filter(a => {
+      const fileName = (a.file_url || "").split("/").pop() || "";
       const matchesSearch = term ? (
         (a.document_id || "").toLowerCase().includes(term) ||
+        (a.file_url || "").toLowerCase().includes(term) ||
+        fileName.toLowerCase().includes(term) ||
         (a.owner_name || "").toLowerCase().includes(term) ||
         (a.project_name || "").toLowerCase().includes(term) ||
         (a.type || "").toLowerCase().includes(term) ||

@@ -1235,8 +1235,8 @@ const Sidebar = ({ onClose }: SidebarProps) => {
   }, [user]);
 
   useEffect(() => {
-    // SuperAdmin doesn't have access to /settings/company
-    if (user?.role === "SuperAdmin") return;
+    // SuperAdmin, ProjectManager, and SiteEngineer should not call /settings/company
+    if (!user || user.role === "SuperAdmin" || user.role === "ProjectManager" || user.role === "SiteEngineer") return;
 
     const fetchLogo = async () => {
       try {

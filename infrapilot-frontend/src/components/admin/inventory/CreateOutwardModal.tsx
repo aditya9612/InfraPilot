@@ -47,6 +47,8 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
   const [contractorId, setContractorId] = useState<number>(0);
   const [workOrderId, setWorkOrderId] = useState<number>(0);
   const [boqItemId, setBoqItemId] = useState<number>(0);
+  const [issueDate, setIssueDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  const [challanRef, setChallanRef] = useState<string>("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [remarks, setRemarks] = useState<string>("");
 
@@ -68,6 +70,8 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
     setContractorId(0);
     setWorkOrderId(0);
     setBoqItemId(0);
+    setIssueDate(new Date().toISOString().split("T")[0]);
+    setChallanRef("");
     setIdempotencyKey(generateIdempotencyKey());
     setRemarks("");
     setBomRemarksRequired(false);
@@ -179,8 +183,8 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
         work_order_id: workOrderId || null,
         boq_item_id: boqItemId || null,
         idempotency_key: idempotencyKey.trim() || undefined,
-        remarks: remarks.trim() || undefined,
-        issue_date: new Date().toISOString().split("T")[0],
+        remarks: [challanRef.trim() ? `Ref: ${challanRef.trim()}` : "", remarks.trim()].filter(Boolean).join(" | ") || undefined,
+        issue_date: issueDate || new Date().toISOString().split("T")[0],
         purpose: remarks.trim() || issueType,
         items: [
           {
@@ -415,6 +419,29 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Issue Date */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Issue Date</label>
+              <input
+                type="date"
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+              />
+            </div>
+
+            {/* Challan / Reference No */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">Challan / Reference No.</label>
+              <input
+                type="text"
+                placeholder="e.g. SLIP-2026-001 (Optional)"
+                value={challanRef}
+                onChange={(e) => setChallanRef(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+              />
             </div>
 
             {/* 10. idempotency_key */}

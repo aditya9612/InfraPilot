@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { PackagePlus, Plus, Trash2, X, AlertTriangle } from "lucide-react";
 import { masterService } from "../../../services/masterService";
 import { materialService } from "../../../services/materialService";
-import type { PurchaseOrder, Supplier, Material, CreateInwardPayload, InwardReceiptItem } from "../../../types/material";
+import type { PurchaseOrder, Supplier, Material, CreateInwardPayload, InwardReceiptItem, InwardReceipt } from "../../../types/material";
 
 interface CreateInwardModalProps {
   isOpen: boolean;
@@ -13,6 +13,7 @@ interface CreateInwardModalProps {
   projects: Array<{ id: number; name?: string; project_name?: string }>;
   inventory: Material[];
   masterMaterials?: any[];
+  existingInwards?: InwardReceipt[];
   onSubmit: (payload: CreateInwardPayload) => Promise<void>;
 }
 
@@ -45,6 +46,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
   projects,
   inventory,
   masterMaterials = [],
+  existingInwards = [],
   onSubmit,
 }) => {
   const [companyId, setCompanyId] = useState<number>(0);
@@ -268,6 +270,29 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       setErrorMsg("Remarks are mandatory for Direct Inward (when no Purchase Order is selected).");
       return;
     }
+    const cleanChallan = challanNumber.trim().toLowerCase();
+    if (cleanChallan && existingInwards.length > 0) {
+      const dupChallan = existingInwards.find(
+        (rec) =>
+          String(rec.status || "").toUpperCase() !== "CANCELLED" &&
+          Number(rec.supplier_id) === Number(supplierId) &&
+          String(rec.challan_no || "").trim().toLowerCase() === cleanChallan
+      );
+      if (dupChallan) {
+        setErrorMsg(`Duplicate Challan/Invoice Number "${challanNumber.trim()}" already exists for this supplier (${dupChallan.receipt_no}).`);
+        return;
+      }
+    }
+    if (selectedPO) {
+      const overItem = items.find((it) => {
+        const pending = (it as any).pending_qty;
+        return pending !== undefined && pending !== null && Number(it.received_qty) > Number(pending);
+      });
+      if (overItem) {
+        setErrorMsg(`Received quantity for "${overItem.material_name || "item"}" exceeds remaining PO balance (${(overItem as any).pending_qty}).`);
+        return;
+      }
+    }
     const validItems = items
       .filter(
         (it) =>
@@ -369,13 +394,19 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             {/* 2. project_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Project <span className="text-rose-500">*</span>
+                Receiving Site <span className="text-rose-500">*</span>
+                {selectedPO && selectedPO.po_type !== "COMMON" && selectedPO.project_id && (
+                  <span className="ml-1.5 text-[10px] font-bold text-indigo-600 normal-case">(Locked by Site-wise PO)</span>
+                )}
               </label>
               <select
                 required
+                disabled={Boolean(selectedPO && selectedPO.po_type !== "COMMON" && selectedPO.project_id)}
                 value={projectId || ""}
                 onChange={(e) => setProjectId(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${
+                  selectedPO && selectedPO.po_type !== "COMMON" && selectedPO.project_id ? "opacity-70 cursor-not-allowed" : ""
+                }`}
               >
                 <option value="">Select Project</option>
                 {projects.map((p) => (
@@ -589,6 +620,11 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                           onChange={(e) => updateRow(idx, { received_qty: e.target.value === "" ? ("" as any) : Math.max(0, Number(e.target.value)) })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
                         />
+                        {selectedPO && (it as any).ordered_qty !== undefined && (
+                          <p className="text-[10px] text-slate-500 mt-1 text-right font-semibold">
+                            Ord: {(it as any).ordered_qty} | Bal: {(it as any).pending_qty ?? (it as any).ordered_qty}
+                          </p>
+                        )}
                       </td>
 
                       {/* 5. unit_rate */}

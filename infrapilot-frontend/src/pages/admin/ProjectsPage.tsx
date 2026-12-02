@@ -392,7 +392,7 @@ const ProjectsPage = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-6 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-5 mb-8">
           {[
             {
               title: "Total Projects",
@@ -407,6 +407,13 @@ const ProjectsPage = () => {
               sub: "Currently in progress",
               accent: "text-success",
               status: "Ongoing",
+            },
+            {
+              title: "Planned",
+              value: String(stats.planned),
+              sub: "Scheduled sites",
+              accent: "text-indigo-500",
+              status: "Planned",
             },
             {
               title: "Completed",

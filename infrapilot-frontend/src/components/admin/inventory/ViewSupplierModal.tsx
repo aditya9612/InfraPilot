@@ -42,20 +42,32 @@ const ViewSupplierModal: React.FC<ViewSupplierModalProps> = ({ isOpen, onClose, 
                         </div>
                     </div>
 
+                    {(() => {
+                        const rawContact = String(supplier.contact || (supplier as any).phone_email || "").trim();
+                        const emailMatch = rawContact.match(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/);
+                        const withoutEmail = rawContact.replace(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/g, " ").trim();
+                        const resolvedPhone =
+                            supplier.phone ||
+                            withoutEmail.match(/\d{10,15}/)?.[0] ||
+                            (!rawContact.includes("@") && rawContact ? rawContact : "");
+                        const resolvedEmail = supplier.email || emailMatch?.[0] || "";
+                        return (
                     <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
                         <div>
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Phone Number</p>
-                            <p className="font-semibold text-slate-700">{supplier.phone || supplier.contact?.match(/\d{10}/)?.[0] || (supplier.contact?.includes("@") ? "N/A" : supplier.contact) || "N/A"}</p>
+                            <p className="font-semibold text-slate-700">{resolvedPhone || "N/A"}</p>
                         </div>
                         <div>
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Email Address</p>
-                            <p className="font-semibold text-blue-600">{supplier.email || supplier.contact?.match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0] || "N/A"}</p>
+                            <p className="font-semibold text-slate-700">{resolvedEmail || "N/A"}</p>
                         </div>
                         <div>
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Billing Address</p>
                             <p className="font-semibold text-slate-700 whitespace-pre-wrap">{supplier.address || "N/A"}</p>
                         </div>
                     </div>
+                        );
+                    })()}
                 </div>
 
                 <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50/50">

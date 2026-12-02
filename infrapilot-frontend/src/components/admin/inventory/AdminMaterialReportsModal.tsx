@@ -45,6 +45,7 @@ interface AdminMaterialReportsModalProps {
   supplierMap: Record<number, string>;
   valuationMethod?: ValuationMethod;
   maskPrices?: boolean;
+  currentActorName?: string;
 }
 
 const REPORT_DEFS: Array<{ key: AdminReportKey; title: string; subtitle: string; apiReportType: string }> = [
@@ -110,11 +111,15 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
   supplierMap,
   valuationMethod = "WAC",
   maskPrices = false,
+  currentActorName = "Admin",
 }) => {
   const normalizedInitial: AdminReportKey = initialReport === "site_stock" ? "overall_stock" : initialReport;
   const [selectedReport, setSelectedReport] = useState<AdminReportKey>(normalizedInitial);
   const [siteFilter, setSiteFilter] = useState<string>("all");
   const [materialFilter, setMaterialFilter] = useState<string>("all");
+  const [supplierFilter, setSupplierFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [createdByFilter, setCreatedByFilter] = useState<string>("");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
 
@@ -158,11 +163,12 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       report_name: activeDef?.apiReportType,
       project_id: siteFilter === "all" ? undefined : Number(siteFilter),
       material_id: materialFilter === "all" ? undefined : selectedMatObj?.id,
+      supplier_id: supplierFilter === "all" ? undefined : Number(supplierFilter),
       movement_date: selectedReport === "daily_movement" && dateFrom ? dateFrom : undefined,
       start_date: dateFrom ? `${dateFrom}T00:00:00` : undefined,
       end_date: dateTo ? `${dateTo}T23:59:59` : undefined,
     };
-  }, [siteFilter, materialFilter, dateFrom, dateTo, selectedReport, uniqueMaterialOptions]);
+  }, [siteFilter, materialFilter, supplierFilter, dateFrom, dateTo, selectedReport, uniqueMaterialOptions]);
 
   const loadLiveReport = useCallback(async () => {
     if (!isOpen) return;
@@ -468,7 +474,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             .filter((l) => (!pid || l.project_id === pid) && matMatch(l.material_name))
             .map((l) => [
               new Date(l.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
-              l.user_name || "Admin",
+              l.user_name || currentActorName,
               l.tx_type,
               l.ref_no,
               projectMap[l.project_id] || "—",
@@ -518,7 +524,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
 
     const shouldSkipKey = (k: string): boolean => {
       if (k === "id" && hasHumanIdentifier) return true;
-      if (k === "project_id" && (keySet.has("project_name") || keySet.has("site_name"))) return true;
+      if (k === "project_id" && apiRows.some((r) => Boolean(r.project_name || r.site_name))) return true;
       if (k === "receiving_project_id" && keySet.has("receiving_project_name")) return true;
       if (k === "from_project_id" && keySet.has("from_project_name")) return true;
       if (k === "to_project_id" && keySet.has("to_project_name")) return true;
@@ -552,10 +558,36 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       return labelMap[k] || k.replace(/_/g, " ").toUpperCase();
     };
 
+    const resolveAssociatedSitesForRow = (row: any): string => {
+      const pid = Number(row.project_id ?? row.site_id ?? 0);
+      const explicit = row.project_name || row.site_name || (typeof row.site === "string" ? row.site : row.site?.name) || (pid > 0 ? projectMap[pid] : "");
+      if (explicit && !/^all(\s+sites|\s+projects)?$/i.test(String(explicit).trim())) {
+        return String(explicit);
+      }
+      const matId = Number(row.material_id || 0);
+      const masterId = Number(row.material_master_id || 0);
+      const matName = String(row.material_name || "").trim().toLowerCase();
+      const matched = materials.filter((m) =>
+        (matId > 0 && Number(m.id) === matId) ||
+        (masterId > 0 && Number(m.material_master_id) === masterId) ||
+        (matName && (m.material_name || "").trim().toLowerCase() === matName)
+      );
+      const entries = matched
+        .map((m) => {
+          const sName = projectMap[Number(m.project_id)];
+          if (!sName) return "";
+          const qty = m.remaining_stock !== undefined ? ` (${m.remaining_stock} ${m.unit_name || m.unit || ""})`.trimEnd() : "";
+          return matched.length > 1 ? `${sName}${qty ? " " + qty : ""}` : sName;
+        })
+        .filter(Boolean);
+      const unique = Array.from(new Set(entries));
+      return unique.length > 0 ? unique.join(", ") : (pid > 0 ? (projectMap[pid] || "—") : "All Sites");
+    };
+
     const resolveCell = (row: any, k: string): string | number => {
       const val = row[k];
-      if (k === "project_id") {
-        return row.project_name || row.site_name || projectMap[Number(val)] || (val ? "—" : "All Sites");
+      if (k === "project_id" || k === "project_name" || k === "site_name" || k === "site") {
+        return resolveAssociatedSitesForRow(row);
       }
       if (k === "receiving_project_id") {
         return row.receiving_project_name || projectMap[Number(val)] || "—";
@@ -596,15 +628,39 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       return formatCellValue(k, val, maskPrices);
     };
 
-    const columns = displayKeys.map(headerLabel);
-    const rows = apiRows.map((row) => displayKeys.map((k) => resolveCell(row, k)));
+    const filteredApiRows = apiRows.filter((row) => {
+      if (supplierFilter !== "all") {
+        const sid = Number(row.supplier_id || 0);
+        const sName = String(row.supplier_name || row.vendor_name || supplierMap[sid] || "").toLowerCase();
+        const targetName = String(supplierMap[Number(supplierFilter)] || "").toLowerCase();
+        if (sid > 0 && sid !== Number(supplierFilter)) return false;
+        if (sid === 0 && targetName && sName && sName !== targetName) return false;
+      }
+      if (statusFilter !== "all") {
+        const rowStatus = String(row.status || row.alert_type || row.review_outcome || "").toUpperCase();
+        if (rowStatus && !rowStatus.includes(statusFilter.toUpperCase())) return false;
+      }
+      if (createdByFilter.trim()) {
+        const q = createdByFilter.trim().toLowerCase();
+        const actor = String(row.created_by || row.user_name || row.requested_by || row.approved_by || "").toLowerCase();
+        if (!actor.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const hasSiteCol = displayKeys.some((k) => ["project_id", "project_name", "site_name", "site", "sites", "projects"].includes(k));
+    const finalDisplayKeys = !hasSiteCol && materials.length > 0 ? ["__associated_site", ...displayKeys] : displayKeys;
+    const finalColumns = finalDisplayKeys.map((k) => (k === "__associated_site" ? "SITE / PROJECT" : headerLabel(k)));
+    const finalRows = filteredApiRows.map((row) =>
+      finalDisplayKeys.map((k) => (k === "__associated_site" ? resolveAssociatedSitesForRow(row) : resolveCell(row, k)))
+    );
     return {
       title: fallbackPayload.title,
-      columns,
-      rows,
+      columns: finalColumns,
+      rows: finalRows,
       isLiveApi: true,
     };
-  }, [apiRows, fallbackPayload, maskPrices, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap]);
+  }, [apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, supplierFilter, statusFilter, createdByFilter]);
 
   const validateExportParams = (params: ReturnType<typeof buildQueryParams>): boolean => {
     if (selectedReport === "batch_inventory" && !params.project_id) {
@@ -743,6 +799,38 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                     <option key={m.name} value={m.name}>{m.name}</option>
                   ))}
                 </select>
+                <select
+                  value={supplierFilter}
+                  onChange={(e) => setSupplierFilter(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                >
+                  <option value="all">All Suppliers</option>
+                  {Object.entries(supplierMap).map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="POSTED">Posted</option>
+                  <option value="DRAFT">Draft</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="PARTIALLY_RECEIVED">Partially Received</option>
+                  <option value="FULLY_RECEIVED">Fully Received</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+                <input
+                  type="text"
+                  value={createdByFilter}
+                  onChange={(e) => setCreatedByFilter(e.target.value)}
+                  placeholder="Created by user..."
+                  className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 w-36"
+                  title="Filter by Created By / User"
+                />
                 <input
                   type="date"
                   value={dateFrom}

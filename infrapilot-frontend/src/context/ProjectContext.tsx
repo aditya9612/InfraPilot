@@ -178,6 +178,49 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 } catch (e) {
                     console.warn("ProjectContext: Failed to fetch client assigned projects", e);
                 }
+            } else {
+                try {
+                    let roleProjects = await projectService.getAssignedProjects(Number(user.id), force).catch(() => []);
+                    if (!roleProjects || roleProjects.length === 0) {
+                        const res = await projectService.getProjects(50, undefined, "", "", 0).catch(() => []);
+                        roleProjects = (res as any)?.items || (Array.isArray(res) ? res : []);
+                    }
+                    if ((!roleProjects || roleProjects.length === 0) && user.project_id) {
+                        roleProjects = [{
+                            id: user.project_id,
+                            project_name: user.project_name || `Project ${user.project_id}`,
+                            owner_id: 0,
+                            description: "",
+                            type: "RESIDENTIAL",
+                            location_type: "URBAN",
+                            site_address: "",
+                            city: "",
+                            state: "",
+                            country: "",
+                            pincode: "",
+                            latitude: 0,
+                            longitude: 0,
+                            start_date: new Date().toISOString().split('T')[0],
+                            end_date: new Date().toISOString().split('T')[0],
+                            status: "Ongoing",
+                            completion_percentage: 0
+                        } as Project];
+                    }
+                    setAssignedProjects(roleProjects);
+                    if (roleProjects.length > 0) {
+                        const savedId = localStorage.getItem('infrapilot_selected_project_id');
+                        const candidateId = selectedProjectId || (savedId ? Number(savedId) : null);
+                        if (candidateId && roleProjects.some((p: any) => Number(p.id) === Number(candidateId))) {
+                            setSelectedProjectIdState(Number(candidateId));
+                        } else {
+                            const firstId = Number(roleProjects[0].id);
+                            setSelectedProjectIdState(firstId);
+                            localStorage.setItem('infrapilot_selected_project_id', String(firstId));
+                        }
+                    }
+                } catch (e) {
+                    console.warn("ProjectContext: Failed to fetch projects for role", user.role, e);
+                }
             }
         } catch (error) {
             console.error('Failed to fetch assigned projects:', error);
@@ -199,7 +242,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
     };
 
-    const selectedProject = assignedProjects.find(p => p.id === selectedProjectId) || null;
+    const selectedProject = assignedProjects.find(p => Number(p.id) === Number(selectedProjectId)) || null;
 
     return (
         <ProjectContext.Provider

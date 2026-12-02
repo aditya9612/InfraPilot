@@ -10,6 +10,7 @@ import { projectService } from "../../../services/projectService";
 import { useProject } from "../../../context/ProjectContext";
 import { contractorService } from "../../../services/contractorService";
 import { boqService } from "../../../services/boqService";
+import { CustomSelect } from "../../../components/common/CustomDropdown";
 
 const WorkOrdersPage = () => {
   const { user } = useAuth();
@@ -20,6 +21,8 @@ const WorkOrdersPage = () => {
   const [contractors, setContractors] = useState<any[]>([]);
   const [modalContractors, setModalContractors] = useState<any[]>([]);
   const [modalBoqs, setModalBoqs] = useState<any[]>([]);
+  const [boqMap, setBoqMap] = useState<Record<number, string>>({});
+  const [boqCacheByProject, setBoqCacheByProject] = useState<Record<number, any[]>>({});
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -63,10 +66,43 @@ const WorkOrdersPage = () => {
     }
   };
 
+  const loadBoqsForProjects = async (projectIds: number[]) => {
+    const uniquePids = Array.from(new Set(projectIds.filter((pid) => pid > 0 && !boqCacheByProject[pid])));
+    if (uniquePids.length === 0) return;
+    try {
+      const results = await Promise.all(
+        uniquePids.map((pid) =>
+          boqService.getBoqsByProject(pid).then((items) => ({ pid, items: Array.isArray(items) ? items : [] })).catch(() => ({ pid, items: [] }))
+        )
+      );
+      setBoqCacheByProject((prev) => {
+        const next = { ...prev };
+        results.forEach(({ pid, items }) => { next[pid] = items; });
+        return next;
+      });
+      setBoqMap((prev) => {
+        const next = { ...prev };
+        results.forEach(({ items }) => {
+          items.forEach((b: any) => {
+            const bid = Number(b.id ?? b.boq_id ?? 0);
+            const bName = b.item_name || b.name || b.description || "";
+            if (bid > 0 && bName) next[bid] = bName;
+          });
+        });
+        return next;
+      });
+    } catch {
+      // ignore non-blocking BOQ lookup error
+    }
+  };
+
   const loadWorkOrders = async () => {
     try {
       const data = await workOrderService.getWorkOrders({ project_id: projectId || undefined });
       setWorkOrders(data);
+      const pids = (Array.isArray(data) ? data : []).map((w: WorkOrder) => Number(w.project_id)).filter((pid: number) => pid > 0);
+      if (projectId) pids.push(Number(projectId));
+      loadBoqsForProjects(pids);
     } catch (error) {
       toast.error("Failed to load work orders");
     } finally {
@@ -108,14 +144,45 @@ const WorkOrdersPage = () => {
   // Load modal contractors & BOQ items when modal project_id changes globally or locally
   useEffect(() => {
     if (formData.project_id && (isCreateModalOpen || isEditModalOpen)) {
-      loadModalContractors(Number(formData.project_id));
-      boqService.getBoqsByProject(Number(formData.project_id))
-        .then((res) => setModalBoqs(Array.isArray(res) ? res : []))
-        .catch(() => setModalBoqs([]));
+      const pid = Number(formData.project_id);
+      loadModalContractors(pid);
+      if (boqCacheByProject[pid]) {
+        setModalBoqs(boqCacheByProject[pid]);
+      } else {
+        boqService.getBoqsByProject(pid)
+          .then((res) => {
+            const list = Array.isArray(res) ? res : [];
+            setModalBoqs(list);
+            setBoqCacheByProject((prev) => ({ ...prev, [pid]: list }));
+            setBoqMap((prev) => {
+              const next = { ...prev };
+              list.forEach((b: any) => {
+                const bid = Number(b.id ?? b.boq_id ?? 0);
+                const bName = b.item_name || b.name || b.description || "";
+                if (bid > 0 && bName) next[bid] = bName;
+              });
+              return next;
+            });
+          })
+          .catch(() => setModalBoqs([]));
+      }
     }
   }, [formData.project_id, isCreateModalOpen, isEditModalOpen]);
 
   const handleView = async (id: number) => {
+    const cachedOrder = workOrders.find((w) => Number(w.id) === Number(id));
+    if (cachedOrder) {
+      setSelectedViewOrder(cachedOrder);
+      setIsViewModalOpen(true);
+      // Silently refresh details in background without blocking modal render
+      workOrderService.getWorkOrder(id)
+        .then((freshOrder) => {
+          setSelectedViewOrder((prev) => (prev && Number(prev.id) === Number(id) ? freshOrder : prev));
+        })
+        .catch(() => {});
+      return;
+    }
+
     const toastId = toast.loading("Loading details...");
     try {
       const freshOrder = await workOrderService.getWorkOrder(id);
@@ -347,7 +414,9 @@ const WorkOrdersPage = () => {
                     <th className="px-4 py-3 whitespace-nowrap">Completed Qty</th>
                     <th className="px-4 py-3 whitespace-nowrap">Rate</th>
                     <th className="px-4 py-3 whitespace-nowrap">Total Amount</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Schedule / BOQ</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Start Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap">End Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap">BOQ</th>
                     <th className="px-4 py-3 whitespace-nowrap">Status</th>
                     <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
                   </tr>
@@ -355,16 +424,17 @@ const WorkOrdersPage = () => {
                 <tbody className="divide-y divide-slate-50">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={10} className="px-4 py-12 text-center text-slate-400 text-sm">Loading work orders...</td>
+                      <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">Loading work orders...</td>
                     </tr>
                   ) : workOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="px-4 py-12 text-center text-slate-400 text-sm">No work orders found. Create one to get started.</td>
+                      <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">No work orders found. Create one to get started.</td>
                     </tr>
                   ) : (
                     paginatedWorkOrders.map((order) => {
                       const projectName = projects.find(p => p.id === order.project_id)?.name || `Project #${order.project_id}`;
                       const contractorName = order.contractor_id ? (contractors.find(c => c.id === order.contractor_id)?.name || `Contractor #${order.contractor_id}`) : <span className="text-slate-400 italic">Unassigned</span>;
+                      const boqName = order.boq_id ? ((order as any).boq_name || (order as any).boq_item_name || boqMap[Number(order.boq_id)] || `BOQ #${order.boq_id}`) : null;
                       return (
                         <tr key={order.id} className="hover:bg-slate-50/50 transition-colors group">
                           <td className="px-4 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{order.work_order_number || `WO-${order.id.toString().padStart(4, '0')}`}</td>
@@ -375,9 +445,14 @@ const WorkOrdersPage = () => {
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.completed_quantity || 0}</td>
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.rate}</td>
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.total_amount || (order.total_quantity * order.rate)}</td>
-                          <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
-                            <div>{order.start_date || order.end_date ? `${order.start_date || "?"} → ${order.end_date || "?"}` : "—"}</div>
-                            {order.boq_id && <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">BOQ #{order.boq_id}</span>}
+                          <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.start_date || "—"}</td>
+                          <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.end_date || "—"}</td>
+                          <td className="px-4 py-3 text-sm text-slate-700 whitespace-nowrap">
+                            {boqName ? (
+                              <span className="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-xs font-semibold">
+                                {boqName}
+                              </span>
+                            ) : "—"}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${order.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' :
@@ -495,8 +570,8 @@ const WorkOrdersPage = () => {
       {/* CREATE MODAL */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" onClick={() => setIsCreateModalOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col font-inter" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] overflow-visible flex flex-col font-inter" onClick={e => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
               <h3 className="text-lg font-bold text-slate-900 font-outfit">Create Work Order</h3>
               <button onClick={() => setIsCreateModalOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
             </div>
@@ -515,12 +590,23 @@ const WorkOrdersPage = () => {
                     {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">BOQ Item (Optional)</label>
-                  <select name="boq_id" value={formData.boq_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
-                    <option value="">-- None --</option>
-                    {modalBoqs.map((b: any) => <option key={b.id} value={b.id}>{b.item_name || b.name} ({b.unit})</option>)}
-                  </select>
+                  <CustomSelect
+                    value={formData.boq_id}
+                    onChange={(val) => setFormData((prev: any) => ({ ...prev, boq_id: val === "" || val === null || val === undefined ? "" : String(val) }))}
+                    options={[
+                      { id: "", label: "-- None --" },
+                      ...modalBoqs.map((b: any) => ({
+                        id: String(b.id),
+                        label: `${b.item_name || b.name}${b.unit ? ` (${b.unit})` : ""}`,
+                      })),
+                    ]}
+                    placeholder="-- None --"
+                    searchable={modalBoqs.length > 6}
+                    placement="bottom"
+                    maxHeight="max-h-48"
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -590,8 +676,8 @@ const WorkOrdersPage = () => {
       {/* EDIT MODAL */}
       {isEditModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" onClick={() => setIsEditModalOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col font-inter" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] overflow-visible flex flex-col font-inter" onClick={e => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
               <h3 className="text-lg font-bold text-slate-900 font-outfit">Update Work Order</h3>
               <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
             </div>
@@ -604,12 +690,23 @@ const WorkOrdersPage = () => {
                     {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">BOQ Item (Optional)</label>
-                  <select name="boq_id" value={formData.boq_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
-                    <option value="">-- None --</option>
-                    {modalBoqs.map((b: any) => <option key={b.id} value={b.id}>{b.item_name || b.name} ({b.unit})</option>)}
-                  </select>
+                  <CustomSelect
+                    value={formData.boq_id}
+                    onChange={(val) => setFormData((prev: any) => ({ ...prev, boq_id: val === "" || val === null || val === undefined ? "" : String(val) }))}
+                    options={[
+                      { id: "", label: "-- None --" },
+                      ...modalBoqs.map((b: any) => ({
+                        id: String(b.id),
+                        label: `${b.item_name || b.name}${b.unit ? ` (${b.unit})` : ""}`,
+                      })),
+                    ]}
+                    placeholder="-- None --"
+                    searchable={modalBoqs.length > 6}
+                    placement="bottom"
+                    maxHeight="max-h-48"
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -754,8 +851,12 @@ const WorkOrdersPage = () => {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">BOQ ITEM ID</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.boq_id ? `#${selectedViewOrder.boq_id}` : '—'}</p>
+                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">BOQ ITEM</p>
+                  <p className="font-medium text-slate-900">
+                    {selectedViewOrder.boq_id
+                      ? ((selectedViewOrder as any).boq_name || (selectedViewOrder as any).boq_item_name || boqMap[Number(selectedViewOrder.boq_id)] || `BOQ #${selectedViewOrder.boq_id}`)
+                      : '—'}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-500 uppercase mb-1">START DATE</p>

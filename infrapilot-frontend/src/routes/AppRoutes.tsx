@@ -76,9 +76,7 @@ import ManagerIssuesPage from "../pages/manager/ManagerIssuesPage";
 import AdminIssuesPage from "../pages/admin/AdminIssuesPage";
 import LabourRegistryPage from "../pages/manager/Resources/LabourRegistryPage";
 import EquipmentRegistryPage from "../pages/manager/Resources/EquipmentRegistryPage";
-import ManagerMaterialReceiptPage from "../pages/manager/Resources/MaterialManagement/MaterialReceiptPage";
-import ManagerMaterialConsumptionPage from "../pages/manager/Resources/MaterialManagement/MaterialConsumptionPage";
-import ManagerMaterialStockPage from "../pages/manager/Resources/MaterialManagement/MaterialStockPage";
+// Shared InventoryPage replaces legacy Manager material pages
 import ManagerDocumentsPage from "../pages/manager/ManagerDocumentsPage";
 import ManagerReportsPage from "../pages/manager/ManagerReportsPage";
 import ManagerAttendancePage from "../pages/manager/ManagerAttendancePage";
@@ -130,9 +128,7 @@ import PaymentPage from "../pages/engineer/LabourManagement/PaymentPage";
 import PayrollReportPage from "../pages/engineer/LabourManagement/PayrollReportPage";
 import LaborDetailsPage from "../pages/engineer/LabourManagement/LaborDetailsPage";
 import LabourTaskDetailPage from "../pages/engineer/LabourManagement/LabourTaskDetailPage";
-import MaterialReceiptPage from "../pages/engineer/MaterialManagement/MaterialReceiptPage";
-import MaterialConsumptionPage from "../pages/engineer/MaterialManagement/MaterialConsumptionPage";
-import MaterialStockPage from "../pages/engineer/MaterialManagement/MaterialStockPage";
+// Shared InventoryPage replaces legacy Engineer material pages
 import QCInspectionPage from "../pages/engineer/QC/QCInspectionPage";
 import MachineryPage from "../pages/engineer/MachineryManagement/MachineryPage";
 import SafetyManagementPage from "../pages/engineer/Safety/SafetyManagementPage";
@@ -343,8 +339,13 @@ function AppRoutes() {
                 <Route path="/admin/settings" element={<SettingsPage />} />
               </Route>
 
-              {/* Shared Collaboration Routes */}
+              {/* Shared Collaboration & Common Material Inventory Routes */}
               <Route path="/chat" element={<ChatDashboard />} />
+              <Route element={<ProtectedRoute allowedRoles={["Admin", "ProjectManager", "SiteEngineer"]} />}>
+                <Route path="/inventory" element={<InventoryPage />} />
+                <Route path="/inventory/master" element={<InventoryPage />} />
+                <Route path="/inventory/stock" element={<InventoryPage />} />
+              </Route>
 
               {/* Manager Specific Routes */}
               <Route path="/manager" element={<ProtectedRoute allowedRoles={["ProjectManager"]} />}>
@@ -378,9 +379,8 @@ function AppRoutes() {
                 <Route path="labour/:id" element={<LabourTaskDetailPage />} />
                 <Route path="resources/labour" element={<LabourRegistryPage />} />
                 <Route path="resources/equipment" element={<EquipmentRegistryPage />} />
-                <Route path="material/stock" element={<ManagerMaterialStockPage />} />
-                <Route path="material/receipt" element={<ManagerMaterialReceiptPage />} />
-                <Route path="material/consumption" element={<ManagerMaterialConsumptionPage />} />
+                <Route path="material/stock" element={<Navigate to="/inventory/stock" replace />} />
+                <Route path="material/*" element={<Navigate to="/inventory/stock" replace />} />
                 <Route path="resources/orchestrator" element={<ResourceOrchestratorPage />} />
                 <Route path="compliance/qc" element={<QCGovernancePage />} />
                 <Route path="compliance/safety" element={<SafetyManagementPage />} />
@@ -540,9 +540,8 @@ function AppRoutes() {
                 <Route path="/engineer/labor/payments" element={<PaymentPage />} />
                 <Route path="/engineer/labor/reports" element={<PayrollReportPage />} />
                 <Route path="/engineer/tasks" element={<TaskManagementPage />} />
-                <Route path="/engineer/material/receipt" element={<MaterialReceiptPage />} />
-                <Route path="/engineer/material/consumption" element={<MaterialConsumptionPage />} />
-                <Route path="/engineer/material/stock" element={<MaterialStockPage />} />
+                <Route path="/engineer/material/stock" element={<Navigate to="/inventory/stock" replace />} />
+                <Route path="/engineer/material/*" element={<Navigate to="/inventory/stock" replace />} />
                 <Route path="/engineer/qc/inspection" element={<QCInspectionPage />} />
                 <Route path="/engineer/qc/reports" element={<QCInspectionPage />} />
                 <Route path="/engineer/machinery" element={<MachineryPage />} />

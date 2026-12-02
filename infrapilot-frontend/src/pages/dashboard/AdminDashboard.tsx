@@ -96,6 +96,7 @@ const AdminDashboard = () => {
     projectOverview: {
       total: 0,
       active: 0,
+      planned: 0,
       completed: 0,
       delayed: 0,
       onHold: 0
@@ -193,6 +194,9 @@ const AdminDashboard = () => {
       const ongoingProjectsCount = hasProjects
         ? sortedProjectsList.filter(p => p.status === "Ongoing" || p.status === "On Track").length
         : (Number(po.active) || 0);
+      const plannedProjectsCount = hasProjects
+        ? sortedProjectsList.filter(p => p.status === "Planned").length
+        : (Number(po.planned) || 0);
       const completedProjectsCount = hasProjects
         ? sortedProjectsList.filter(p => p.status === "Completed").length
         : (Number(po.completed) || 0);
@@ -216,6 +220,7 @@ const AdminDashboard = () => {
         projectOverview: {
           total: totalProjectsCount,
           active: ongoingProjectsCount,
+          planned: plannedProjectsCount,
           completed: completedProjectsCount,
           delayed: delayedProjectsCount,
           onHold: onHoldProjectsCount,
@@ -478,7 +483,7 @@ const AdminDashboard = () => {
           <h2 className="text-sm font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">
             Project Overview
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-5">
             <StatCard
               title="Total Projects"
               value={String(dashboardStats.projectOverview.total)}
@@ -490,6 +495,12 @@ const AdminDashboard = () => {
               value={String(dashboardStats.projectOverview.active)}
               sub="On-going sites"
               accent="text-blue-500"
+            />
+            <StatCard
+              title="Planned Projects"
+              value={String(dashboardStats.projectOverview.planned ?? 0)}
+              sub="Scheduled sites"
+              accent="text-indigo-500"
             />
             <StatCard
               title="Completed Projects"

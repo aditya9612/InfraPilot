@@ -196,16 +196,20 @@ const resolveCompanyId = async (explicitCompanyId?: number): Promise<number> => 
     // ignore /users/me errors
   }
 
-  try {
-    const compRes = await api.get<any>("/settings/company", { skipCache: true } as any);
-    const compData = compRes?.data?.data ?? compRes?.data;
-    const settingsCompanyId = compData?.company_id;
-    if (settingsCompanyId && Number(settingsCompanyId) > 0) {
-      cachedCompanyId = Number(settingsCompanyId);
-      return cachedCompanyId;
+  const roleStr = String(user?.role || user?.data?.role || "").toLowerCase().replace(/[_\s]/g, "");
+  const skipCompanySettings = roleStr === "projectmanager" || roleStr === "siteengineer" || roleStr === "manager";
+  if (!skipCompanySettings) {
+    try {
+      const compRes = await api.get<any>("/settings/company", { skipCache: true } as any);
+      const compData = compRes?.data?.data ?? compRes?.data;
+      const settingsCompanyId = compData?.company_id;
+      if (settingsCompanyId && Number(settingsCompanyId) > 0) {
+        cachedCompanyId = Number(settingsCompanyId);
+        return cachedCompanyId;
+      }
+    } catch {
+      // fallback below
     }
-  } catch {
-    // fallback below
   }
 
   return 1;
@@ -230,14 +234,30 @@ const mapMaterial = (m: any): Material => ({
   avg_rate: m.avg_rate ?? m.purchase_rate ?? 0
 });
 
-const mapSupplier = (s: any): Supplier => ({
-  ...s,
-  name: s.supplier_name || s.name || "",
-  contactPerson: s.contact_person || s.contactPerson || "N/A",
-  contact: s.phone_email || s.contact || "",
-  gst: s.gst_number || s.gst || "",
-  address: s.address || ""
-});
+const parseSupplierPhoneAndEmail = (contactStr: string, explicitPhone?: string, explicitEmail?: string) => {
+  const raw = String(contactStr || "").trim();
+  const emailMatch = raw.match(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/);
+  const email = String(explicitEmail || emailMatch?.[0] || "").trim();
+  const withoutEmail = raw.replace(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/g, " ").trim();
+  const phoneMatch = withoutEmail.match(/\d{10,15}/);
+  const phone = String(explicitPhone || phoneMatch?.[0] || "").trim();
+  return { phone, email };
+};
+
+const mapSupplier = (s: any): Supplier => {
+  const rawContact = s.phone_email || s.contact || "";
+  const { phone, email } = parseSupplierPhoneAndEmail(rawContact, s.phone, s.email);
+  return {
+    ...s,
+    name: s.supplier_name || s.name || "",
+    contactPerson: s.contact_person || s.contactPerson || "N/A",
+    contact: rawContact,
+    phone,
+    email,
+    gst: s.gst_number || s.gst || "",
+    address: s.address || ""
+  };
+};
 
 const mapDailyStock = (r: any): DailyStockRecord => {
   const sysStock = Number(r.system_book_stock ?? r.opening_stock ?? 0);
@@ -711,10 +731,11 @@ export const materialService = {
   },
 
   async createSupplier(data: any): Promise<Supplier> {
+    const combinedPhoneEmail = [data.phone?.trim(), data.email?.trim()].filter(Boolean).join(" | ");
     const payload = {
       supplier_name: data.name || data.supplier_name,
       contact_person: data.contactPerson || data.contact_person || undefined,
-      phone_email: data.phone || data.email ? `${data.phone || ""} ${data.email || ""}`.trim() : (data.contact || data.phone_email || undefined),
+      phone_email: combinedPhoneEmail || data.contact || data.phone_email || undefined,
       gst_number: data.gst || data.gst_number || undefined,
       address: data.address || undefined
     };
@@ -737,10 +758,11 @@ export const materialService = {
   },
 
   async updateSupplier(id: number, data: any): Promise<Supplier> {
+    const combinedPhoneEmail = [data.phone?.trim(), data.email?.trim()].filter(Boolean).join(" | ");
     const payload = {
       supplier_name: data.name || data.supplier_name,
       contact_person: data.contactPerson || data.contact_person || undefined,
-      phone_email: data.phone || data.email ? `${data.phone || ""} ${data.email || ""}`.trim() : (data.contact || data.phone_email || undefined),
+      phone_email: combinedPhoneEmail || data.contact || data.phone_email || undefined,
       gst_number: data.gst || data.gst_number || undefined,
       address: data.address || undefined
     };
@@ -1824,10 +1846,106 @@ export const materialService = {
     return materialService.updateMaterial(materialId, { minimum_stock_level: minimumStockLevel });
   },
 
-  async listPendingCancellations(): Promise<OTPCancellationRequest[]> {
-    const resolvedCompanyId = await resolveCompanyId();
-    const all = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
-    return all.filter((r) => !r.company_id || Number(r.company_id) === resolvedCompanyId);
+  // GET /api/v1/cancellation/requests
+  async listCancellationRequests(params: {
+    company_id?: number;
+    pending_only?: boolean;
+    status?: string;
+    document_type?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<OTPCancellationRequest[]> {
+    const resolvedCompanyId = await resolveCompanyId(params.company_id);
+    const { user: storedUser } = getStoredAuthInfo();
+    const currentUid = Number(storedUser?.id ?? storedUser?.user_id ?? storedUser?.data?.id ?? 0);
+
+    try {
+      const queryParams: Record<string, any> = {
+        limit: params.limit ?? 100,
+        offset: params.offset ?? 0,
+      };
+      if (resolvedCompanyId > 0) queryParams.company_id = resolvedCompanyId;
+      if (params.pending_only !== undefined) queryParams.pending_only = params.pending_only;
+      if (params.status) queryParams.status = params.status;
+      if (params.document_type) queryParams.document_type = params.document_type;
+
+      const response = await api.get<any>("/cancellation/requests", { params: queryParams });
+      const rawList = Array.isArray(response.data)
+        ? response.data
+        : response.data?.items || response.data?.data || response.data?.requests || [];
+
+      const mapped: OTPCancellationRequest[] = rawList.map((raw: any) => {
+        const reqId = Number(raw.request_id ?? raw.id ?? 0);
+        const docTypeKey = String(raw.document_type || "").toUpperCase();
+        const entityType: "PO" | "INWARD" | "OUTWARD" | "DAILY_STOCK" =
+          REVERSE_CANCELLATION_DOC_TYPE_MAP[docTypeKey] || "PO";
+        const statusRaw = String(raw.status || "PENDING").toUpperCase();
+        const isExpired = Boolean(raw.is_expired) || statusRaw === "EXPIRED";
+        const mappedStatus: OTPCancellationRequest["status"] =
+          statusRaw === "VERIFIED" || statusRaw === "APPROVED"
+            ? "APPROVED"
+            : (statusRaw === "PENDING" || statusRaw === "PENDING_OTP") && !isExpired
+              ? "PENDING_OTP"
+              : "REJECTED";
+        const reqById = raw.requested_by_id ? Number(raw.requested_by_id) : undefined;
+        const canApprove =
+          typeof raw.can_approve === "boolean"
+            ? raw.can_approve
+            : mappedStatus === "PENDING_OTP" && !(currentUid > 0 && reqById === currentUid);
+
+        return {
+          id: reqId,
+          request_id: reqId,
+          entity_type: entityType,
+          entity_id: Number(raw.document_id ?? 0),
+          entity_ref: raw.document_number || `REQ-${reqId}`,
+          company_id: raw.company_id ? Number(raw.company_id) : resolvedCompanyId,
+          document_type: raw.document_type || docTypeKey,
+          document_id: raw.document_id ? Number(raw.document_id) : undefined,
+          document_number: raw.document_number,
+          requested_by: raw.requested_by_name || (reqById ? `User #${reqById}` : "Maker"),
+          requested_by_id: reqById,
+          requested_by_name: raw.requested_by_name,
+          requested_at: raw.created_at || new Date().toISOString(),
+          created_at: raw.created_at,
+          reason: raw.reason || "",
+          status: mappedStatus,
+          raw_status: statusRaw,
+          expires_at: raw.expires_at,
+          attempts: raw.attempts !== undefined ? Number(raw.attempts) : undefined,
+          max_attempts: raw.max_attempts !== undefined ? Number(raw.max_attempts) : undefined,
+          is_expired: isExpired,
+          can_approve: canApprove,
+          verified_by_id: raw.verified_by_id ?? null,
+          verified_by_name: raw.verified_by_name ?? null,
+          verified_at: raw.verified_at ?? null,
+          approved_by: raw.verified_by_name || (raw.verified_by_id ? `User #${raw.verified_by_id}` : undefined),
+          approved_at: raw.verified_at || undefined,
+        };
+      });
+
+      return mapped;
+    } catch (error: any) {
+      if (error?.response && (error.response.status === 401 || error.response.status === 403)) {
+        return [];
+      }
+      const all = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
+      return all
+        .filter((r) => !r.company_id || Number(r.company_id) === resolvedCompanyId)
+        .filter((r) => (params.pending_only ? r.status === "PENDING_OTP" && !r.is_expired : true))
+        .map((r) => ({
+          ...r,
+          request_id: r.request_id ?? r.id,
+          can_approve:
+            typeof r.can_approve === "boolean"
+              ? r.can_approve
+              : r.status === "PENDING_OTP" && !(currentUid > 0 && Number(r.requested_by_id || 0) === currentUid),
+        }));
+    }
+  },
+
+  async listPendingCancellations(pendingOnly: boolean = false): Promise<OTPCancellationRequest[]> {
+    return materialService.listCancellationRequests(pendingOnly ? { pending_only: true } : {});
   },
 
   // POST /api/v1/cancellation/request-otp
@@ -1876,12 +1994,21 @@ export const materialService = {
         document_type: raw.document_type || documentType,
         requested_by: raw.requested_by_id ? `User #${raw.requested_by_id}` : requestedBy,
         requested_by_id: reqById,
+        request_id: requestId,
+        document_id: Number(raw.document_id ?? entityId),
+        document_number: raw.document_number || entityRef,
+        requested_by_name: raw.requested_by_name || requestedBy,
         requested_at: raw.requested_at || raw.created_at || new Date().toISOString(),
+        created_at: raw.created_at,
         reason: raw.reason || reason,
         status: mappedStatus,
+        raw_status: statusRaw,
+        can_approve: typeof raw.can_approve === "boolean" ? raw.can_approve : false,
         otp_hint: apiOtp || undefined,
         expires_at: raw.expires_at,
         attempts: raw.attempts,
+        max_attempts: raw.max_attempts,
+        is_expired: Boolean(raw.is_expired),
         message: raw.message || response.data?.message,
       };
 
@@ -1951,8 +2078,14 @@ export const materialService = {
         requested_by: raw.requested_by_id ? `User #${raw.requested_by_id}` : (prevTarget?.requested_by || "Maker"),
         requested_at: prevTarget?.requested_at || new Date().toISOString(),
         reason: raw.reason || reason || prevTarget?.reason || "",
+        request_id: Number(raw.request_id ?? raw.id ?? requestId),
         status: "APPROVED",
-        approved_by: raw.verified_by_id ? `User #${raw.verified_by_id}` : approverName,
+        raw_status: "VERIFIED",
+        can_approve: false,
+        verified_by_id: raw.verified_by_id ?? null,
+        verified_by_name: raw.verified_by_name ?? approverName,
+        verified_at: raw.verified_at || new Date().toISOString(),
+        approved_by: raw.verified_by_name || (raw.verified_by_id ? `User #${raw.verified_by_id}` : approverName),
         approved_at: raw.verified_at || new Date().toISOString(),
         expires_at: raw.expires_at,
         attempts: raw.attempts,
@@ -2379,9 +2512,17 @@ export const materialService = {
     const jwtClaims = token ? decodeJwtPayload(token) : null;
     const activeCompanyId = await resolveCompanyId();
 
+    const userRoleNorm = String(user?.role || user?.data?.role || jwtClaims?.role || "").toLowerCase().replace(/[_\s]/g, "");
+    const shouldFetchCompanySettings =
+      userRoleNorm !== "projectmanager" &&
+      userRoleNorm !== "siteengineer" &&
+      userRoleNorm !== "manager";
+
     const [meRes, compRes] = await Promise.allSettled([
       api.get<any>("/users/me", { skipCache: true } as any),
-      api.get<any>("/settings/company", { skipCache: true } as any),
+      shouldFetchCompanySettings
+        ? api.get<any>("/settings/company", { skipCache: true } as any)
+        : Promise.resolve(null),
     ]);
 
     // 1. Current user's profile, assigned companies & superadmin check
@@ -2443,7 +2584,7 @@ export const materialService = {
     }
 
     // 3. Company settings (NOTE: CompanySettingsOut.id is the settings row PK, NOT company_id!)
-    if (compRes.status === "fulfilled") {
+    if (compRes.status === "fulfilled" && compRes.value) {
       const raw = compRes.value?.data?.data ?? compRes.value?.data;
       const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
       for (const c of list) {

@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { useProject } from "../../context/ProjectContext";
+import { useInventoryPermissions } from "../../hooks/useInventoryPermissions";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
@@ -117,9 +120,30 @@ type AdminTab =
 
 const InventoryPage = () => {
   const location = useLocation();
+  const { user } = useAuth();
+  const { assignedProjects, selectedProjectId } = useProject();
+  const perms = useInventoryPermissions();
+
+  const roleLabel =
+    user?.role === "ProjectManager"
+      ? "Project Manager"
+      : user?.role === "SiteEngineer"
+      ? "Site Engineer"
+      : user?.role === "SuperAdmin"
+      ? "Super Admin"
+      : "Admin";
+  const actorName = user?.name || roleLabel;
+
   const isMaster =
     location.pathname.includes("/master") ||
     location.pathname === "/admin/inventory";
+  const routeDefaultTab: AdminTab = isMaster
+    ? "suppliers"
+    : location.pathname.includes("/receipt")
+    ? "inward"
+    : location.pathname.includes("/consumption")
+    ? "outward"
+    : "overview";
 
   const [inventory, setInventory] = useState<Material[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -132,11 +156,12 @@ const InventoryPage = () => {
   const [dailyStocks, setDailyStocks] = useState<DailyStockRecord[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<StockLedgerEntry[]>([]);
   const [otpRequests, setOtpRequests] = useState<OTPCancellationRequest[]>([]);
+  const [pendingQueue, setPendingQueue] = useState<OTPCancellationRequest[]>([]);
   const [summary, setSummary] = useState<InventorySummary | null>(null);
   const [masterMaterials, setMasterMaterials] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>(isMaster ? "suppliers" : "overview");
+  const [activeTab, setActiveTab] = useState<AdminTab>(routeDefaultTab);
   const [searchTerm, setSearchTerm] = useState("");
   const [valuationMethod, setValuationMethod] = useState<ValuationMethod>(() => materialService.getValuationMethod());
   const [maskPrices, setMaskPrices] = useState(false);
@@ -150,7 +175,11 @@ const InventoryPage = () => {
   const [logsPage, setLogsPage] = useState(0);
   const [transactionsPage, setTransactionsPage] = useState(0);
   const [materialPage, setMaterialPage] = useState(0);
+  const [dailyStockPage, setDailyStockPage] = useState(0);
   const [poPage, setPoPage] = useState(0);
+  const [inwardPage, setInwardPage] = useState(0);
+  const [outwardPage, setOutwardPage] = useState(0);
+  const [ledgerPage, setLedgerPage] = useState(0);
   const [transferPage, setTransferPage] = useState(0);
   const [selectedUpdateTransfer, setSelectedUpdateTransfer] = useState<Transfer | null>(null);
   const [isUpdateTransferModalOpen, setIsUpdateTransferModalOpen] = useState(false);
@@ -331,7 +360,7 @@ const InventoryPage = () => {
     const effectiveType = resolvedType === "all" ? undefined : resolvedType;
     const effectiveDsrDate = resolvedDsrDate || undefined;
     const effectiveDsrStatus = resolvedDsrStatus === "all" ? undefined : resolvedDsrStatus;
-    const [inwData, outData, dailyData, ledgData, otpData, stockSumRes, lowAlertsRes, dailyVarRes, supStockRes, woList] = await Promise.all([
+    const [inwData, outData, dailyData, ledgData, otpData, activeQueueData, stockSumRes, lowAlertsRes, dailyVarRes, supStockRes, woList] = await Promise.all([
       materialService.listInwards(effectiveProjectId).catch(() => []),
       materialService.listOutwards(effectiveProjectId, effectiveMatId, effectiveType, effectiveWoId).catch(() => []),
       materialService.listDailyStocks(effectiveProjectId, effectiveDsrDate, effectiveDsrStatus).catch(() => []),
@@ -340,7 +369,8 @@ const InventoryPage = () => {
         : projectList.length > 0
           ? Promise.all(projectList.map((p) => materialService.getStockLedger(p.id).catch(() => []))).then((res) => res.flat())
           : Promise.resolve([]),
-      materialService.listPendingCancellations().catch(() => []),
+      materialService.listCancellationRequests().catch(() => []),
+      materialService.listCancellationRequests({ pending_only: true }).catch(() => []),
       materialService.getInventoryStockSummaryReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
       materialService.getInventoryLowStockAlertsReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
       materialService.getInventoryDailyStockVarianceReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
@@ -371,7 +401,7 @@ const InventoryPage = () => {
           running_balance: Number(r.running_balance ?? r.balance ?? 0),
           rate: Number(r.rate ?? 0),
           value: Number(r.value ?? r.total_value ?? 0),
-          user_name: r.user_name || r.created_by || "Admin",
+          user_name: r.user_name || r.created_by || actorName,
           notes: r.notes || "",
         }))
       );
@@ -380,6 +410,7 @@ const InventoryPage = () => {
     }
 
     setOtpRequests(otpData);
+    setPendingQueue(activeQueueData);
     setApiLowStockAlerts(extractListPayload(lowAlertsRes));
     setApiDailyVariance(extractListPayload(dailyVarRes));
     setApiSupplierStock(extractListPayload(supStockRes));
@@ -414,7 +445,8 @@ const InventoryPage = () => {
       setTransfers(transferItems);
       setLogs(Array.isArray(logsData) ? logsData : []);
 
-      const projects = Array.isArray(projectsResponse) ? projectsResponse : (projectsResponse.items || projectsResponse.data || []);
+      const fetchedProjects = Array.isArray(projectsResponse) ? projectsResponse : (projectsResponse.items || projectsResponse.data || []);
+      const projects = fetchedProjects.length > 0 ? fetchedProjects : (assignedProjects || []);
       setProjectList(projects);
       const map: Record<number, string> = {};
       projects.forEach((p: any) => {
@@ -436,10 +468,20 @@ const InventoryPage = () => {
   useEffect(() => {
     if (isMaster) {
       setActiveTab((prev) => (prev === "logs" ? "logs" : "suppliers"));
+    } else if (location.pathname.includes("/receipt")) {
+      setActiveTab("inward");
+    } else if (location.pathname.includes("/consumption")) {
+      setActiveTab("outward");
     } else {
       setActiveTab("overview");
     }
-  }, [isMaster]);
+  }, [isMaster, location.pathname]);
+
+  useEffect(() => {
+    if (!perms.canViewPrices) {
+      setMaskPrices(true);
+    }
+  }, [perms.canViewPrices]);
 
   useEffect(() => {
     setLogProjectId(inventoryProjectId);
@@ -705,7 +747,13 @@ const InventoryPage = () => {
     () => sortedPOs.filter((p) => p.status === "DRAFT" || p.status === "SUBMITTED" || p.status === "PENDING").length,
     [sortedPOs]
   );
-  const pendingOtpCount = useMemo(() => filteredOtpRequests.filter((r) => r.status === "PENDING_OTP").length, [filteredOtpRequests]);
+  const activeQueue = useMemo(() => {
+    return pendingQueue.length > 0
+      ? pendingQueue
+      : filteredOtpRequests.filter((r) => r.status === "PENDING_OTP" && !r.is_expired);
+  }, [pendingQueue, filteredOtpRequests]);
+
+  const pendingOtpCount = activeQueue.length;
 
   const refreshLogs = async () => {
     setIsLogsRefreshing(true);
@@ -835,9 +883,9 @@ const InventoryPage = () => {
 
   const handleApprovePO = async (po: PurchaseOrder) => {
     try {
-      const updated = await materialService.approvePurchaseOrder(po.id, "Admin");
+      const updated = await materialService.approvePurchaseOrder(po.id, actorName);
       setPos((prev) =>
-        prev.map((p) => (p.id === po.id ? { ...p, ...(updated || {}), status: updated?.status || "APPROVED", approved_by: "Admin" } : p))
+        prev.map((p) => (p.id === po.id ? { ...p, ...(updated || {}), status: updated?.status || "APPROVED", approved_by: actorName } : p))
       );
       toast.success(`PO ${po.po_number || `#${po.id}`} approved!`);
     } catch (error: any) {
@@ -858,7 +906,7 @@ const InventoryPage = () => {
       }),
     };
     try {
-      const receipt = await materialService.createInwardReceipt(enrichedPayload, "Admin");
+      const receipt = await materialService.createInwardReceipt(enrichedPayload, actorName);
       setInwards((prev) => [receipt, ...prev]);
       toast.success(`Inward GRN ${receipt.receipt_no} created (${receipt.status})!`);
       await fetchData();
@@ -890,7 +938,7 @@ const InventoryPage = () => {
   };
 
   const handleCreateOutward = async (payload: CreateOutwardPayload) => {
-    const issue = await materialService.createOutwardIssue(payload, "Admin");
+    const issue = await materialService.createOutwardIssue(payload, actorName);
     setOutwards((prev) => [issue, ...prev]);
     toast.success(`Outward Issue ${issue.issue_slip_no} posted & stock updated!`);
     await fetchData();
@@ -1066,7 +1114,7 @@ const InventoryPage = () => {
 
   const tabs: Array<{ id: AdminTab; label: string; icon: any }> = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "inventory", label: "Material Master", icon: FileText },
+    { id: "inventory", label: "Materials", icon: FileText },
     { id: "daily_stock", label: "Daily Stock", icon: CalendarDays },
     { id: "pos", label: "Purchase Orders", icon: ShoppingCart },
     { id: "inward", label: "Inward", icon: PackagePlus },
@@ -1082,7 +1130,7 @@ const InventoryPage = () => {
     <>
       <Navbar
         title={isMaster ? "Material & Inventory Management" : "Material, PO & Inventory Control"}
-        breadcrumb={["Admin", "Materials", isMaster ? "Master Data" : "Inventory Registry"]}
+        breadcrumb={[roleLabel, "Materials", isMaster ? "Master Data" : "Inventory Registry"]}
       />
 
       <PageTransition key={location.pathname} className="p-6 bg-slate-50 min-h-screen pb-24 font-inter">
@@ -1141,7 +1189,7 @@ const InventoryPage = () => {
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
               <div>
                 <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                  Admin Material & Stock Control
+                  {user?.role === "Admin" || user?.role === "SuperAdmin" ? "Admin Material & Stock Control" : "Material & Stock Control"}
                 </h1>
                 <p className="text-slate-500 text-sm font-medium mt-1">
                   Centralized Material Master, POs, Inward/Outward Ledger, Daily Stock & OTP Cancellation Approvals.
@@ -1165,14 +1213,16 @@ const InventoryPage = () => {
                     <option value="FIFO">FIFO</option>
                     <option value="LPR">Last Purchase (LPR)</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => setMaskPrices((p) => !p)}
-                    className="p-1 text-slate-400 hover:text-primary rounded"
-                    title={maskPrices ? "Unmask Prices" : "Mask Financial Prices"}
-                  >
-                    {maskPrices ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
+                  {perms.canViewPrices && (
+                    <button
+                      type="button"
+                      onClick={() => setMaskPrices((p) => !p)}
+                      className="p-1 text-slate-400 hover:text-primary rounded"
+                      title={maskPrices ? "Unmask Prices" : "Mask Financial Prices"}
+                    >
+                      {maskPrices ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
                 </div>
 
                 {/* Pending Approvals Pill */}
@@ -1181,16 +1231,8 @@ const InventoryPage = () => {
                     type="button"
                     onClick={() => {
                       if (pendingOtpCount > 0) {
-                        const req = filteredOtpRequests.find((r) => r.status === "PENDING_OTP");
-                        if (req) {
-                          setOtpCancelConfig({
-                            isOpen: true,
-                            entityType: req.entity_type,
-                            entityId: req.entity_id,
-                            entityRef: req.entity_ref,
-                            existingRequest: req,
-                          });
-                        }
+                        setVerifyOtpContext(null);
+                        setIsVerifyOtpModalOpen(true);
                       } else {
                         setActiveTab("pos");
                       }
@@ -1203,42 +1245,52 @@ const InventoryPage = () => {
                 )}
 
                 {/* Quick Action Buttons */}
-                <button
-                  onClick={() => {
-                    setSelectedMaterial(null);
-                    setMaterialFormOpen(true);
-                  }}
-                  className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 flex items-center gap-1.5"
-                >
-                  <PlusCircle className="w-4 h-4" /> Add Material
-                </button>
-                <button
-                  onClick={() => setIsBulkMaterialOpen(true)}
-                  className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-100 flex items-center gap-1.5 shadow-sm"
-                >
-                  <Upload className="w-4 h-4 text-primary" /> Bulk Upload
-                </button>
-                <button
-                  onClick={() => setIsCreatePOModalOpen(true)}
-                  className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
-                >
-                  <ShoppingCart className="w-4 h-4" /> + PO
-                </button>
-                <button
-                  onClick={() => {
-                    setInwardTargetPO(null);
-                    setIsCreateInwardOpen(true);
-                  }}
-                  className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 flex items-center gap-1.5"
-                >
-                  <PackagePlus className="w-4 h-4" /> + Inward
-                </button>
-                <button
-                  onClick={() => setIsCreateOutwardOpen(true)}
-                  className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 hover:bg-amber-700 flex items-center gap-1.5"
-                >
-                  <ArrowUpRight className="w-4 h-4" /> + Outward
-                </button>
+                {perms.canCreateMaterial && (
+                  <button
+                    onClick={() => {
+                      setSelectedMaterial(null);
+                      setMaterialFormOpen(true);
+                    }}
+                    className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 flex items-center gap-1.5"
+                  >
+                    <PlusCircle className="w-4 h-4" /> Add Material
+                  </button>
+                )}
+                {perms.canBulkMaterial && (
+                  <button
+                    onClick={() => setIsBulkMaterialOpen(true)}
+                    className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-100 flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Upload className="w-4 h-4 text-primary" /> Bulk Upload
+                  </button>
+                )}
+                {perms.canCreatePO && (
+                  <button
+                    onClick={() => setIsCreatePOModalOpen(true)}
+                    className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
+                  >
+                    <ShoppingCart className="w-4 h-4" /> + PO
+                  </button>
+                )}
+                {perms.canCreateInward && (
+                  <button
+                    onClick={() => {
+                      setInwardTargetPO(null);
+                      setIsCreateInwardOpen(true);
+                    }}
+                    className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 flex items-center gap-1.5"
+                  >
+                    <PackagePlus className="w-4 h-4" /> + Inward
+                  </button>
+                )}
+                {perms.canCreateOutward && (
+                  <button
+                    onClick={() => setIsCreateOutwardOpen(true)}
+                    className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 hover:bg-amber-700 flex items-center gap-1.5"
+                  >
+                    <ArrowUpRight className="w-4 h-4" /> + Outward
+                  </button>
+                )}
                 <button
                   onClick={() => setIsProcurementAIModalOpen(true)}
                   className="px-3.5 py-2 bg-violet-600 text-white rounded-xl text-xs font-bold shadow-md shadow-violet-600/20 hover:bg-violet-700 flex items-center gap-1.5"
@@ -1248,14 +1300,18 @@ const InventoryPage = () => {
                 </button>
                 <button
                   onClick={async () => {
-                    if (inventoryProjectId === "all") {
+                    const targetProjId =
+                      inventoryProjectId !== "all"
+                        ? Number(inventoryProjectId)
+                        : Number(selectedProjectId || projectList[0]?.id || 0);
+                    if (!targetProjId) {
                       setIsProcurementAIModalOpen(true);
                       toast("Select a project to download its Weekly Procurement PDF.", { icon: "📄" });
                       return;
                     }
                     const tid = toast.loading("Downloading Weekly Procurement PDF...");
                     try {
-                      await materialService.downloadProcurementReportPdf(Number(inventoryProjectId));
+                      await materialService.downloadProcurementReportPdf(targetProjId);
                       toast.success("Weekly Procurement PDF downloaded!", { id: tid });
                     } catch (err: any) {
                       toast.error(err?.message || "Failed to download Procurement PDF.", { id: tid });
@@ -1266,30 +1322,34 @@ const InventoryPage = () => {
                 >
                   <FileDown className="w-4 h-4 text-indigo-600" /> Procurement PDF
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVerifyOtpContext(null);
-                    setIsVerifyOtpModalOpen(true);
-                  }}
-                  className="px-3.5 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20 hover:bg-rose-700 flex items-center gap-1.5"
-                >
-                  <KeyRound className="w-4 h-4" /> Verify OTP
-                </button>
-                <button
-                  onClick={() => {
-                    setInitialAdminReport("overall_stock");
-                    setIsAdminReportsModalOpen(true);
-                  }}
-                  className="px-3.5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900 flex items-center gap-1.5"
-                >
-                  <BarChart3 className="w-4 h-4" /> Export Reports
-                </button>
+                {(perms.canViewCancellationQueue || perms.canVerifyCancelOTP) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyOtpContext(null);
+                      setIsVerifyOtpModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20 hover:bg-rose-700 flex items-center gap-1.5"
+                  >
+                    <KeyRound className="w-4 h-4" /> Verify OTP{pendingOtpCount > 0 ? ` (${pendingOtpCount})` : ""}
+                  </button>
+                )}
+                {perms.canViewReports && (
+                  <button
+                    onClick={() => {
+                      setInitialAdminReport("overall_stock");
+                      setIsAdminReportsModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900 flex items-center gap-1.5"
+                  >
+                    <BarChart3 className="w-4 h-4" /> Export Reports
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap gap-1 shadow-sm mb-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex items-center flex-nowrap overflow-x-auto scrollbar-none gap-1 shadow-sm mb-6">
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
@@ -1302,11 +1362,15 @@ const InventoryPage = () => {
                     setSupplierPage(0);
                     setLogsPage(0);
                     setMaterialPage(0);
+                    setDailyStockPage(0);
                     setPoPage(0);
+                    setInwardPage(0);
+                    setOutwardPage(0);
+                    setLedgerPage(0);
                     setTransferPage(0);
                     setTransactionsPage(0);
                   }}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                  className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
                     activeTab === tab.id ? "bg-primary text-white shadow-md shadow-primary/20" : "text-slate-600 hover:bg-slate-50"
                   }`}
                 >
@@ -1819,43 +1883,70 @@ const InventoryPage = () => {
                   );
                 })()}
 
-                {activeTab === "daily_stock" && (
-                  <DailyStockTable
-                    records={filteredDailyStocks}
-                    projectMap={projectMap}
-                    maskPrices={maskPrices}
-                    onViewDetails={(dsrId) => materialService.getDailyStockById(dsrId)}
-                    onReview={async (dsrId, payload) => {
-                      await materialService.reviewDailyStock(dsrId, payload);
-                      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
-                      await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
-                    }}
-                    onRecount={async (dsrId, payload) => {
-                      await materialService.recountDailyStock(dsrId, payload);
-                      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
-                      await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
-                    }}
-                    onCancelWithOTP={(rec) => {
-                      setOtpCancelConfig({
-                        isOpen: true,
-                        entityType: "DAILY_STOCK",
-                        entityId: rec.id,
-                        entityRef: rec.reconciliation_number || `DSR #${rec.id}`,
-                        projectId: rec.project_id,
-                        companyId: (rec as any).company_id || undefined,
-                      });
-                    }}
-                    onVerifyOTP={(rec) => {
-                      setVerifyOtpContext({
-                        entityType: "DAILY_STOCK",
-                        entityId: rec.id,
-                        entityRef: rec.reconciliation_number || `DSR #${rec.id}`,
-                        companyId: (rec as any).company_id || undefined,
-                      });
-                      setIsVerifyOtpModalOpen(true);
-                    }}
-                  />
-                )}
+                {activeTab === "daily_stock" && (() => {
+                  const totalPages = Math.max(1, Math.ceil(filteredDailyStocks.length / PAGE_SIZE));
+                  const safePage = Math.min(dailyStockPage, totalPages - 1);
+                  const paged = filteredDailyStocks.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+                  return (
+                    <>
+                      <DailyStockTable
+                        records={paged}
+                        projectMap={projectMap}
+                        maskPrices={maskPrices}
+                        onViewDetails={(dsrId) => materialService.getDailyStockById(dsrId)}
+                        onReview={async (dsrId, payload) => {
+                          await materialService.reviewDailyStock(dsrId, payload);
+                          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                          await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
+                        }}
+                        onRecount={async (dsrId, payload) => {
+                          await materialService.recountDailyStock(dsrId, payload);
+                          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                          await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
+                        }}
+                        onCancelWithOTP={perms.canRequestCancelOTP ? (rec) => {
+                          setOtpCancelConfig({
+                            isOpen: true,
+                            entityType: "DAILY_STOCK",
+                            entityId: rec.id,
+                            entityRef: rec.reconciliation_number || `DSR #${rec.id}`,
+                            projectId: rec.project_id,
+                            companyId: (rec as any).company_id || undefined,
+                          });
+                        } : undefined}
+                        onVerifyOTP={perms.canVerifyCancelOTP ? (rec) => {
+                          const matched = activeQueue.find(
+                            (r) => r.entity_type === "DAILY_STOCK" && Number(r.entity_id) === Number(rec.id)
+                          );
+                          setVerifyOtpContext({
+                            entityType: "DAILY_STOCK",
+                            entityId: rec.id,
+                            entityRef: rec.reconciliation_number || `DSR #${rec.id}`,
+                            companyId: matched?.company_id || (rec as any).company_id || undefined,
+                            requestId: matched?.request_id || matched?.id,
+                          });
+                          setIsVerifyOtpModalOpen(true);
+                        } : undefined}
+                      />
+                      {filteredDailyStocks.length > 0 && (
+                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredDailyStocks.length)} of {filteredDailyStocks.length} Records
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setDailyStockPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Prev
+                            </button>
+                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
+                            <button onClick={() => setDailyStockPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Next
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {activeTab === "pos" && (() => {
                   const totalPages = Math.max(1, Math.ceil(sortedPOs.length / PAGE_SIZE));
@@ -1875,7 +1966,7 @@ const InventoryPage = () => {
                           setInwardTargetPO(po);
                           setIsCreateInwardOpen(true);
                         }}
-                        onCancelWithOTP={(po) => {
+                        onCancelWithOTP={perms.canRequestCancelOTP ? (po) => {
                           const poStatus = String(po.status || "").toUpperCase();
                           const hasInward =
                             inwards.some((i) => i.po_id === po.id && (i.status === "POSTED" || i.status === "QC_POSTED")) ||
@@ -1891,16 +1982,20 @@ const InventoryPage = () => {
                             companyId: (po as any).company_id || undefined,
                             hasLinkedInwards: hasInward,
                           });
-                        }}
-                        onVerifyOTP={(po) => {
+                        } : undefined}
+                        onVerifyOTP={perms.canVerifyCancelOTP ? (po) => {
+                          const matched = activeQueue.find(
+                            (r) => r.entity_type === "PO" && Number(r.entity_id) === Number(po.id)
+                          );
                           setVerifyOtpContext({
                             entityType: "PO",
                             entityId: po.id,
                             entityRef: po.po_number || `PO-${po.id}`,
-                            companyId: (po as any).company_id || undefined,
+                            companyId: matched?.company_id || (po as any).company_id || undefined,
+                            requestId: matched?.request_id || matched?.id,
                           });
                           setIsVerifyOtpModalOpen(true);
-                        }}
+                        } : undefined}
                         onEdit={(po) => {
                           setSelectedPO(po);
                           setIsEditPOModalOpen(true);
@@ -1920,7 +2015,12 @@ const InventoryPage = () => {
                   );
                 })()}
 
-                {activeTab === "inward" && (
+                {activeTab === "inward" && (() => {
+                  const totalPages = Math.max(1, Math.ceil(filteredInwards.length / PAGE_SIZE));
+                  const safePage = Math.min(inwardPage, totalPages - 1);
+                  const pagedInwards = filteredInwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+                  return (
+                  <>
                   <div className="overflow-x-auto min-h-[300px]">
                     <table className="w-full text-left whitespace-nowrap">
                       <thead>
@@ -1936,7 +2036,7 @@ const InventoryPage = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm">
-                        {filteredInwards.map((rec) => (
+                        {pagedInwards.map((rec) => (
                           <tr key={rec.id} className="hover:bg-slate-50/70">
                             <td className="px-5 py-3.5 font-mono text-xs font-black text-slate-900">{rec.receipt_no}</td>
                             <td className="px-5 py-3.5 text-xs font-bold text-slate-700">{rec.challan_no} <span className="text-slate-400 font-normal">({rec.delivery_date})</span></td>
@@ -1995,43 +2095,61 @@ const InventoryPage = () => {
                                     QC Post
                                   </button>
                                 )}
-                                {String(rec.status || "").toUpperCase() !== "CANCELLED" && (
-                                  <>
-                                    <button
-                                      onClick={() =>
-                                        setOtpCancelConfig({
-                                          isOpen: true,
-                                          entityType: "INWARD",
-                                          entityId: rec.id,
-                                          entityRef: rec.receipt_no,
-                                          projectId: rec.receiving_project_id,
-                                          companyId: (rec as any).company_id || undefined,
-                                        })
-                                      }
-                                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                                      title="Generate Cancellation OTP"
-                                    >
-                                      <ShieldAlert className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setVerifyOtpContext({
-                                          entityType: "INWARD",
-                                          entityId: rec.id,
-                                          entityRef: rec.receipt_no,
-                                          companyId: (rec as any).company_id || undefined,
-                                        });
-                                        setIsVerifyOtpModalOpen(true);
-                                      }}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold"
-                                      title="Verify Cancellation OTP"
-                                    >
-                                      <KeyRound className="w-3 h-3" />
-                                      Verify OTP
-                                    </button>
-                                  </>
-                                )}
+                                {String(rec.status || "").toUpperCase() !== "CANCELLED" && (() => {
+                                  const matched = activeQueue.find(
+                                    (r) => r.entity_type === "INWARD" && Number(r.entity_id) === Number(rec.id)
+                                  );
+                                  const makerWaiting = matched && matched.can_approve === false;
+                                  return (
+                                    <>
+                                      {perms.canRequestCancelOTP && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setOtpCancelConfig({
+                                              isOpen: true,
+                                              entityType: "INWARD",
+                                              entityId: rec.id,
+                                              entityRef: rec.receipt_no,
+                                              projectId: rec.receiving_project_id,
+                                              companyId: (rec as any).company_id || undefined,
+                                            })
+                                          }
+                                          className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                                          title="Generate Cancellation OTP"
+                                        >
+                                          <ShieldAlert className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                      {perms.canVerifyCancelOTP && (
+                                        makerWaiting ? (
+                                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                                            Waiting for checker approval
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setVerifyOtpContext({
+                                                entityType: "INWARD",
+                                                entityId: rec.id,
+                                                entityRef: rec.receipt_no,
+                                                companyId: matched?.company_id || (rec as any).company_id || undefined,
+                                                requestId: matched?.request_id || matched?.id,
+                                              });
+                                              setIsVerifyOtpModalOpen(true);
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold"
+                                            title="Enter OTP & Approve Cancellation"
+                                          >
+                                            <KeyRound className="w-3 h-3" />
+                                            Verify OTP
+                                          </button>
+                                        )
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                             </td>
                           </tr>
@@ -2046,9 +2164,32 @@ const InventoryPage = () => {
                       </tbody>
                     </table>
                   </div>
-                )}
+                  {filteredInwards.length > 0 && (
+                    <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                        Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredInwards.length)} of {filteredInwards.length} Receipts
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => setInwardPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                          Prev
+                        </button>
+                        <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
+                        <button onClick={() => setInwardPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  </>
+                  );
+                })()}
 
-                {activeTab === "outward" && (
+                {activeTab === "outward" && (() => {
+                  const totalPages = Math.max(1, Math.ceil(filteredOutwards.length / PAGE_SIZE));
+                  const safePage = Math.min(outwardPage, totalPages - 1);
+                  const pagedOutwards = filteredOutwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+                  return (
+                  <>
                   <div className="overflow-x-auto min-h-[300px]">
                     <table className="w-full text-left whitespace-nowrap">
                       <thead>
@@ -2064,7 +2205,7 @@ const InventoryPage = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm">
-                        {filteredOutwards.map((out) => (
+                        {pagedOutwards.map((out) => (
                           <tr key={out.id} className="hover:bg-slate-50/70">
                             <td className="px-5 py-3.5 font-mono text-xs font-black text-slate-900">
                               <div>{out.issue_slip_no}</div>
@@ -2123,43 +2264,61 @@ const InventoryPage = () => {
                                     <RotateCcw className="w-4 h-4" />
                                   </button>
                                 )}
-                                {String(out.status || "").toUpperCase() !== "CANCELLED" && (
-                                  <>
-                                    <button
-                                      onClick={() =>
-                                        setOtpCancelConfig({
-                                          isOpen: true,
-                                          entityType: "OUTWARD",
-                                          entityId: out.id,
-                                          entityRef: out.issue_slip_no,
-                                          projectId: out.project_id,
-                                          companyId: (out as any).company_id || undefined,
-                                        })
-                                      }
-                                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                                      title="Generate Cancellation OTP"
-                                    >
-                                      <ShieldAlert className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setVerifyOtpContext({
-                                          entityType: "OUTWARD",
-                                          entityId: out.id,
-                                          entityRef: out.issue_slip_no,
-                                          companyId: (out as any).company_id || undefined,
-                                        });
-                                        setIsVerifyOtpModalOpen(true);
-                                      }}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold"
-                                      title="Verify Cancellation OTP"
-                                    >
-                                      <KeyRound className="w-3 h-3" />
-                                      Verify OTP
-                                    </button>
-                                  </>
-                                )}
+                                {String(out.status || "").toUpperCase() !== "CANCELLED" && (() => {
+                                  const matched = activeQueue.find(
+                                    (r) => r.entity_type === "OUTWARD" && Number(r.entity_id) === Number(out.id)
+                                  );
+                                  const makerWaiting = matched && matched.can_approve === false;
+                                  return (
+                                    <>
+                                      {perms.canRequestCancelOTP && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setOtpCancelConfig({
+                                              isOpen: true,
+                                              entityType: "OUTWARD",
+                                              entityId: out.id,
+                                              entityRef: out.issue_slip_no,
+                                              projectId: out.project_id,
+                                              companyId: (out as any).company_id || undefined,
+                                            })
+                                          }
+                                          className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                                          title="Generate Cancellation OTP"
+                                        >
+                                          <ShieldAlert className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                      {perms.canVerifyCancelOTP && (
+                                        makerWaiting ? (
+                                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                                            Waiting for checker approval
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setVerifyOtpContext({
+                                                entityType: "OUTWARD",
+                                                entityId: out.id,
+                                                entityRef: out.issue_slip_no,
+                                                companyId: matched?.company_id || (out as any).company_id || undefined,
+                                                requestId: matched?.request_id || matched?.id,
+                                              });
+                                              setIsVerifyOtpModalOpen(true);
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold"
+                                            title="Enter OTP & Approve Cancellation"
+                                          >
+                                            <KeyRound className="w-3 h-3" />
+                                            Verify OTP
+                                          </button>
+                                        )
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                             </td>
                           </tr>
@@ -2174,18 +2333,63 @@ const InventoryPage = () => {
                       </tbody>
                     </table>
                   </div>
-                )}
+                  {filteredOutwards.length > 0 && (
+                    <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                        Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredOutwards.length)} of {filteredOutwards.length} Issues
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => setOutwardPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                          Prev
+                        </button>
+                        <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
+                        <button onClick={() => setOutwardPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  </>
+                  );
+                })()}
 
-                {activeTab === "ledger" && (
-                  <StockLedgerTable
-                    materials={filteredInventory}
-                    entries={filteredLedgerEntries}
-                    projectMap={projectMap}
-                    inwards={filteredInwards}
-                    valuationMethod={valuationMethod}
-                    maskPrices={maskPrices}
-                  />
-                )}
+                {activeTab === "ledger" && (() => {
+                  const totalPages = Math.max(1, Math.ceil(filteredLedgerEntries.length / PAGE_SIZE));
+                  const safePage = Math.min(ledgerPage, totalPages - 1);
+                  const pagedEntries = filteredLedgerEntries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+                  return (
+                    <>
+                      <StockLedgerTable
+                        materials={filteredInventory}
+                        entries={pagedEntries}
+                        projectMap={projectMap}
+                        inwards={filteredInwards}
+                        valuationMethod={valuationMethod}
+                        maskPrices={maskPrices}
+                        onSelectSite={(pid) => {
+                          setInventoryProjectId(pid);
+                          setActiveTab("overview");
+                        }}
+                      />
+                      {filteredLedgerEntries.length > 0 && (
+                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredLedgerEntries.length)} of {filteredLedgerEntries.length} Ledger Entries
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setLedgerPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Prev
+                            </button>
+                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
+                            <button onClick={() => setLedgerPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Next
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {activeTab === "suppliers" && (() => {
                   const totalPages = Math.max(1, Math.ceil(sortedSuppliers.length / PAGE_SIZE));
@@ -2212,7 +2416,7 @@ const InventoryPage = () => {
                           }
                         }}
                       />
-                      {sortedSuppliers.length > PAGE_SIZE && (
+                      {sortedSuppliers.length > 0 && (
                         <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
                           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
                             Showing {supplierPage * PAGE_SIZE + 1}–{Math.min((supplierPage + 1) * PAGE_SIZE, sortedSuppliers.length)} of {sortedSuppliers.length} Suppliers
@@ -2233,22 +2437,64 @@ const InventoryPage = () => {
                 })()}
 
                 {activeTab === "transfers" && (() => {
-                  const paged = sortedTransfers.slice(transferPage * PAGE_SIZE, (transferPage + 1) * PAGE_SIZE);
+                  const totalPages = Math.max(1, Math.ceil(sortedTransfers.length / PAGE_SIZE));
+                  const safePage = Math.min(transferPage, totalPages - 1);
+                  const paged = sortedTransfers.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
-                    <TransferTable
-                      transfers={paged}
-                      onUpdateStatus={(t) => {
-                        setSelectedUpdateTransfer(t);
-                        setIsUpdateTransferModalOpen(true);
-                      }}
-                      onView={(t) => setSelectedTransfer(t)}
-                    />
+                    <>
+                      <TransferTable
+                        transfers={paged}
+                        onUpdateStatus={(t) => {
+                          setSelectedUpdateTransfer(t);
+                          setIsUpdateTransferModalOpen(true);
+                        }}
+                        onView={(t) => setSelectedTransfer(t)}
+                      />
+                      {sortedTransfers.length > 0 && (
+                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, sortedTransfers.length)} of {sortedTransfers.length} Transfers
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setTransferPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Prev
+                            </button>
+                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
+                            <button onClick={() => setTransferPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Next
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   );
                 })()}
 
                 {activeTab === "transactions" && (() => {
-                  const paged = transactions.slice(transactionsPage * PAGE_SIZE, (transactionsPage + 1) * PAGE_SIZE);
-                  return <TransactionTable transactions={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />;
+                  const totalPages = Math.max(1, Math.ceil(transactions.length / PAGE_SIZE));
+                  const safePage = Math.min(transactionsPage, totalPages - 1);
+                  const paged = transactions.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+                  return (
+                    <>
+                      <TransactionTable transactions={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
+                      {transactions.length > 0 && (
+                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
+                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, transactions.length)} of {transactions.length} Transactions
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setTransactionsPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Prev
+                            </button>
+                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
+                            <button onClick={() => setTransactionsPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
+                              Next
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
                 })()}
 
                 {activeTab === "logs" && (() => {
@@ -2261,44 +2507,109 @@ const InventoryPage = () => {
                     </div>
                   ) : (
                     <div className="space-y-6">
-                      {!isMaster && filteredOtpRequests.length > 0 && (
-                        <div className="px-5 pt-4">
-                          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2">OTP Cancellation Approval Trail</h3>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {filteredOtpRequests.map((req) => (
-                              <div key={req.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
-                                <div>
-                                  <p className="font-bold text-slate-900">{req.entity_type} {req.entity_ref}</p>
-                                  <p className="text-slate-500">Reason: {req.reason}</p>
-                                  {req.reversal_id && <p className="text-[11px] text-emerald-700 font-mono">Reversal ID: {req.reversal_id}</p>}
-                                </div>
-                                {req.status === "PENDING_OTP" ? (
-                                  <button
-                                    onClick={() =>
-                                      setOtpCancelConfig({
-                                        isOpen: true,
-                                        entityType: req.entity_type,
-                                        entityId: req.entity_id,
-                                        entityRef: req.entity_ref,
-                                        existingRequest: req,
-                                      })
-                                    }
-                                    className="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-bold"
-                                  >
-                                    Verify OTP
-                                  </button>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
-                                    <CheckCircle2 className="w-4 h-4" /> Approved
-                                  </span>
-                                )}
+                      {!isMaster && (activeQueue.length > 0 || filteredOtpRequests.length > 0) && (
+                        <div className="px-5 pt-4 space-y-4">
+                          {activeQueue.length > 0 && (
+                            <div>
+                              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2">
+                                Cancellation Approval Queue ({activeQueue.length})
+                              </h3>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {activeQueue.map((req) => {
+                                  const rid = Number(req.request_id ?? req.id);
+                                  const canApprove = perms.canVerifyCancelOTP && req.can_approve === true;
+                                  return (
+                                    <div key={rid} className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between gap-3 text-xs">
+                                      <div className="min-w-0">
+                                        <p className="font-bold text-slate-900">
+                                          #{rid} • {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
+                                        </p>
+                                        <p className="text-slate-600 truncate">
+                                          Requested by: <span className="font-semibold">{req.requested_by_name || req.requested_by}</span>
+                                        </p>
+                                        <p className="text-slate-500 truncate">Reason: {req.reason}</p>
+                                        <p className="text-[10px] text-slate-400 mt-0.5">
+                                          Attempts: {req.attempts ?? 0}/{req.max_attempts ?? 3}
+                                          {req.expires_at ? ` • Expires: ${new Date(req.expires_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}
+                                        </p>
+                                      </div>
+                                      {canApprove ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setVerifyOtpContext({
+                                              entityType: req.entity_type,
+                                              entityId: req.entity_id,
+                                              entityRef: req.document_number || req.entity_ref,
+                                              companyId: req.company_id,
+                                              requestId: rid,
+                                            });
+                                            setIsVerifyOtpModalOpen(true);
+                                          }}
+                                          className="shrink-0 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold shadow-sm"
+                                        >
+                                          Enter OTP &amp; Approve Cancellation
+                                        </button>
+                                      ) : (
+                                        <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-200 font-bold text-[11px]">
+                                          Waiting for checker approval
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                               </div>
-                            ))}
-                          </div>
+                            </div>
+                          )}
+
+                          {filteredOtpRequests.filter((r) => r.status !== "PENDING_OTP" || r.is_expired).length > 0 && (
+                            <div>
+                              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2">
+                                Cancellation History Trail
+                              </h3>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {filteredOtpRequests
+                                  .filter((r) => r.status !== "PENDING_OTP" || r.is_expired)
+                                  .map((req) => {
+                                    const rid = Number(req.request_id ?? req.id);
+                                    const rawSt = String(req.raw_status || req.status).toUpperCase();
+                                    return (
+                                      <div key={rid} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                                        <div className="min-w-0">
+                                          <p className="font-bold text-slate-900">
+                                            #{rid} • {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
+                                          </p>
+                                          <p className="text-slate-500 truncate">
+                                            By {req.requested_by_name || req.requested_by} • {req.reason}
+                                          </p>
+                                          {req.verified_by_name && (
+                                            <p className="text-[11px] text-emerald-700 font-semibold">
+                                              Verified by: {req.verified_by_name}
+                                            </p>
+                                          )}
+                                          {req.reversal_id && (
+                                            <p className="text-[11px] text-emerald-700 font-mono">Reversal ID: {req.reversal_id}</p>
+                                          )}
+                                        </div>
+                                        {req.status === "APPROVED" ? (
+                                          <span className="shrink-0 inline-flex items-center gap-1 text-emerald-700 font-bold">
+                                            <CheckCircle2 className="w-4 h-4" /> Approved
+                                          </span>
+                                        ) : (
+                                          <span className="shrink-0 px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 font-bold text-[10px] uppercase">
+                                            {rawSt}
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                       <InventoryLogsTable logs={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
-                      {sortedLogs.length > PAGE_SIZE && (
+                      {sortedLogs.length > 0 && (
                         <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
                           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
                             Showing {logsPage * PAGE_SIZE + 1}–{Math.min((logsPage + 1) * PAGE_SIZE, sortedLogs.length)} of {sortedLogs.length} Logs
@@ -2520,6 +2831,7 @@ const InventoryPage = () => {
         projects={projectList}
         inventory={inventory}
         masterMaterials={masterMaterials}
+        existingInwards={inwards}
         onSubmit={handleCreateInward}
       />
       <ViewInwardModal
@@ -2650,8 +2962,9 @@ const InventoryPage = () => {
         hasLinkedInwards={otpCancelConfig.hasLinkedInwards}
         existingRequest={otpCancelConfig.existingRequest}
         onRequestOTP={async (type, eid, ref, reason, pid, compId) => {
-          const res = await materialService.requestOTPCancellation(type, eid, ref, reason, "Admin", pid, compId);
+          const res = await materialService.requestOTPCancellation(type, eid, ref, reason, actorName, pid, compId);
           setOtpRequests((prev) => [res.request, ...prev.filter((r) => r.id !== res.request.id)]);
+          setPendingQueue((prev) => [res.request, ...prev.filter((r) => r.id !== res.request.id)]);
           toast.success(
             res.generatedOtp
               ? `OTP ${res.generatedOtp} generated & sent to Admin.`
@@ -2660,7 +2973,7 @@ const InventoryPage = () => {
           return res;
         }}
         onVerifyOTP={async (reqId, otp, reason, expectedOtp, compId) => {
-          const updated = await materialService.verifyOTPCancellation(reqId, otp, reason, expectedOtp, "Admin", compId);
+          const updated = await materialService.verifyOTPCancellation(reqId, otp, reason, expectedOtp, actorName, compId);
           setOtpRequests((prev) => prev.map((r) => (r.id === reqId ? { ...r, ...updated } : r)));
           toast.success("Cancellation verified & stock reversal executed!");
           await fetchData();
@@ -2681,6 +2994,7 @@ const InventoryPage = () => {
         supplierMap={supplierMap}
         valuationMethod={valuationMethod}
         maskPrices={maskPrices}
+        currentActorName={actorName}
       />
       <AdminQRCodeModal
         isOpen={qrModalConfig.isOpen}
@@ -2721,13 +3035,14 @@ const InventoryPage = () => {
           setIsVerifyOtpModalOpen(false);
           setVerifyOtpContext(null);
         }}
-        pendingRequests={otpRequests}
+        pendingRequests={activeQueue.length > 0 ? activeQueue : otpRequests}
         targetContext={verifyOtpContext}
         onVerified={async (updated) => {
           setOtpRequests((prev) => {
             const exists = prev.some((r) => r.id === updated.id);
             return exists ? prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)) : [updated, ...prev];
           });
+          setPendingQueue((prev) => prev.filter((r) => Number(r.request_id ?? r.id) !== Number(updated.request_id ?? updated.id)));
           toast.success(
             updated.reversal_id
               ? `OTP verified & reversal ${updated.reversal_id} executed!`

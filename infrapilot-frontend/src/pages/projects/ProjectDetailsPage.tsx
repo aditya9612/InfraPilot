@@ -11,7 +11,7 @@ import MilestoneTimeline from "../../components/projects/MilestoneTimeline";
 import TeamMembersList from "../../components/projects/TeamMembersList";
 import ProfitLossCard from "../../components/projects/ProfitLossCard";
 import ProjectExpensesTable from "../../components/projects/ProjectExpensesTable";
-import { generateProjectReport, generateProjectReportPDF } from "../../utils/reportGenerator";
+import { generateProjectReport, generateProjectReportPDF, enrichProjectReportExcelBlob } from "../../utils/reportGenerator";
 import { formatDateBySettings } from "../../utils/dateUtils";
 import { reportService } from "../../services/reportService";
 import EditProjectModal from "../../components/dashboard/EditProjectModal";
@@ -751,8 +751,12 @@ const ProjectDetailsPage = () => {
               onClick={async () => {
                 const toastId = toast.loading("Generating Excel report...");
                 try {
-                  const blob = await projectService.exportProjectExcel(project.id);
-                  const url = window.URL.createObjectURL(new Blob([blob]));
+                  const rawBlob = await projectService.exportProjectExcel(project.id);
+                  const enrichedBlob = await enrichProjectReportExcelBlob(
+                    new Blob([rawBlob]),
+                    profitLoss as any
+                  );
+                  const url = window.URL.createObjectURL(enrichedBlob);
                   const link = document.createElement("a");
                   link.href = url;
                   link.setAttribute("download", `SiteReport_${project.project_name.replace(/\s+/g, '_')}.xlsx`);
@@ -762,7 +766,7 @@ const ProjectDetailsPage = () => {
                   window.URL.revokeObjectURL(url);
                   toast.success("Excel report downloaded!", { id: toastId });
                 } catch {
-                  generateProjectReport(project, members, milestones, expenses, tasks);
+                  generateProjectReport(project, members, milestones, expenses, tasks, profitLoss as any);
                   toast.success("Excel report downloaded!", { id: toastId });
                 }
               }}

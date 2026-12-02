@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useSidebar } from "../../context/SidebarContext";
+import { useProject } from "../../context/ProjectContext";
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { LogOut, User as UserIcon, Settings, Bell, CheckCheck } from "lucide-react";
@@ -50,6 +51,14 @@ const routeMap: Record<string, string> = {
 const Navbar = ({ title, breadcrumb, action, rightElement }: Props) => {
   const { user, logout } = useAuth();
   const { toggleSidebar } = useSidebar();
+  const { selectedProject, assignedProjects } = useProject();
+  const activeProjectName =
+    selectedProject?.project_name ||
+    (selectedProject as any)?.name ||
+    assignedProjects?.[0]?.project_name ||
+    (assignedProjects?.[0] as any)?.name ||
+    user?.project_name ||
+    "";
   const navigate = useNavigate();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -197,7 +206,7 @@ const Navbar = ({ title, breadcrumb, action, rightElement }: Props) => {
   return (
     <>
       <div className="fixed top-0 right-0 lg:left-56 left-0 z-40 h-16 shadow-md bg-primary px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           {/* Mobile menu toggle */}
           <button
             onClick={toggleSidebar}
@@ -272,7 +281,14 @@ const Navbar = ({ title, breadcrumb, action, rightElement }: Props) => {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+        {activeProjectName && (
+          <div className="hidden sm:flex items-center justify-center shrink-0 px-3">
+            <span className="text-sm sm:text-base font-bold text-white tracking-tight truncate max-w-[220px] sm:max-w-[320px]">
+              {activeProjectName}
+            </span>
+          </div>
+        )}
+        <div className="flex items-center justify-end gap-2 sm:gap-3 flex-1 min-w-0">
           {action && (
             <button
               onClick={action.onClick}

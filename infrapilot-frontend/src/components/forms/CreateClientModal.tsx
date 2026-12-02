@@ -35,6 +35,8 @@ const CreateClientModal: React.FC<CreateClientModalProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [emailUnlocked, setEmailUnlocked] = useState(false);
+  const [passwordUnlocked, setPasswordUnlocked] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [photoUrl, setPhotoUrl] = useState<string>("");
@@ -90,6 +92,8 @@ const CreateClientModal: React.FC<CreateClientModalProps> = ({
       setErrors({});
       setPhoto(null);
       setShowPassword(false);
+      setEmailUnlocked(Boolean(initialData));
+      setPasswordUnlocked(Boolean(initialData));
     }
   }, [isOpen, initialData]);
 
@@ -238,7 +242,7 @@ const CreateClientModal: React.FC<CreateClientModalProps> = ({
       footer={modalFooter}
       maxWidth="max-w-3xl"
     >
-      <form id="client-form" onSubmit={handleSubmit} noValidate>
+      <form id="client-form" onSubmit={handleSubmit} autoComplete="off" noValidate>
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-4">
             <div className="w-1 h-6 bg-primary rounded-full" />
@@ -281,9 +285,13 @@ const CreateClientModal: React.FC<CreateClientModalProps> = ({
               </label>
               <input
                 type="email"
-                name="email"
+                name="client_email"
+                autoComplete="off"
+                readOnly={!initialData && !emailUnlocked}
+                onFocus={() => setEmailUnlocked(true)}
+                onPointerDown={() => setEmailUnlocked(true)}
                 value={formData.email}
-                onChange={handleChange}
+                onChange={(e) => handleChange({ ...e, target: { ...e.target, name: "email", value: e.target.value } } as any)}
                 placeholder="vikram@sethigroup.com"
                 className={`w-full px-4 py-2 bg-gray-50 border ${errors.email ? "border-rose-500" : "border-gray-200"} rounded-xl transition-all outline-none`}
               />
@@ -298,9 +306,13 @@ const CreateClientModal: React.FC<CreateClientModalProps> = ({
                 <div className="relative group">
                   <input
                     type={showPassword ? "text" : "password"}
-                    name="password"
+                    name="client_new_password"
+                    autoComplete="new-password"
+                    readOnly={!initialData && !passwordUnlocked}
+                    onFocus={() => setPasswordUnlocked(true)}
+                    onPointerDown={() => setPasswordUnlocked(true)}
                     value={formData.password}
-                    onChange={handleChange}
+                    onChange={(e) => handleChange({ ...e, target: { ...e.target, name: "password", value: e.target.value } } as any)}
                     placeholder="••••••••"
                     className={`w-full px-4 py-2 bg-gray-50 border ${errors.password ? "border-rose-500" : "border-gray-200"} rounded-xl transition-all outline-none pr-10`}
                   />

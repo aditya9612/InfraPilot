@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { KeyRound, X, AlertTriangle, ShieldCheck } from "lucide-react";
+import { KeyRound, X, AlertTriangle, ShieldCheck, Lock, Clock } from "lucide-react";
 import { materialService } from "../../../services/materialService";
 import type { OTPCancellationRequest } from "../../../types/material";
 
@@ -32,33 +32,49 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
   const [otp, setOtp] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [liveQueue, setLiveQueue] = useState<OTPCancellationRequest[]>([]);
+  const [isLoadingQueue, setIsLoadingQueue] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg("");
     setOtp("");
-    const matchedPending = targetContext
-      ? pendingRequests.find(
-          (r) =>
-            r.status === "PENDING_OTP" &&
-            r.entity_type === targetContext.entityType &&
-            Number(r.entity_id) === Number(targetContext.entityId)
-        )
-      : undefined;
-    const prefillReqId = targetContext?.requestId || matchedPending?.id;
-    setRequestId(prefillReqId ? String(prefillReqId) : "");
 
     let active = true;
-    materialService.getCompanyOptions().then((opts) => {
+    setIsLoadingQueue(true);
+
+    Promise.all([
+      materialService.getCompanyOptions().catch(() => []),
+      materialService.listCancellationRequests({ pending_only: true }).catch(() => []),
+    ]).then(([opts, fetchedQueue]) => {
       if (!active) return;
       setCompanyOptions(opts);
+      const effectiveQueue = fetchedQueue.length > 0
+        ? fetchedQueue
+        : pendingRequests.filter((r) => r.status === "PENDING_OTP" && !r.is_expired);
+      setLiveQueue(effectiveQueue);
+
+      const matchedPending = targetContext
+        ? effectiveQueue.find(
+            (r) =>
+              r.status === "PENDING_OTP" &&
+              r.entity_type === targetContext.entityType &&
+              Number(r.entity_id) === Number(targetContext.entityId)
+          )
+        : effectiveQueue.find((r) => r.can_approve === true) || effectiveQueue[0];
+
+      const prefillReqId = targetContext?.requestId || matchedPending?.request_id || matchedPending?.id;
+      setRequestId(prefillReqId ? String(prefillReqId) : "");
+
       const targetCid = Number(targetContext?.companyId || matchedPending?.company_id || 0);
       if (targetCid > 0 && (opts.length === 0 || opts.some((o) => o.id === targetCid))) {
         setCompanyId(targetCid);
       } else if (opts.length > 0) {
         setCompanyId(opts[0].id);
       }
+      setIsLoadingQueue(false);
     });
+
     return () => {
       active = false;
     };
@@ -66,7 +82,14 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
 
   if (!isOpen) return null;
 
-  const pendingOnly = pendingRequests.filter((r) => r.status === "PENDING_OTP");
+  const pendingOnly = liveQueue.length > 0
+    ? liveQueue
+    : pendingRequests.filter((r) => r.status === "PENDING_OTP" && !r.is_expired);
+
+  const selectedQueueItem = pendingOnly.find(
+    (r) => Number(r.request_id ?? r.id) === Number(requestId)
+  );
+  const selectedCannotApprove = selectedQueueItem ? selectedQueueItem.can_approve === false : false;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,6 +101,10 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
     }
     if (!requestId.trim() || Number(requestId) <= 0) {
       setErrorMsg("Please enter a valid Request ID.");
+      return;
+    }
+    if (selectedCannotApprove) {
+      setErrorMsg("Waiting for checker approval — you cannot verify a cancellation request you created or one that has expired.");
       return;
     }
     if (!otp.trim()) {
@@ -198,28 +225,65 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
               placeholder="Enter cancellation request ID"
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
             />
-            {pendingOnly.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {pendingOnly.map((req) => (
-                  <button
-                    key={req.id}
-                    type="button"
-                    onClick={() => {
-                      setRequestId(String(req.id));
-                      if (req.company_id) setCompanyId(Number(req.company_id));
-                    }}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                      Number(requestId) === req.id
-                        ? "bg-primary text-white border-primary"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    #{req.id} ({req.entity_type} {req.entity_ref})
-                  </button>
-                ))}
+            {isLoadingQueue ? (
+              <p className="mt-2 text-[11px] text-slate-400 font-semibold">Loading active pending requests...</p>
+            ) : pendingOnly.length > 0 && (
+              <div className="mt-2 space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                {pendingOnly.map((req) => {
+                  const rid = Number(req.request_id ?? req.id);
+                  const isSelected = Number(requestId) === rid;
+                  const canApprove = req.can_approve !== false;
+                  return (
+                    <div
+                      key={rid}
+                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                        isSelected
+                          ? "bg-primary/5 border-primary/40"
+                          : "bg-slate-50 border-slate-200"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 truncate">
+                          #{rid} • {req.document_type || req.entity_type} {req.document_number || req.entity_ref}
+                        </p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          By {req.requested_by_name || req.requested_by} • {req.reason}
+                        </p>
+                      </div>
+                      {canApprove ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRequestId(String(rid));
+                            if (req.company_id) setCompanyId(Number(req.company_id));
+                          }}
+                          className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                            isSelected
+                              ? "bg-primary text-white"
+                              : "bg-emerald-600 text-white hover:bg-emerald-700"
+                          }`}
+                        >
+                          {isSelected ? "Selected" : "Enter OTP & Approve"}
+                        </button>
+                      ) : (
+                        <span className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                          <Clock className="w-3 h-3" />
+                          {req.is_expired ? "Expired" : "Waiting for checker approval"}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
+
+          {selectedCannotApprove && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-700" />
+              <span>Waiting for checker approval — only another authorized Checker can enter OTP &amp; approve this request.</span>
+            </div>
+          )}
 
           {/* 3. otp */}
           <div>
@@ -249,10 +313,10 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || selectedCannotApprove}
               className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-md shadow-rose-600/20 disabled:opacity-50"
             >
-              {submitting ? "Verifying..." : "Verify OTP"}
+              {submitting ? "Verifying..." : "Enter OTP & Approve Cancellation"}
             </button>
           </div>
         </form>

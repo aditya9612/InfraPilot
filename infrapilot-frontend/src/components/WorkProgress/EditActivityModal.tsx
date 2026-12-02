@@ -1,5 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
 import Modal from "../common/Modal";
+import { CustomSelect } from "../common/CustomDropdown";
 import type { ActivityItem, UpdateActivityRequest } from "../../types/workProgress";
 import { projectService } from "../../services/projectService";
 import { boqService } from "../../services/boqService";
@@ -166,7 +167,7 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
         form="edit-activity-form"
         type="submit"
         disabled={isSubmitting}
-        className={`px-8 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all flex items-center gap-2 ${isSubmitting ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
+        className={`px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 ${isSubmitting ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
       >
         {isSubmitting ? "Saving..." : "Edit activity"}
       </button>
@@ -202,19 +203,26 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
             </div>
             <div className="min-w-0">
               <label className={labelClasses}>Work Order</label>
-              <select
-                name="work_order_id"
-                className={inputClasses()}
+              <CustomSelect
                 value={formData.work_order_id || ""}
-                onChange={handleChange}
-              >
-                <option value="">Select Work Order</option>
-                {allWorkOrders.map(w => (
-                  <option key={w.id} value={w.id}>
-                    {w.work_description || w.work_order_number || `Work Order #${w.id}`}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    work_order_id: val !== "" && val !== null && val !== undefined ? Number(val) : undefined,
+                  }))
+                }
+                options={[
+                  { id: "", label: "Select Work Order" },
+                  ...allWorkOrders.map((w) => ({
+                    id: w.id,
+                    label: w.work_description || w.work_order_number || `Work Order #${w.id}`,
+                  })),
+                ]}
+                placeholder="Select Work Order"
+                searchable={allWorkOrders.length > 6}
+                placement="bottom"
+                maxHeight="max-h-56"
+              />
             </div>
           </div>
         </div>

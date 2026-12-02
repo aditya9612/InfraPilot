@@ -6,6 +6,23 @@ interface TeamMembersListProps {
   onRemoveMember?: (id: number) => void;
 }
 
+const cleanDisplayName = (raw?: string): string => {
+  const base = (raw || "Unknown").trim();
+  const cleaned = base.replace(/\s+(?:pm|se|am|admin|client|labour|accountant|siteengineer|projectmanager)$/i, "").trim();
+  return cleaned || base;
+};
+
+const getTwoLetterInitials = (name: string): string => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+  }
+  if (words.length === 1) {
+    return words[0].slice(0, 2).toUpperCase();
+  }
+  return "UN";
+};
+
 const TeamMembersList = ({ members, onAssignClick, onRemoveMember }: TeamMembersListProps) => {
   return (
     <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
@@ -20,13 +37,16 @@ const TeamMembersList = ({ members, onAssignClick, onRemoveMember }: TeamMembers
       </div>
 
       <div className="space-y-4 max-h-[420px] overflow-y-auto pr-1">
-        {members.map((member) => (
+        {members.map((member) => {
+          const displayName = cleanDisplayName(member.full_name);
+          const initials = getTwoLetterInitials(displayName);
+          return (
           <div key={member.user_id} className="flex items-center gap-4 p-3 rounded-xl bg-slate-50/50 border border-slate-50 hover:border-slate-100 transition-all group">
             <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm group-hover:scale-105 transition-transform">
-              {(member.full_name || "Unknown").split(" ").map(n => n[0]).join("")}
+              {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-700 truncate">{member.full_name}</p>
+              <p className="text-sm font-bold text-slate-700 truncate">{displayName}</p>
               <p className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">{member.role}</p>
             </div>
             <div className="flex items-center gap-2 transition-opacity">
@@ -41,7 +61,8 @@ const TeamMembersList = ({ members, onAssignClick, onRemoveMember }: TeamMembers
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
 
         {members.length === 0 && (
           <div className="text-center py-8">

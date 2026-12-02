@@ -238,6 +238,13 @@ const ActivityListPage = () => {
     }
     const toastId = toast.loading("Generating PDF report...");
     try {
+      await workProgressService.getPdfReport(Number(projectId));
+      toast.success("PDF downloaded!", { id: toastId });
+      return;
+    } catch (apiErr) {
+      console.warn("Backend PDF export failed, falling back to local PDF:", apiErr);
+    }
+    try {
       const doc = new jsPDF() as any;
       const projName = selectedProject?.project_name || `Project #${projectId}`;
       const now = new Date();
@@ -338,6 +345,13 @@ const ActivityListPage = () => {
       return;
     }
     const toastId = toast.loading("Generating Excel report...");
+    try {
+      await workProgressService.getExcelReport(Number(projectId));
+      toast.success("Excel downloaded!", { id: toastId });
+      return;
+    } catch (apiErr) {
+      console.warn("Backend Excel export failed, falling back to local Excel:", apiErr);
+    }
     try {
       const rows = activities.map((a, index) => {
         const planned = Number(a.planned_quantity || 0);
@@ -512,8 +526,8 @@ const ActivityListPage = () => {
           <div className="flex-1 overflow-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
             <table className="w-full text-left font-inter min-w-[1200px]">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
-                  <th className="px-6 py-4 font-inter">Activity Description</th>
+                <tr className="bg-slate-100 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
+                  <th className="px-6 py-4 font-inter">Activity Name</th>
                   <th className="px-6 py-4 font-inter">Logistics</th>
 
                   <th className="px-6 py-4 font-inter">Timeline</th>
