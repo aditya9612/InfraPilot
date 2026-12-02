@@ -62,6 +62,18 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
   const [dispatchMessage, setDispatchMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [justRequestedBySelf, setJustRequestedBySelf] = useState(false);
+
+  const getCurrentUserId = (): number => {
+    try {
+      const raw = localStorage.getItem("infrapilot_user");
+      if (!raw) return 0;
+      const u = JSON.parse(raw);
+      return Number(u?.id ?? u?.user_id ?? u?.data?.id ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,12 +84,14 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
       setReason(existingRequest.reason);
       setGeneratedOtpHint(existingRequest.otp_hint || "");
       setDispatchMessage(existingRequest.message || "");
+      setJustRequestedBySelf(false);
       setStep("otp");
     } else {
       setActiveRequest(null);
       setReason("");
       setGeneratedOtpHint("");
       setDispatchMessage("");
+      setJustRequestedBySelf(false);
       setStep("reason");
     }
   }, [isOpen, existingRequest]);
@@ -101,6 +115,7 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
       setActiveRequest(res.request);
       setGeneratedOtpHint(res.generatedOtp || res.request?.otp_hint || "");
       setDispatchMessage(res.message || res.request?.message || "");
+      setJustRequestedBySelf(true);
       setStep("otp");
     } catch (err: any) {
       setErrorMsg(extractModalError(err, "Failed to generate cancellation OTP."));
@@ -211,55 +226,83 @@ const AdminOTPCancellationModal: React.FC<AdminOTPCancellationModalProps> = ({
                     </button>
                   </div>
                 </form>
-              ) : (
-                <form onSubmit={handleVerify} className="space-y-4">
-                  <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs space-y-1">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                      <span>OTP Dispatched to Checker (Request #{activeRequest?.id})</span>
-                    </div>
-                    <p className="text-[11px] text-blue-800">
-                      {dispatchMessage || "Check the Checker's notification/email for the 6-digit verification OTP."}
-                    </p>
-                    {generatedOtpHint && (
-                      <p className="font-mono text-xs bg-white/80 px-2.5 py-1 rounded border border-blue-200 w-fit mt-1">
-                        Verification Code: <strong className="tracking-widest text-primary">{generatedOtpHint}</strong>
+              ) : (() => {
+                const currentUid = getCurrentUserId();
+                const isSelfMaker =
+                  justRequestedBySelf ||
+                  Boolean(currentUid && activeRequest?.requested_by_id && currentUid === Number(activeRequest.requested_by_id));
+
+                return (
+                  <form onSubmit={handleVerify} className="space-y-4">
+                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs space-y-1.5">
+                      <div className="flex items-center gap-1.5 font-bold">
+                        <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                        <span>OTP Dispatched to Checker (Request #{activeRequest?.id})</span>
+                      </div>
+                      <p className="text-[11px] text-blue-800">
+                        {dispatchMessage || "Check the Checker's notification/email for the 6-digit verification OTP."}
                       </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
-                      Enter 6-Digit Admin OTP <span className="text-rose-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        maxLength={6}
-                        required
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                        placeholder="6-digit OTP"
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-base font-black tracking-[0.35em] text-slate-900 outline-none focus:border-primary"
-                      />
+                      {generatedOtpHint && (
+                        <p className="font-mono text-xs bg-white/80 px-2.5 py-1 rounded border border-blue-200 w-fit mt-1">
+                          Verification Code: <strong className="tracking-widest text-primary">{generatedOtpHint}</strong>
+                        </p>
+                      )}
                     </div>
-                  </div>
 
-                  <div className="flex justify-end gap-3 pt-2">
-                    <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">
-                      Close
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submitting || otp.length !== 6}
-                      className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-md shadow-rose-600/20 disabled:opacity-50"
-                    >
-                      {submitting ? "Executing Reversal..." : "Verify OTP & Cancel"}
-                    </button>
-                  </div>
-                </form>
-              )}
+                    {isSelfMaker ? (
+                      <>
+                        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                          <p className="font-bold flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-amber-700" />
+                            <span>Strict 2-Person (Maker-Checker) Rule</span>
+                          </p>
+                          <p className="text-[11px] leading-relaxed">
+                            You created Request <strong>#{activeRequest?.id}</strong> as the <strong>Maker</strong>, so your account cannot approve it. Ask another authorized <strong>Checker</strong> user to sign in and verify using <strong>Verify OTP</strong> with Request ID <strong>#{activeRequest?.id}</strong>.
+                          </p>
+                        </div>
+                        <div className="flex justify-end pt-2">
+                          <button type="button" onClick={onClose} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800">
+                            Done
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5">
+                            Enter 6-Digit Admin OTP <span className="text-rose-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              maxLength={6}
+                              required
+                              value={otp}
+                              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                              placeholder="6-digit OTP"
+                              className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-base font-black tracking-[0.35em] text-slate-900 outline-none focus:border-primary"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-3 pt-2">
+                          <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">
+                            Close
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={submitting || otp.length !== 6}
+                            className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-md shadow-rose-600/20 disabled:opacity-50"
+                          >
+                            {submitting ? "Executing Reversal..." : "Verify OTP & Cancel"}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </form>
+                );
+              })()}
             </>
           )}
         </div>

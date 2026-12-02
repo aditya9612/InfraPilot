@@ -51,7 +51,13 @@ const BulkOutwardModal: React.FC<BulkOutwardModalProps> = ({
       if (opts.length > 0) setCompanyId(opts[0].id);
     });
     return () => { active = false; };
-  }, [isOpen, initialStep, sharedImportToken]);
+  }, [isOpen, initialStep]);
+
+  useEffect(() => {
+    if (isOpen && sharedImportToken) {
+      setImportToken(sharedImportToken);
+    }
+  }, [isOpen, sharedImportToken]);
 
   if (!isOpen) return null;
 

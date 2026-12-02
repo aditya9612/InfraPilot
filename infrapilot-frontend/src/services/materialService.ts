@@ -1825,7 +1825,9 @@ export const materialService = {
   },
 
   async listPendingCancellations(): Promise<OTPCancellationRequest[]> {
-    return readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
+    const resolvedCompanyId = await resolveCompanyId();
+    const all = readLocalStore<OTPCancellationRequest[]>("infrapilot_admin_otp_requests", []);
+    return all.filter((r) => !r.company_id || Number(r.company_id) === resolvedCompanyId);
   },
 
   // POST /api/v1/cancellation/request-otp
@@ -1860,6 +1862,10 @@ export const materialService = {
             ? "REJECTED"
             : "PENDING_OTP";
 
+      const { user: storedUser } = getStoredAuthInfo();
+      const currentUid = Number(storedUser?.id ?? storedUser?.user_id ?? storedUser?.data?.id ?? 0);
+      const reqById = raw.requested_by_id ? Number(raw.requested_by_id) : (currentUid > 0 ? currentUid : undefined);
+
       const normalized: OTPCancellationRequest = {
         id: requestId,
         entity_type: entityType,
@@ -1869,6 +1875,7 @@ export const materialService = {
         company_id: Number(raw.company_id ?? resolvedCompanyId),
         document_type: raw.document_type || documentType,
         requested_by: raw.requested_by_id ? `User #${raw.requested_by_id}` : requestedBy,
+        requested_by_id: reqById,
         requested_at: raw.requested_at || raw.created_at || new Date().toISOString(),
         reason: raw.reason || reason,
         status: mappedStatus,
@@ -2368,28 +2375,32 @@ export const materialService = {
       }
     };
 
+    const { token, user } = getStoredAuthInfo();
+    const jwtClaims = token ? decodeJwtPayload(token) : null;
     const activeCompanyId = await resolveCompanyId();
 
-    const [superCompaniesRes, meRes, compRes] = await Promise.allSettled([
-      api.get<any>("/superadmin/companies", { params: { skip: 0, limit: 100 }, skipCache: true } as any),
+    const [meRes, compRes] = await Promise.allSettled([
       api.get<any>("/users/me", { skipCache: true } as any),
       api.get<any>("/settings/company", { skipCache: true } as any),
     ]);
 
-    // 1. Live list of all active backend companies (if accessible)
-    if (superCompaniesRes.status === "fulfilled") {
-      const raw = superCompaniesRes.value?.data?.items ?? superCompaniesRes.value?.data?.data ?? superCompaniesRes.value?.data;
-      const list = Array.isArray(raw) ? raw : [];
-      for (const c of list) {
-        if (c?.is_active === false) continue;
-        addEntry(c?.id ?? c?.company_id, c?.name ?? c?.company_name);
-      }
-    }
-
-    // 2. Current user's profile & assigned companies
+    // 1. Current user's profile, assigned companies & superadmin check
     let meCompanyId = activeCompanyId;
+    let isSuperAdmin =
+      user?.is_super_admin === true ||
+      user?.data?.is_super_admin === true ||
+      String(user?.role || user?.data?.role || jwtClaims?.role || "").toLowerCase() === "superadmin" ||
+      String(user?.role || user?.data?.role || jwtClaims?.role || "").toUpperCase() === "SUPER_ADMIN" ||
+      jwtClaims?.is_super_admin === true;
+
     if (meRes.status === "fulfilled") {
       const d = meRes.value?.data?.data ?? meRes.value?.data;
+      if (d?.is_super_admin === true || String(d?.role || "").toUpperCase() === "SUPER_ADMIN") {
+        isSuperAdmin = true;
+      } else if (d?.is_super_admin === false) {
+        isSuperAdmin = false;
+      }
+
       const resolvedMeCid = Number(d?.company_id ?? d?.tenant_id ?? d?.company?.id ?? 0);
       if (resolvedMeCid > 0) {
         meCompanyId = resolvedMeCid;
@@ -2410,6 +2421,27 @@ export const materialService = {
       }
     }
 
+    // 2. Live list of all active backend companies (SuperAdmin only — avoids 403 for tenant Admins)
+    if (isSuperAdmin) {
+      try {
+        const superCompaniesRes = await api.get<any>("/superadmin/companies", {
+          params: { skip: 0, limit: 100 },
+          skipCache: true,
+        } as any);
+        const raw =
+          superCompaniesRes?.data?.items ??
+          superCompaniesRes?.data?.data ??
+          superCompaniesRes?.data;
+        const list = Array.isArray(raw) ? raw : [];
+        for (const c of list) {
+          if (c?.is_active === false) continue;
+          addEntry(c?.id ?? c?.company_id, c?.name ?? c?.company_name);
+        }
+      } catch {
+        // ignore /superadmin/companies failures
+      }
+    }
+
     // 3. Company settings (NOTE: CompanySettingsOut.id is the settings row PK, NOT company_id!)
     if (compRes.status === "fulfilled") {
       const raw = compRes.value?.data?.data ?? compRes.value?.data;
@@ -2422,7 +2454,6 @@ export const materialService = {
 
     // 4. Local user fallback only if backend calls yielded nothing for active company
     if (map.size === 0 || (meCompanyId > 0 && !map.has(meCompanyId))) {
-      const { user } = getStoredAuthInfo();
       if (user) {
         const companies = user?.companies ?? user?.data?.companies;
         if (Array.isArray(companies)) {

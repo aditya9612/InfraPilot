@@ -72,7 +72,7 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
 
   const canCancelOtp =
     Boolean(onCancelWithOTP) &&
-    ["POSTED", "QC_POSTED"].includes(String(receipt.status || "").toUpperCase());
+    String(receipt.status || "").toUpperCase() !== "CANCELLED";
 
   const handleSubmitQc = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -52,9 +52,9 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
     materialService.getCompanyOptions().then((opts) => {
       if (!active) return;
       setCompanyOptions(opts);
-      const targetCid = targetContext?.companyId || matchedPending?.company_id;
-      if (targetCid && Number(targetCid) > 0) {
-        setCompanyId(Number(targetCid));
+      const targetCid = Number(targetContext?.companyId || matchedPending?.company_id || 0);
+      if (targetCid > 0 && (opts.length === 0 || opts.some((o) => o.id === targetCid))) {
+        setCompanyId(targetCid);
       } else if (opts.length > 0) {
         setCompanyId(opts[0].id);
       }
@@ -72,6 +72,10 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
     e.preventDefault();
     setErrorMsg("");
 
+    if (!companyId || Number(companyId) <= 0) {
+      setErrorMsg("Please select a Company.");
+      return;
+    }
     if (!requestId.trim() || Number(requestId) <= 0) {
       setErrorMsg("Please enter a valid Request ID.");
       return;
@@ -89,21 +93,29 @@ const VerifyOTPCancellationModal: React.FC<VerifyOTPCancellationModalProps> = ({
         "",
         undefined,
         "Admin",
-        companyId || undefined
+        companyId
       );
       await onVerified(updated);
       onClose();
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(
+      const rawMsg =
         typeof detail === "string"
           ? detail
           : detail?.message
           ? detail.message
           : Array.isArray(detail)
           ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : err?.message || "Failed to verify OTP cancellation."
-      );
+          : err?.message || "Failed to verify OTP cancellation.";
+
+      if (rawMsg.toLowerCase().includes("cross-company")) {
+        const selectedName = companyOptions.find((c) => c.id === companyId)?.name || `Company #${companyId}`;
+        setErrorMsg(
+          `${rawMsg} (Request ID #${Number(requestId)} does not belong to ${selectedName}. Please enter the Request ID generated under your company.)`
+        );
+      } else {
+        setErrorMsg(rawMsg);
+      }
     } finally {
       setSubmitting(false);
     }

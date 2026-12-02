@@ -1995,7 +1995,7 @@ const InventoryPage = () => {
                                     QC Post
                                   </button>
                                 )}
-                                {(rec.status === "POSTED" || rec.status === "QC_POSTED") && (
+                                {String(rec.status || "").toUpperCase() !== "CANCELLED" && (
                                   <>
                                     <button
                                       onClick={() =>
@@ -2123,7 +2123,7 @@ const InventoryPage = () => {
                                     <RotateCcw className="w-4 h-4" />
                                   </button>
                                 )}
-                                {(out.status === "POSTED" || out.status === "ISSUED") && (
+                                {String(out.status || "").toUpperCase() !== "CANCELLED" && (
                                   <>
                                     <button
                                       onClick={() =>

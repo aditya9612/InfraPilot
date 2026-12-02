@@ -501,6 +501,7 @@ export interface OTPCancellationRequest {
   entity_ref: string;
   project_id?: number;
   requested_by: string;
+  requested_by_id?: number;
   requested_at: string;
   reason: string;
   status: 'PENDING_OTP' | 'APPROVED' | 'REJECTED';
