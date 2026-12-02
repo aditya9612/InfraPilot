@@ -347,7 +347,9 @@ const WorkOrdersPage = () => {
                     <th className="px-4 py-3 whitespace-nowrap">Completed Qty</th>
                     <th className="px-4 py-3 whitespace-nowrap">Rate</th>
                     <th className="px-4 py-3 whitespace-nowrap">Total Amount</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Schedule / BOQ</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Start Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap">End Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap">BOQ ID"</th>
                     <th className="px-4 py-3 whitespace-nowrap">Status</th>
                     <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
                   </tr>
@@ -375,8 +377,17 @@ const WorkOrdersPage = () => {
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.completed_quantity || 0}</td>
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.rate}</td>
                           <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{order.total_amount || (order.total_quantity * order.rate)}</td>
+                          {/* Start Date */}
                           <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
-                            <div>{order.start_date || order.end_date ? `${order.start_date || "?"} → ${order.end_date || "?"}` : "—"}</div>
+                            {order.start_date ? new Date(order.start_date).toLocaleDateString() : <span className="text-slate-400">N/A</span>}                            
+                          </td>
+                          {/* End Date */}
+                          <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                            {order.end_date ? new Date(order.end_date).toLocaleDateString() : <span className="text-slate-400">N/A</span>}
+                          </td>
+
+                          {/* BOQ ID */}
+                          <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
                             {order.boq_id && <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">BOQ #{order.boq_id}</span>}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
