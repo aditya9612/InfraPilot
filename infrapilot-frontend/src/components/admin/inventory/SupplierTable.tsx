@@ -56,11 +56,7 @@ const SupplierTable: React.FC<SupplierTableProps> = ({
                           </span>
                         )}
                         {email && (
-<<<<<<< HEAD
                           <span className="text-sm font-semibold text-slate-700 block">
-=======
-                          <span className="block font-semibold text-slate-800 text-xs hover:underline">
->>>>>>> testing
                             {email}
                           </span>
                         )}
