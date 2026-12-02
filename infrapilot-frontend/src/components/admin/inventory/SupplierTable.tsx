@@ -53,7 +53,7 @@ const SupplierTable: React.FC<SupplierTableProps> = ({
                           </span>
                         )}
                         {email && (
-                          <span className="block font-semibold text-blue-600 text-xs hover:underline">
+                          <span className="block font-semibold text-slate-800 text-xs hover:underline">
                             {email}
                           </span>
                         )}
