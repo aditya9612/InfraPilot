@@ -91,7 +91,8 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
                     title="Configure Min Stock Threshold"
                   >
                     <span>{minLvl.toLocaleString()}</span>
-                    {onConfigureThreshold && <Sliders className="w-3 h-3 text-slate-400" />}
+                    {/* Hides the Threshold Config Button */}
+                    {/* {onConfigureThreshold && <Sliders className="w-3 h-3 text-slate-400" />} */}
                   </button>
                 </td>
                 <td className="px-6 py-4 text-sm font-bold text-slate-800 text-right">
