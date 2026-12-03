@@ -909,7 +909,11 @@ const InventoryPage = () => {
       const receipt = await materialService.createInwardReceipt(enrichedPayload, actorName);
       setInwards((prev) => [receipt, ...prev]);
       toast.success(`Inward GRN ${receipt.receipt_no} created (${receipt.status})!`);
-      await fetchData();
+      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+      await Promise.all([
+        fetchData(),
+        fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
+      ]);
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
       const msg =
@@ -2862,7 +2866,11 @@ const InventoryPage = () => {
         onQcPost={async (grnId, qcItems) => {
           await materialService.qcPostInwardGRN(grnId, qcItems);
           toast.success("GRN QC posted & stock updated!");
-          await fetchData();
+          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+          await Promise.all([
+            fetchData(),
+            fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
+          ]);
         }}
         onCancelWithOTP={(rec) =>
           setOtpCancelConfig({

@@ -244,7 +244,7 @@ const ChecklistsPage = () => {
             let existingItemNames: string[] = [];
             try {
                 const existingItems = await checklistService.getItems(targetChecklist.id);
-                existingItemNames = (existingItems || []).map(i => (i.item || '').trim().toLowerCase());
+                existingItemNames = (existingItems || []).map(i => ((i as any).item_name || i.item || '').trim().toLowerCase());
             } catch {
                 // ignore
             }
@@ -670,7 +670,7 @@ const ChecklistsPage = () => {
             delete copy.items;
             return copy;
         });
-        if (formNotification?.message.includes("Verification Point")) {
+        if (typeof formNotification?.message === "string" && formNotification.message.includes("Verification Point")) {
             setFormNotification(null);
         }
     };
@@ -1416,7 +1416,7 @@ const ChecklistsPage = () => {
                                                     }}
                                                 />
                                             ) : (
-                                                <span className="text-sm font-semibold text-slate-700 break-words leading-relaxed min-w-0 flex-1">{item.item || (item as any).item_name || (item as any).name}</span>
+                                                <span className="text-sm font-semibold text-slate-700 break-words leading-relaxed min-w-0 flex-1">{(item as any).item_name || item.item || (item as any).name}</span>
                                             )}
                                         </div>
                                         <div className="flex items-center gap-2 ml-4">
@@ -1427,7 +1427,7 @@ const ChecklistsPage = () => {
                                                 </>
                                             ) : (
                                                 <>
-                                                    <button onClick={() => { setEditingItemId(item.id); setEditItemText(item.item || (item as any).item_name || ""); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Edit"><Edit3 className="w-4 h-4" /></button>
+                                                    <button onClick={() => { setEditingItemId(item.id); setEditItemText((item as any).item_name || item.item || ""); }} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Edit"><Edit3 className="w-4 h-4" /></button>
                                                     <button onClick={() => handleDeleteItem(item.id)} disabled={isSubmitting} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>
                                                 </>
                                             )}
@@ -1471,7 +1471,7 @@ const ChecklistsPage = () => {
                                     <div key={item.id} className="flex items-start p-3 bg-white border border-slate-100 rounded-xl font-inter hover:bg-slate-50 transition-all">
                                         <div className="flex items-start gap-4 flex-1 min-w-0">
                                             <div className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 aspect-square bg-slate-100 text-slate-600 rounded-lg flex items-center justify-center text-[10px] font-bold mt-0.5">{idx + 1}</div>
-                                            <span className="text-sm font-semibold text-slate-700 break-words leading-relaxed min-w-0 flex-1">{item.item || (item as any).item_name || (item as any).name}</span>
+                                            <span className="text-sm font-semibold text-slate-700 break-words leading-relaxed min-w-0 flex-1">{(item as any).item_name || item.item || (item as any).name}</span>
                                         </div>
                                     </div>
                                 ))

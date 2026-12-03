@@ -17,6 +17,7 @@ import {
 import Modal from "../../../components/common/Modal";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
 import ConfirmModal from "../../../components/common/ConfirmModal";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 const conditionDisplay: Record<string, string> = {
     'GOOD': 'GOOD',
@@ -39,22 +40,97 @@ interface EquipmentFormModalProps {
 const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose, onSave, initialData, selectedProjectId, isViewOnly, hideStatus, projects = [] }) => {
     const [formData, setFormData] = useState<any>({});
     const [isSaving, setIsSaving] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [formError, setFormError] = useState<string | null>(null);
+    const clearFieldError = (field: string) => {
+        if (fieldErrors[field]) {
+            setFieldErrors((prev) => {
+                const next = { ...prev };
+                delete next[field];
+                return next;
+            });
+        }
+        if (formError) setFormError(null);
+    };
+    const fieldErrorCls = (key: string) =>
+        fieldErrors[key] ? "!border-rose-400 !bg-rose-50/40 focus:border-rose-500 focus:ring-rose-200" : "";
     useEffect(() => {
         if (isOpen) {
             const defaultData = initialData && Object.keys(initialData).length > 0
                 ? initialData
                 : { project_id: selectedProjectId || undefined };
             setFormData(defaultData);
+            setFieldErrors({});
+            setFormError(null);
         }
     }, [isOpen, initialData, selectedProjectId]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (isViewOnly) return;
+
+        const errors: Record<string, string> = {};
+        const missingLabels: string[] = [];
+
+        if (!String(formData.equipment_name || "").trim()) {
+            errors.equipment_name = "Equipment Name is required";
+            missingLabels.push("Equipment Name");
+        }
+        const eqCode = String(formData.equipment_code || "").trim();
+        if (!eqCode) {
+            errors.equipment_code = "Equipment Code is required";
+            missingLabels.push("Equipment Code");
+        } else if (!/^[A-Za-z0-9_-]+$/.test(eqCode)) {
+            errors.equipment_code = "Use only letters, numbers, hyphens (-) or underscores (_)";
+            missingLabels.push("Equipment Code");
+        }
+        if (!String(formData.operator_name || "").trim()) {
+            errors.operator_name = "Operator Name is required";
+            missingLabels.push("Operator Name");
+        }
+        if (!String(formData.condition || "").trim()) {
+            errors.condition = "Condition is required";
+            missingLabels.push("Condition");
+        }
+        if (
+            formData.rental_cost === undefined ||
+            formData.rental_cost === null ||
+            formData.rental_cost === "" ||
+            isNaN(Number(formData.rental_cost)) ||
+            Number(formData.rental_cost) < 0
+        ) {
+            errors.rental_cost = "Valid Rental Cost is required";
+            missingLabels.push("Rental Cost");
+        }
+        if (!String(formData.maintenance_date || "").trim()) {
+            errors.maintenance_date = "Maintenance Date is required";
+            missingLabels.push("Maintenance Date");
+        }
+
+        if (Object.keys(errors).length > 0) {
+            setFieldErrors(errors);
+            const msg = `Please fill all required fields: ${missingLabels.join(", ")}`;
+            setFormError(msg);
+            toast.error(msg, { id: "pm-equipment-validation" });
+            return;
+        }
+
+        setFieldErrors({});
+        setFormError(null);
         setIsSaving(true);
         try {
-            await onSave({ ...formData });
+            await onSave({
+                ...formData,
+                equipment_name: String(formData.equipment_name).trim(),
+                equipment_code: String(formData.equipment_code).trim(),
+                operator_name: String(formData.operator_name).trim(),
+                rental_cost: Number(formData.rental_cost),
+            });
             onClose();
+
+        } catch (err: any) {
+            setFormError(err?.message || "Failed to save equipment details");
+
         } finally {
             setIsSaving(false);
         }
@@ -77,7 +153,7 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                     disabled={isSaving}
                     className={`px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 ${isSaving ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
                 >
-                    {isSaving ? "Saving..." : (formData.id ? "Update Equipment" : "Add Equipment")}
+                    {isSaving ? "Saving..." : (formData.id ? "Save Changes" : "Add Equipment")}
                 </button>
             )}
         </div>
@@ -88,7 +164,12 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title={isViewOnly ? "View Equipment" : formData.id ? "Edit Equipment" : "Add Equipment"} maxWidth="max-w-3xl" footer={modalFooter}>
-            <form id="pm-equipment-form" onSubmit={handleSubmit} className="p-2 sm:p-4 font-inter space-y-6">
+            <form id="pm-equipment-form" noValidate onSubmit={handleSubmit} className="p-2 sm:p-4 font-inter space-y-4">
+                {formError && !isViewOnly && (
+                    <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                        {formError}
+                    </div>
+                )}
 
 
                 <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
@@ -96,7 +177,8 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label className={labelClasses}>Equipment Name {!isViewOnly && <span className="text-rose-500">*</span>}</label>
-                            <input type="text" required={!isViewOnly} placeholder="Enter equipment name (e.g. Excavator, Crane)" value={formData.equipment_name || ''} onChange={(e) => setFormData({ ...formData, equipment_name: e.target.value })} className={inputClasses} />
+                            <input type="text" placeholder="Enter equipment name (e.g. Excavator, Crane)" value={formData.equipment_name || ''} onChange={(e) => { setFormData({ ...formData, equipment_name: e.target.value }); clearFieldError('equipment_name'); }} className={`${inputClasses} ${fieldErrorCls('equipment_name')}`} />
+                            {fieldErrors.equipment_name && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.equipment_name}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Assigned Project (Optional)</label>
@@ -121,18 +203,20 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                         </div>
                         <div>
                             <label className={labelClasses}>Equipment Code {!isViewOnly && <span className="text-rose-500">*</span>}</label>
-                            <input type="text" required={!isViewOnly} placeholder="e.g. EQ-0027" value={formData.equipment_code || ''} onChange={(e) => setFormData({ ...formData, equipment_code: e.target.value })} className={inputClasses} />
+                            <input type="text" placeholder="e.g. EQ-0027" value={formData.equipment_code || ''} onChange={(e) => { setFormData({ ...formData, equipment_code: e.target.value }); clearFieldError('equipment_code'); }} className={`${inputClasses} ${fieldErrorCls('equipment_code')}`} />
+                            {fieldErrors.equipment_code && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.equipment_code}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Operator Name {!isViewOnly && <span className="text-rose-500">*</span>}</label>
-                            <input type="text" required={!isViewOnly} placeholder="Enter operator name" value={formData.operator_name || ''} onChange={(e) => setFormData({ ...formData, operator_name: e.target.value })} className={inputClasses} />
+                            <input type="text" placeholder="Enter operator name" value={formData.operator_name || ''} onChange={(e) => { setFormData({ ...formData, operator_name: e.target.value }); clearFieldError('operator_name'); }} className={`${inputClasses} ${fieldErrorCls('operator_name')}`} />
+                            {fieldErrors.operator_name && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.operator_name}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Condition {!isViewOnly && <span className="text-rose-500">*</span>}</label>
                             {isViewOnly ? (
                                 <input type="text" readOnly value={conditionDisplay[formData.condition as keyof typeof conditionDisplay] || formData.condition || '—'} className={inputClasses} />
                             ) : (
-                                <select required value={formData.condition || ''} onChange={(e) => setFormData({ ...formData, condition: e.target.value })} className={inputClasses}>
+                                <select value={formData.condition || ''} onChange={(e) => { setFormData({ ...formData, condition: e.target.value }); clearFieldError('condition'); }} className={`${inputClasses} ${fieldErrorCls('condition')}`}>
                                     <option value="">Select condition</option>
                                     {Object.keys(conditionDisplay).map(k => <option key={k} value={k}>{conditionDisplay[k]}</option>)}
                                 </select>
@@ -146,11 +230,13 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                         )}
                         <div>
                             <label className={labelClasses}>Rental Cost (₹) {!isViewOnly && <span className="text-rose-500">*</span>}</label>
-                            <input type="number" min="0" required={!isViewOnly} placeholder="0.00" value={formData.rental_cost || ''} onChange={(e) => setFormData({ ...formData, rental_cost: Number(e.target.value) })} className={inputClasses} />
+                            <input type="number" min="0" placeholder="0.00" value={formData.rental_cost ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, rental_cost: parseNonNegativeInput(e) }); clearFieldError('rental_cost'); }} className={`${inputClasses} ${fieldErrorCls('rental_cost')}`} />
+                            {fieldErrors.rental_cost && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.rental_cost}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Maintenance Date {!isViewOnly && <span className="text-rose-500">*</span>}</label>
-                            <input type={isViewOnly ? "text" : "date"} required={!isViewOnly} value={formData.maintenance_date || ''} onChange={(e) => setFormData({ ...formData, maintenance_date: e.target.value })} className={inputClasses} />
+                            <input type={isViewOnly ? "text" : "date"} value={formData.maintenance_date || ''} onChange={(e) => { setFormData({ ...formData, maintenance_date: e.target.value }); clearFieldError('maintenance_date'); }} className={`${inputClasses} ${fieldErrorCls('maintenance_date')}`} />
+                            {fieldErrors.maintenance_date && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.maintenance_date}</p>}
                         </div>
                     </div>
                 </div>
@@ -975,12 +1061,13 @@ const EquipmentRegistryPage = () => {
                                 <th className="px-6 py-4 border-b border-slate-200">Usage</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Condition</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Maintenance</th>
+                                <th className="px-6 py-4 border-b border-slate-200 whitespace-nowrap">Rental Cost</th>
                                 <th className="px-6 py-4 border-b border-slate-200 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-sm">
                             {isLoading ? (
-                                <tr><td colSpan={7} className="p-10 text-center text-slate-400">Loading equipment registry...</td></tr>
+                                <tr><td colSpan={10} className="p-10 text-center text-slate-400">Loading equipment registry...</td></tr>
                             ) : pagedData.length > 0 ? pagedData.map((item: any) => (
                                 <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
                                     <td className="px-6 py-4">
@@ -988,11 +1075,11 @@ const EquipmentRegistryPage = () => {
                                     </td>
                                     <td className="px-6 py-4">
                                         {item.project_id ? (
-                                            <span className="px-2 py-1 text-[10px] font-bold rounded-lg bg-blue-100 text-blue-700">
+                                            <span className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold rounded-lg bg-blue-100 text-blue-700 whitespace-nowrap">
                                                 Allocated
                                             </span>
                                         ) : (
-                                            <span className="px-2 py-1 text-[10px] font-bold rounded-lg bg-slate-100 text-slate-600">
+                                            <span className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold rounded-lg bg-slate-100 text-slate-600 whitespace-nowrap">
                                                 Not Allocated
                                             </span>
                                         )}
@@ -1015,7 +1102,12 @@ const EquipmentRegistryPage = () => {
                                             {item.condition}
                                         </span>
                                     </td>
-                                    <td className="px-6 py-4 text-slate-700">{item.maintenance_date || 'N/A'}</td>
+                                    <td className="px-6 py-4 text-slate-700 whitespace-nowrap">{item.maintenance_date || 'N/A'}</td>
+                                    <td className="px-6 py-4 font-semibold text-slate-700 whitespace-nowrap tabular-nums">
+                                        {item.rental_cost !== undefined && item.rental_cost !== null
+                                            ? `₹${Number(item.rental_cost).toLocaleString()}`
+                                            : '—'}
+                                    </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="flex justify-end gap-1">
                                             {item.is_deleted ? (
@@ -1046,7 +1138,7 @@ const EquipmentRegistryPage = () => {
                                     </td>
                                 </tr>
                             )) : (
-                                <tr><td colSpan={7} className="p-10 text-center text-slate-400 font-medium">No machinery records found</td></tr>
+                                <tr><td colSpan={10} className="p-10 text-center text-slate-400 font-medium">No machinery records found</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -1774,7 +1866,14 @@ const EquipmentRegistryPage = () => {
                         toast.success("Registry updated");
                         setIsEquipmentModalOpen(false);
                         fetchData();
-                    } catch (err) { toast.error("Failed to save asset"); }
+                    } catch (err: any) {
+                        const detail = err?.response?.data?.detail;
+                        const msg = Array.isArray(detail)
+                            ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(". ")
+                            : (typeof detail === "string" ? detail : (err?.response?.data?.message || err?.message || "Failed to save asset"));
+                        toast.error(msg);
+                        throw new Error(msg);
+                    }
                 }}
                 initialData={formData}
                 selectedProjectId={effectiveProjectId}

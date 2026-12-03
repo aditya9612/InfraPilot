@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Sliders, X, AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import type { Material } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 interface MaterialThresholdConfigModalProps {
   isOpen: boolean;
@@ -17,7 +18,7 @@ const MaterialThresholdConfigModal: React.FC<MaterialThresholdConfigModalProps> 
   projectName,
   onSave,
 }) => {
-  const [threshold, setThreshold] = useState<number>(10);
+  const [threshold, setThreshold] = useState<number | "">(10);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -29,12 +30,13 @@ const MaterialThresholdConfigModal: React.FC<MaterialThresholdConfigModalProps> 
   if (!isOpen || !material) return null;
 
   const stock = Number(material.remaining_stock) || 0;
+  const numericThreshold = Number(threshold || 0);
   const previewStatus =
-    stock <= 0 ? "OUT_OF_STOCK" : stock <= threshold ? "LOW_STOCK" : "IN_STOCK";
+    stock <= 0 ? "OUT_OF_STOCK" : stock <= numericThreshold ? "LOW_STOCK" : "IN_STOCK";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (threshold < 0) return;
+    if (numericThreshold < 0) return;
     setSaving(true);
     try {
       await onSave(material.id, Number(threshold));
@@ -96,11 +98,12 @@ const MaterialThresholdConfigModal: React.FC<MaterialThresholdConfigModalProps> 
               min={0}
               required
               value={threshold}
-              onChange={(e) => setThreshold(Math.max(0, Number(e.target.value)))}
+              onWheel={(e) => e.currentTarget.blur()}
+              onChange={(e) => setThreshold(parseNonNegativeInput(e))}
               className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:border-primary outline-none"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Admin alert triggers automatically whenever remaining stock drops at or below {threshold}.
+              Admin alert triggers automatically whenever remaining stock drops at or below {numericThreshold}.
             </p>
           </div>
 

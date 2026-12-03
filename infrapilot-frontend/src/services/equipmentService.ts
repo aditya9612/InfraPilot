@@ -89,7 +89,7 @@ export interface ReturnInspectionRequest {
 
 export interface PurchaseRequest {
     purchase_type: string;
-    asset_id: number;
+    asset_id?: number | null;
     purchase_date: string;
     supplier_id?: number;
     vendor_name: string;
@@ -519,6 +519,11 @@ export const equipmentService = {
 
     async generateRentalOutInvoice(equipment_id: number, rental_id: number): Promise<any> {
         const response = await api.post(`/equipment/${equipment_id}/rental-out/${rental_id}/invoice`);
+        return response.data;
+    },
+
+    async getRentalOutInvoice(equipment_id: number, rental_id: number): Promise<any> {
+        const response = await api.get(`/equipment/${equipment_id}/rental-out/${rental_id}/invoice`);
         return response.data;
     },
 

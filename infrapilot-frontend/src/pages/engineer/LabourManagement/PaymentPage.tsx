@@ -10,7 +10,9 @@ import {
     ArrowDownRight,
     Briefcase,
     ChevronLeft,
-    ChevronRight
+    ChevronRight,
+    Lock,
+    Unlock
 } from "lucide-react";
 import { paymentService } from '../../../services/paymentService';
 import PaySalaryModal from '../../../components/payment/PaySalaryModal';
@@ -42,10 +44,11 @@ const PaymentPage: React.FC = () => {
         advance_adjusted: 0
     });
 
-    // Modal States
+    // Modal & Action States
     const [payTarget, setPayTarget] = useState<any | null>(null);
     const [advanceTarget, setAdvanceTarget] = useState<any | null>(null);
     const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
+    const [lockingId, setLockingId] = useState<number | string | null>(null);
 
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -77,6 +80,36 @@ const PaymentPage: React.FC = () => {
     useEffect(() => {
         fetchData();
     }, [fetchData]);
+
+    const handleLockPayroll = async (labour: any) => {
+        if (!labour?.id) return;
+        setLockingId(labour.id);
+        try {
+            await paymentService.lockPayroll({ id: labour.id });
+            toast.success(`Payroll locked for ${labour.labour_name || 'worker'}`);
+            await fetchData();
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail || error?.response?.data?.message || error?.message || 'Failed to lock payroll';
+            toast.error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+        } finally {
+            setLockingId(null);
+        }
+    };
+
+    const handleUnlockPayroll = async (labour: any) => {
+        if (!labour?.id) return;
+        setLockingId(labour.id);
+        try {
+            await paymentService.unlockPayroll({ id: labour.id });
+            toast.success(`Payroll unlocked for ${labour.labour_name || 'worker'}`);
+            await fetchData();
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail || error?.response?.data?.message || error?.message || 'Failed to unlock payroll';
+            toast.error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+        } finally {
+            setLockingId(null);
+        }
+    };
 
     useEffect(() => {
         if (activeTab === 'history') {
@@ -371,26 +404,68 @@ const PaymentPage: React.FC = () => {
                                                 <span className="text-base font-bold text-slate-800 tabular-nums font-inter">₹{(labour.total_wage || 0).toLocaleString()}</span>
                                             </td>
                                             <td className="px-6 py-4 text-center font-inter">
-                                                <span className="px-2.5 py-1 bg-amber-50 text-amber-600 rounded-lg text-[9px] font-bold uppercase tracking-widest border border-amber-100 font-inter shadow-amber-50 shadow-sm">
-                                                    {labour.status || 'Pending'}
-                                                </span>
+                                                {(() => {
+                                                    const statusLower = String(labour.status || '').toLowerCase();
+                                                    const isLocked = statusLower === 'locked';
+                                                    const isPaid = statusLower === 'paid' || Boolean(labour.is_paid);
+                                                    const badgeCls = isPaid
+                                                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                                                        : isLocked
+                                                            ? 'bg-rose-50 text-rose-600 border-rose-100'
+                                                            : 'bg-amber-50 text-amber-600 border-amber-100';
+                                                    return (
+                                                        <span className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest border font-inter shadow-sm ${badgeCls}`}>
+                                                            {labour.status || (isPaid ? 'Paid' : 'Pending')}
+                                                        </span>
+                                                    );
+                                                })()}
                                             </td>
                                             <td className="px-6 py-4 text-right font-inter">
-                                                <div className="flex items-center justify-end gap-2 font-inter">
-                                                    <button
-                                                        onClick={() => setAdvanceTarget(labour)}
-                                                        className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white text-[9px] font-bold uppercase tracking-widest rounded-xl hover:bg-amber-600 shadow-lg shadow-amber-500/20 transition-all active:scale-95 font-inter"
-                                                    >
-                                                        Advance
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setPayTarget(labour)}
-                                                        className="flex items-center gap-2 px-4 py-2 bg-primary text-white text-[9px] font-bold uppercase tracking-widest rounded-xl hover:bg-blue-600 shadow-lg shadow-primary/20 transition-all active:scale-95 font-inter"
-                                                    >
-                                                        <IndianRupee className="w-3 h-3" />
-                                                        Pay Now
-                                                    </button>
-                                                </div>
+                                                {(() => {
+                                                    const statusLower = String(labour.status || '').toLowerCase();
+                                                    const isLocked = statusLower === 'locked';
+                                                    const isPaid = statusLower === 'paid' || Boolean(labour.is_paid);
+                                                    const isBusy = lockingId === labour.id;
+                                                    return (
+                                                        <div className="flex items-center justify-end gap-2 font-inter">
+                                                            {!isLocked && !isPaid && (
+                                                                <button
+                                                                    onClick={() => handleLockPayroll(labour)}
+                                                                    disabled={isBusy}
+                                                                    className="flex items-center gap-1.5 px-3 py-2 bg-rose-50 text-rose-600 border border-rose-200 text-[9px] font-bold uppercase tracking-widest rounded-xl hover:bg-rose-600 hover:text-white transition-all active:scale-95 disabled:opacity-50 font-inter"
+                                                                    title="Lock Payroll"
+                                                                >
+                                                                    <Lock className="w-3 h-3" />
+                                                                    {isBusy ? 'Locking...' : 'Lock'}
+                                                                </button>
+                                                            )}
+                                                            {isLocked && (
+                                                                <button
+                                                                    onClick={() => handleUnlockPayroll(labour)}
+                                                                    disabled={isBusy}
+                                                                    className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold uppercase tracking-widest rounded-xl hover:bg-amber-600 hover:text-white transition-all active:scale-95 disabled:opacity-50 font-inter"
+                                                                    title="Unlock Payroll"
+                                                                >
+                                                                    <Unlock className="w-3 h-3" />
+                                                                    {isBusy ? 'Unlocking...' : 'Unlock'}
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                onClick={() => setAdvanceTarget(labour)}
+                                                                className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white text-[9px] font-bold uppercase tracking-widest rounded-xl hover:bg-amber-600 shadow-lg shadow-amber-500/20 transition-all active:scale-95 font-inter"
+                                                            >
+                                                                Advance
+                                                            </button>
+                                                            <button
+                                                                onClick={() => setPayTarget(labour)}
+                                                                className="flex items-center gap-2 px-4 py-2 bg-primary text-white text-[9px] font-bold uppercase tracking-widest rounded-xl hover:bg-blue-600 shadow-lg shadow-primary/20 transition-all active:scale-95 font-inter"
+                                                            >
+                                                                <IndianRupee className="w-3 h-3" />
+                                                                Pay Now
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                })()}
                                             </td>
                                         </tr>
                                     ))}

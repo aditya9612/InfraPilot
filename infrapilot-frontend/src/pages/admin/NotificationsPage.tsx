@@ -69,6 +69,18 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
     }
   };
 
+  const resolveAlertProject = (n: Notification): string => {
+    if (n.project_name && !/^enterprise global$/i.test(String(n.project_name).trim())) {
+      return String(n.project_name);
+    }
+    if (n.project_id !== null && n.project_id !== undefined && String(n.project_id).trim() !== "") {
+      const matched = projects.find((p: any) => Number(p.id) === Number(n.project_id));
+      if (matched) return matched.project_name || matched.name || `Project #${n.project_id}`;
+      return `Project #${n.project_id}`;
+    }
+    return n.project_name || "Enterprise Global";
+  };
+
   const filteredNotifs = notifications.filter(n => {
     // Stat card filter only — route-level data is already pre-filtered by API
     const matchesStatFilter =
@@ -77,13 +89,14 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
       (activeStatFilter === "Read" && n.read) ||
       (activeStatFilter === "Approval" && n.type === "Approval");
 
+    const resolvedProj = resolveAlertProject(n).toLowerCase();
     const matchesSearch =
       !searchTerm.trim() ||
       (n.title || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (n.type || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (n.description || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (n.details || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (n.project_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      resolvedProj.includes(searchTerm.toLowerCase()) ||
       (n.user_name || "").toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesProject =
@@ -322,7 +335,7 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                       <option value="All">All Projects</option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name}
+                          {p.project_name || p.name}
                         </option>
                       ))}
                     </select>
@@ -350,6 +363,7 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
 
                   <th className="px-6 py-4 w-48">Type</th>
                   <th className="px-6 py-4">Title</th>
+                  <th className="px-6 py-4">Project</th>
                   <th className="px-6 py-4">Message</th>
                   <th className="px-6 py-4">Status</th>
                   <th className="px-6 py-4">Date & Time</th>
@@ -360,14 +374,14 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                 {isLoading ? (
                   Array(5).fill(0).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td colSpan={6} className="px-6 py-6">
+                      <td colSpan={7} className="px-6 py-6">
                         <div className="h-4 bg-slate-100 rounded w-full" />
                       </td>
                     </tr>
                   ))
                 ) : filteredNotifs.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <div className="p-20 text-center">
                         <Bell className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                         <p className="text-slate-400 font-bold text-lg">No Notifications</p>
@@ -394,6 +408,11 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                       </td>
                       <td className="px-6 py-4">
                         <p className={`text-sm group-hover:text-primary transition-colors ${!notif.read ? "text-slate-800 font-bold" : "text-slate-600 font-semibold"}`}>{notif.title}</p>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap">
+                          {resolveAlertProject(notif)}
+                        </span>
                       </td>
                       <td className="px-6 py-4">
                         <p className="text-xs text-slate-500 max-w-sm truncate">{(notif as any).message || notif.description}</p>
@@ -518,7 +537,7 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                     Project
                   </div>
                   <p className="text-sm font-black text-slate-700 uppercase tracking-tight">
-                    {viewingNotif.project_name || "Enterprise Global"}
+                    {resolveAlertProject(viewingNotif)}
                   </p>
                 </div>
 

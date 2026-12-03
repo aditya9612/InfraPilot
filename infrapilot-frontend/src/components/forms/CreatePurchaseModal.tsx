@@ -14,6 +14,7 @@ interface CreatePurchaseModalProps {
     projectId: number;
     projectName: string;
     projects?: any[];
+    defaultPurchaseType?: string;
     onSuccess: () => void;
 }
 
@@ -23,6 +24,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     projectId,
     projectName,
     projects,
+    defaultPurchaseType,
     onSuccess,
 }) => {
     const { assignedProjects } = useProject();
@@ -32,7 +34,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     const [assets, setAssets] = useState<any[]>([]);
     const [boqItems, setBoqItems] = useState<any[]>([]);
     const [formData, setFormData] = useState({
-        purchase_type: "",
+        purchase_type: defaultPurchaseType || "",
         asset_id: 0,
         purchase_date: new Date().toISOString().split('T')[0],
         vendor_name: "",
@@ -40,6 +42,8 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         quantity: "" as any,
         unit_price: "" as any,
         warranty_end_date: "",
+        start_date: "",
+        expected_end_date: "",
         notes: "",
         boq_item_id: 0,
         project_id: 0
@@ -49,15 +53,19 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         const initialProjId = (projectId && projectId > 0)
             ? projectId
             : (availableProjects.length > 0 ? availableProjects[0].id : 0);
+        const initType = defaultPurchaseType || "";
+        const today = new Date().toISOString().split('T')[0];
         setFormData({
-            purchase_type: "",
+            purchase_type: initType,
             asset_id: 0,
-            purchase_date: new Date().toISOString().split('T')[0],
+            purchase_date: today,
             vendor_name: "",
             invoice_number: "",
             quantity: "" as any,
             unit_price: "" as any,
             warranty_end_date: "",
+            start_date: initType === "RENT" ? today : "",
+            expected_end_date: "",
             notes: "",
             boq_item_id: 0,
             project_id: initialProjId
@@ -131,13 +139,13 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
+        const isRent = formData.purchase_type === "RENT";
         const newErrors: Record<string, string> = {};
         if (!formData.purchase_type) {
             newErrors.purchase_type = "Please select a purchase type.";
         }
-        if (!formData.asset_id || formData.asset_id === 0) {
+        if (!isRent && (!formData.asset_id || formData.asset_id === 0)) {
             newErrors.asset_id = "Please select an asset.";
-            toast.error("Please fill required fields.");
         }
         if (!formData.vendor_name || formData.vendor_name.length < 2) {
             newErrors.vendor_name = "Vendor name must be at least 2 characters.";
@@ -154,7 +162,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         if (!formData.purchase_date) {
             newErrors.purchase_date = "Purchase date is required.";
         }
-        if (!formData.warranty_end_date) {
+        if (!isRent && !formData.warranty_end_date) {
             newErrors.warranty_end_date = "Warranty end date is required.";
         }
         if (!formData.project_id || formData.project_id === 0) {
@@ -163,6 +171,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
         if (Object.keys(newErrors).length > 0) {
             setFieldErrors(newErrors);
+            toast.error("Please fill all required fields.");
             return;
         }
 
@@ -170,10 +179,13 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         try {
             await equipmentService.createPurchase({
                 ...formData,
+                asset_id: formData.asset_id && formData.asset_id > 0 ? formData.asset_id : null,
                 invoice_number: formData.invoice_number || ("INV-" + Date.now()),
                 project_id: formData.project_id && formData.project_id > 0 ? formData.project_id : 0,
                 boq_item_id: formData.boq_item_id && formData.boq_item_id > 0 ? formData.boq_item_id : null,
                 warranty_end_date: formData.warranty_end_date || undefined,
+                start_date: isRent && formData.start_date ? formData.start_date : undefined,
+                expected_end_date: isRent && formData.expected_end_date ? formData.expected_end_date : undefined,
                 quantity: formData.quantity ? Number(formData.quantity) : 0,
                 unit_price: formData.unit_price ? Number(formData.unit_price) : 0,
                 total_amount: (formData.quantity ? Number(formData.quantity) : 0) * (formData.unit_price ? Number(formData.unit_price) : 0),
@@ -249,8 +261,14 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                         <CustomSelect
                             value={formData.purchase_type}
                             onChange={(val) => {
-                                setFormData(prev => ({ ...prev, purchase_type: val }));
+                                const today = new Date().toISOString().split('T')[0];
+                                setFormData(prev => ({
+                                    ...prev,
+                                    purchase_type: val,
+                                    start_date: val === "RENT" && !prev.start_date ? today : prev.start_date
+                                }));
                                 if (fieldErrors.purchase_type) setFieldErrors(prev => ({ ...prev, purchase_type: "" }));
+                                if (val === "RENT" && fieldErrors.asset_id) setFieldErrors(prev => ({ ...prev, asset_id: "" }));
                             }}
                             options={[
                                 { id: "", label: "Select Type..." },
@@ -271,7 +289,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                     {/* Asset */}
                     <div>
                         <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
-                            Asset <span className="text-rose-500">*</span>
+                            {formData.purchase_type === "RENT" ? "Asset (Optional for Rental-In)" : "Asset"} {formData.purchase_type !== "RENT" && <span className="text-rose-500">*</span>}
                         </label>
                         <CustomSelect
                             value={formData.asset_id || 0}
@@ -280,13 +298,13 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                                 if (fieldErrors.asset_id) setFieldErrors(prev => ({ ...prev, asset_id: "" }));
                             }}
                             options={[
-                                { id: 0, label: "Select Asset..." },
+                                { id: 0, label: formData.purchase_type === "RENT" ? "None (Create on Receive)" : "Select Asset..." },
                                 ...assets.map((asset) => ({
                                     id: asset.id,
                                     label: asset.equipment_name || asset.equipment_code || `Asset #${asset.id}`
                                 }))
                             ]}
-                            placeholder="Select Asset..."
+                            placeholder={formData.purchase_type === "RENT" ? "None (Create on Receive)" : "Select Asset..."}
                             searchable={assets.length > 5}
                             maxHeight="max-h-52"
                             error={!!fieldErrors.asset_id}
@@ -334,7 +352,25 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                         )}
                     </div>
 
-                    
+                    {/* Invoice Number */}
+                    <div>
+                        <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
+                            Invoice Number <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            name="invoice_number"
+                            value={formData.invoice_number}
+                            onChange={handleChange}
+                            required
+                            minLength={2}
+                            className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm font-medium text-slate-700 outline-none transition-all ${fieldErrors.invoice_number ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/20'}`}
+                            placeholder="e.g. INV-004"
+                        />
+                        {fieldErrors.invoice_number && (
+                            <p className="text-rose-500 text-[10px] font-bold ml-1 mt-1">{fieldErrors.invoice_number}</p>
+                        )}
+                    </div>
 
                     {/* Quantity */}
                     <div>
@@ -345,6 +381,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                             type="number"
                             name="quantity"
                             value={formData.quantity}
+                            onWheel={(e) => e.currentTarget.blur()}
                             onChange={handleChange}
                             min="1"
                             required
@@ -365,6 +402,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                             type="number"
                             name="unit_price"
                             value={formData.unit_price}
+                            onWheel={(e) => e.currentTarget.blur()}
                             onChange={handleChange}
                             required
                             min="0.01"
@@ -377,17 +415,46 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                         )}
                     </div>
 
+                    {formData.purchase_type === "RENT" && (
+                        <>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
+                                    Rental Start Date
+                                </label>
+                                <input
+                                    type="date"
+                                    name="start_date"
+                                    value={formData.start_date}
+                                    onChange={handleChange}
+                                    className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl text-sm font-medium text-slate-700 outline-none transition-all"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
+                                    Expected End Date
+                                </label>
+                                <input
+                                    type="date"
+                                    name="expected_end_date"
+                                    value={formData.expected_end_date}
+                                    onChange={handleChange}
+                                    className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl text-sm font-medium text-slate-700 outline-none transition-all"
+                                />
+                            </div>
+                        </>
+                    )}
+
                     {/* Warranty End Date */}
                     <div>
                         <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
-                            Warranty End Date <span className="text-rose-500">*</span>
+                            {formData.purchase_type === "RENT" ? "Warranty End Date (Optional)" : "Warranty End Date"} {formData.purchase_type !== "RENT" && <span className="text-rose-500">*</span>}
                         </label>
                         <input
                             type="date"
                             name="warranty_end_date"
                             value={formData.warranty_end_date}
                             onChange={handleChange}
-                            required
+                            required={formData.purchase_type !== "RENT"}
                             className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm font-medium text-slate-700 outline-none transition-all ${fieldErrors.warranty_end_date ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/20'}`}
                         />
                         {fieldErrors.warranty_end_date && (

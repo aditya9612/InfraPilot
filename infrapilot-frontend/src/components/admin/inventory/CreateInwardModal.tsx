@@ -3,6 +3,7 @@ import { PackagePlus, Plus, Trash2, X, AlertTriangle } from "lucide-react";
 import { masterService } from "../../../services/masterService";
 import { materialService } from "../../../services/materialService";
 import type { PurchaseOrder, Supplier, Material, CreateInwardPayload, InwardReceiptItem, InwardReceipt } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 interface CreateInwardModalProps {
   isOpen: boolean;
@@ -266,10 +267,6 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       setErrorMsg("Please select Supplier.");
       return;
     }
-    if (!purchaseOrderId && !remarks.trim()) {
-      setErrorMsg("Remarks are mandatory for Direct Inward (when no Purchase Order is selected).");
-      return;
-    }
     const cleanChallan = challanNumber.trim().toLowerCase();
     if (cleanChallan && existingInwards.length > 0) {
       const dupChallan = existingInwards.find(
@@ -283,15 +280,18 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
         return;
       }
     }
-    if (selectedPO) {
-      const overItem = items.find((it) => {
-        const pending = (it as any).pending_qty;
-        return pending !== undefined && pending !== null && Number(it.received_qty) > Number(pending);
-      });
-      if (overItem) {
-        setErrorMsg(`Received quantity for "${overItem.material_name || "item"}" exceeds remaining PO balance (${(overItem as any).pending_qty}).`);
-        return;
-      }
+    const excessItem = selectedPO
+      ? items.find((it) => {
+          const limit = (it as any).pending_qty ?? (it as any).ordered_qty;
+          return limit !== undefined && limit !== null && Number(it.received_qty) > Number(limit);
+        })
+      : undefined;
+    if (excessItem && !remarks.trim()) {
+      const limit = (excessItem as any).pending_qty ?? (excessItem as any).ordered_qty;
+      setErrorMsg(
+        `Inward quantity for "${excessItem.material_name || "item"}" exceeds PO balance (${limit}). Remarks are mandatory to explain why extra quantity is being inwarded.`
+      );
+      return;
     }
     const validItems = items
       .filter(
@@ -512,19 +512,47 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             </div>
 
             {/* 9. remarks */}
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Remarks {!purchaseOrderId && <span className="text-rose-500">*</span>}
-              </label>
-              <input
-                type="text"
-                required={!purchaseOrderId}
-                placeholder={!purchaseOrderId ? "Required for Direct Inward (No PO)..." : "Delivery / inward remarks (Optional)..."}
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
-              />
-            </div>
+            {(() => {
+              const hasExcessQty = Boolean(
+                selectedPO &&
+                  items.some((it) => {
+                    const limit = (it as any).pending_qty ?? (it as any).ordered_qty;
+                    return limit !== undefined && limit !== null && Number(it.received_qty) > Number(limit);
+                  })
+              );
+              const missingExcessRemark = hasExcessQty && !remarks.trim();
+              return (
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                    Remarks {hasExcessQty && <span className="text-rose-500">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    required={hasExcessQty}
+                    placeholder={
+                      hasExcessQty
+                        ? "Mandatory: explain why extra quantity is inwarded..."
+                        : "Delivery / inward remarks (Optional)..."
+                    }
+                    value={remarks}
+                    onChange={(e) => {
+                      setRemarks(e.target.value);
+                      if (errorMsg) setErrorMsg("");
+                    }}
+                    className={`w-full px-3 py-2.5 rounded-xl text-sm font-bold outline-none transition-colors border ${
+                      missingExcessRemark
+                        ? "bg-rose-50/40 border-rose-400 text-slate-800 focus:border-rose-500"
+                        : "bg-slate-50 border-slate-200 text-slate-800 focus:border-primary"
+                    }`}
+                  />
+                  {hasExcessQty && (
+                    <p className="text-[10px] font-bold text-amber-700 mt-1">
+                      Excess quantity over PO balance detected — reason required in remarks.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* 10. items[] in Exact Column Sequence */}
@@ -617,7 +645,8 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                           required
                           placeholder="Qty"
                           value={it.received_qty}
-                          onChange={(e) => updateRow(idx, { received_qty: e.target.value === "" ? ("" as any) : Math.max(0, Number(e.target.value)) })}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => updateRow(idx, { received_qty: parseNonNegativeInput(e) as any })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
                         />
                         {selectedPO && (it as any).ordered_qty !== undefined && (
@@ -636,7 +665,8 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                           required
                           placeholder="Rate"
                           value={it.rate}
-                          onChange={(e) => updateRow(idx, { rate: e.target.value === "" ? ("" as any) : Math.max(0, Number(e.target.value)) })}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => updateRow(idx, { rate: parseNonNegativeInput(e) as any })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-right"
                         />
                       </td>

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Eye, ClipboardCheck, RefreshCw, X, CheckCircle2, AlertTriangle, Loader2, ShieldAlert, KeyRound } from "lucide-react";
 import toast from "react-hot-toast";
 import type { DailyStockRecord } from "../../../types/material";
+import { sanitizeStringNumberChange } from "../../../utils/numberInput";
 import { materialService } from "../../../services/materialService";
 import { formatValuationCurrency } from "../../../utils/stockValuationUtils";
 
@@ -583,7 +584,8 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                   step="any"
                   required
                   value={newPhysicalCount}
-                  onChange={(e) => setNewPhysicalCount(e.target.value)}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => setNewPhysicalCount(sanitizeStringNumberChange(e))}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-slate-900 outline-none focus:border-amber-500"
                 />
               </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Modal from '../common/Modal';
 import type { Material, UsagePayload } from '../../types/material';
+import { parseNonNegativeInput } from '../../utils/numberInput';
 import { materialService } from '../../services/materialService';
 import toast from 'react-hot-toast';
 
@@ -31,7 +32,11 @@ const UsageModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }) =
 
         setIsSubmitting(true);
         try {
-            const updated = await materialService.addUsage(material.id, formData);
+            const updated = await materialService.recordUsage(material.id, {
+                ...formData,
+                quantity: Number(formData.quantity || 0),
+                project_id: material.project_id || formData.project_id,
+            });
             toast.success('Consumption logged successfully');
             if (updated.alert_type === 'LOW_STOCK') {
                 toast('Low Stock Alert!', { icon: '⚠️', duration: 4000 });
@@ -82,7 +87,8 @@ const UsageModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }) =
                             type="number" 
                             max={material?.remaining_stock}
                             value={formData.quantity}
-                            onChange={(e) => setFormData({...formData, quantity: parseFloat(e.target.value)})}
+                            onWheel={(e) => e.currentTarget.blur()}
+                            onChange={(e) => setFormData({...formData, quantity: parseNonNegativeInput(e) as any})}
                             className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-lg font-black text-slate-800 outline-none focus:border-amber-500 transition-all tabular-nums"
                             placeholder="0.00"
                         />

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Modal from '../common/Modal';
 import type { Material, PurchasePayload } from '../../types/material';
+import { parseNonNegativeInput } from '../../utils/numberInput';
 import { materialService } from '../../services/materialService';
 import toast from 'react-hot-toast';
 
@@ -14,6 +15,7 @@ interface Props {
 const PurchaseModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }) => {
     const [formData, setFormData] = useState<PurchasePayload>({
         quantity: 0,
+        rate: material?.purchase_rate || 0,
         amount_paid: 0,
         project_id: material?.project_id || 1,
         issue_type: 'SITE'
@@ -21,7 +23,8 @@ const PurchaseModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }
 
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const expectedCost = formData.quantity * (material?.purchase_rate || 0);
+    const effectiveRate = Number(formData.rate || material?.purchase_rate || 0);
+    const expectedCost = Number(formData.quantity || 0) * effectiveRate;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -29,7 +32,13 @@ const PurchaseModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }
         
         setIsSubmitting(true);
         try {
-            const updated = await materialService.addPurchase(material.id, formData);
+            const updated = await materialService.recordPurchase(material.id, {
+                ...formData,
+                quantity: Number(formData.quantity || 0),
+                rate: effectiveRate,
+                amount_paid: Number(formData.amount_paid || 0),
+                project_id: material.project_id || formData.project_id,
+            });
             toast.success('Inventory replenished successfully');
             onSuccess(updated);
             onClose();
@@ -77,7 +86,8 @@ const PurchaseModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }
                             <input 
                                 type="number" 
                                 value={formData.quantity}
-                                onChange={(e) => setFormData({...formData, quantity: parseFloat(e.target.value)})}
+                                onWheel={(e) => e.currentTarget.blur()}
+                                onChange={(e) => setFormData({...formData, quantity: parseNonNegativeInput(e) as any})}
                                 className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-black text-slate-800 outline-none focus:border-emerald-500 transition-all tabular-nums"
                                 placeholder="0.00"
                             />
@@ -87,7 +97,8 @@ const PurchaseModal: React.FC<Props> = ({ isOpen, onClose, material, onSuccess }
                             <input 
                                 type="number" 
                                 value={formData.amount_paid}
-                                onChange={(e) => setFormData({...formData, amount_paid: parseFloat(e.target.value)})}
+                                onWheel={(e) => e.currentTarget.blur()}
+                                onChange={(e) => setFormData({...formData, amount_paid: parseNonNegativeInput(e) as any})}
                                 className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-black text-slate-800 outline-none focus:border-emerald-500 transition-all tabular-nums"
                                 placeholder="0.00"
                             />

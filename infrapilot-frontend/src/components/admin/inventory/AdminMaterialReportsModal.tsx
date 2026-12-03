@@ -74,26 +74,104 @@ const extractApiRows = (raw: any): any[] => {
   return [];
 };
 
-const formatObjectCell = (val: any, maskPrices: boolean): string => {
+const AUDIT_ACRONYMS = new Set(["GRN", "PO", "MIN", "DSR", "QC", "OTP", "WAC", "FIFO"]);
+
+const formatEnumLabel = (raw: any): string => {
+  if (raw === null || raw === undefined || raw === "") return "—";
+  const str = String(raw).trim();
+  const explicitMap: Record<string, string> = {
+    INWARD_GRN: "Inward GRN",
+    PURCHASE_ORDER: "Purchase Order",
+    DAILY_STOCK: "Daily Stock",
+    OUTWARD_MIN: "Outward MIN",
+    GRN_QC_POSTED: "GRN QC Posted",
+    GRN_CREATED: "GRN Created",
+    GRN_CANCELLED: "GRN Cancelled",
+    PO_APPROVED: "PO Approved",
+    PO_CREATED: "PO Created",
+    PO_CANCELLED: "PO Cancelled",
+    DSR_REVIEWED: "DSR Reviewed",
+    DSR_RECORDED: "DSR Recorded",
+    DSR_RECOUNTED: "DSR Recounted",
+    MIN_ISSUED: "MIN Issued",
+    MIN_RETURNED: "MIN Returned",
+  };
+  const upper = str.toUpperCase();
+  if (explicitMap[upper]) return explicitMap[upper];
+  return str
+    .replace(/_/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => {
+      const u = w.toUpperCase();
+      if (AUDIT_ACRONYMS.has(u)) return u;
+      return u.charAt(0) + u.slice(1).toLowerCase();
+    })
+    .join(" ");
+};
+
+const formatCleanTimestamp = (raw: string): string => {
+  const trimmed = raw.trim();
+  const normalized = trimmed.replace(/(\.\d{3})\d+/, "$1");
+  const dt = new Date(normalized);
+  if (!isNaN(dt.getTime())) {
+    return dt.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    });
+  }
+  return trimmed.replace("T", " ").replace(/\.\d+/, "");
+};
+
+const formatObjectCell = (
+  val: any,
+  maskPrices: boolean,
+  invMatMap: Record<number, string> = {},
+  masterMatMap: Record<number, string> = {}
+): string => {
   if (Array.isArray(val)) {
     if (val.length === 0) return "—";
     return val
       .map((item) => {
         if (item === null || item === undefined) return "";
         if (typeof item !== "object") return String(item);
-        const name = item.material_name || item.item_name || item.name || item.description;
-        if (name) {
-          const parts: string[] = [];
-          const ord = item.ordered_quantity ?? item.ordered_qty;
-          const rec = item.received_quantity ?? item.received_qty;
-          const pend = item.pending_quantity ?? item.pending_balance_qty;
-          if (ord !== undefined) parts.push(`Ord: ${ord}`);
-          if (rec !== undefined) parts.push(`Rec: ${rec}`);
-          if (pend !== undefined) parts.push(`Pend: ${pend}`);
-          if (item.quantity !== undefined && ord === undefined) parts.push(`Qty: ${item.quantity}`);
-          if (item.rate !== undefined) parts.push(`Rate: ${formatValuationCurrency(Number(item.rate), maskPrices)}`);
-          if (item.status) parts.push(String(item.status));
-          return parts.length > 0 ? `${name} (${parts.join(", ")})` : String(name);
+        const name =
+          item.material_name ||
+          item.item_name ||
+          item.name ||
+          item.description ||
+          invMatMap[Number(item.material_id || 0)] ||
+          masterMatMap[Number(item.material_master_id || 0)];
+
+        const rec = item.received_quantity ?? item.received_qty;
+        const acc = item.accepted_quantity ?? item.accepted_qty;
+        const rej = item.rejected_quantity ?? item.rejected_qty;
+        const ord = item.ordered_quantity ?? item.ordered_qty;
+        const pend = item.pending_quantity ?? item.pending_balance_qty;
+        const qcRem = item.qc_remarks;
+
+        const parts: string[] = [];
+        if (ord !== undefined) parts.push(`Ord: ${ord}`);
+        if (rec !== undefined) parts.push(`Rec: ${rec}`);
+        if (acc !== undefined) parts.push(`Acc: ${acc}`);
+        if (rej !== undefined) parts.push(`Rej: ${rej}`);
+        if (pend !== undefined) parts.push(`Pend: ${pend}`);
+        if (item.quantity !== undefined && ord === undefined && rec === undefined) parts.push(`Qty: ${item.quantity}`);
+        if (item.rate !== undefined) parts.push(`Rate: ${formatValuationCurrency(Number(item.rate), maskPrices)}`);
+        if (item.status) parts.push(String(item.status));
+        if (item.status) parts.push(formatEnumLabel(item.status));
+
+        if (name || parts.length > 0 || qcRem) {
+          const prefix = name ? `${name}: ` : "";
+          const stats = parts.join(" | ");
+          const remarkPart = qcRem ? ` — QC: ${qcRem}` : "";
+          return `${prefix}${stats}${remarkPart}`.trim();
         }
         return Object.entries(item)
           .filter(([k, v]) => k !== "id" && !k.endsWith("_id") && v !== null && v !== undefined && v !== "")
@@ -101,7 +179,7 @@ const formatObjectCell = (val: any, maskPrices: boolean): string => {
           .join(", ");
       })
       .filter(Boolean)
-      .join(" | ") || "—";
+      .join("\n") || "—";
   }
   const objName = val.name || val.project_name || val.material_name || val.title;
   if (objName) return String(objName);
@@ -112,10 +190,19 @@ const formatObjectCell = (val: any, maskPrices: boolean): string => {
   return formatted || "—";
 };
 
-const formatCellValue = (key: string, val: any, maskPrices: boolean): string | number => {
+const formatCellValue = (
+  key: string,
+  val: any,
+  maskPrices: boolean,
+  invMatMap: Record<number, string> = {},
+  masterMatMap: Record<number, string> = {}
+): string | number => {
   if (val === null || val === undefined || val === "") return "—";
-  if (typeof val === "object") return formatObjectCell(val, maskPrices);
+  if (typeof val === "object") return formatObjectCell(val, maskPrices, invMatMap, masterMatMap);
   const lowerKey = key.toLowerCase();
+  if (["module", "action", "event_type", "tx_type", "transaction_type", "entity_type"].includes(lowerKey)) {
+    return formatEnumLabel(val);
+  }
   const isMonetary =
     lowerKey.includes("rate") ||
     lowerKey.includes("price") ||
@@ -126,13 +213,11 @@ const formatCellValue = (key: string, val: any, maskPrices: boolean): string | n
   if (isMonetary && typeof val === "number") {
     return formatValuationCurrency(val, maskPrices);
   }
-  const isDateKey = /(?:^|_)(?:date|at|time|timestamp)$/.test(lowerKey);
-  const isIsoDate = typeof val === "string" && /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2})/.test(val.trim());
-  if (isDateKey && isIsoDate) {
-    const dt = new Date(val);
-    if (!isNaN(dt.getTime())) {
-      return dt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-    }
+  const isIsoDateWithT = typeof val === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val.trim());
+  const isDateKey = /(?:^|_)(?:date|at|time|timestamp)$/.test(lowerKey) || lowerKey.includes("time");
+  const isIsoSpaceDate = typeof val === "string" && /^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}/.test(val.trim());
+  if (isIsoDateWithT || (isDateKey && isIsoSpaceDate)) {
+    return formatCleanTimestamp(String(val));
   }
   return typeof val === "boolean" ? (val ? "Yes" : "No") : val;
 };
@@ -246,7 +331,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
         });
         setMasterMaterialMap(map);
       })
-      .catch(() => {});
+      .catch(() => { });
     materialService
       .getCompanyOptions()
       .then((opts) => {
@@ -257,7 +342,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
         });
         setCompanyMap(map);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -376,7 +461,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
               i.delivery_date,
               projectMap[i.receiving_project_id] || "—",
               supplierMap[i.supplier_id] || "—",
-              i.items.map((x) => `${x.material_name} (${x.received_qty})`).join(", "),
+              i.items.map((x) => `${x.material_name}: Rec ${x.received_qty} | Acc ${x.accepted_quantity ?? x.received_qty} | Rej ${x.rejected_quantity ?? 0}${x.qc_remarks ? ` — QC: ${x.qc_remarks}` : ""}`).join("\n"),
               formatValuationCurrency(i.total_amount, maskPrices),
               i.inspection_status,
               i.status,
@@ -475,7 +560,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
               new Date(l.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
               l.material_name,
               projectMap[l.project_id] || "—",
-              l.tx_type,
+              formatEnumLabel(l.tx_type),
               l.ref_no,
               l.in_qty,
               l.out_qty,
@@ -665,7 +750,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
           .filter(Boolean);
         return resolved.length > 0 ? resolved.join(", ") : "—";
       }
-      return formatCellValue(k, val, maskPrices);
+      return formatCellValue(k, val, maskPrices, invMaterialMap, masterMaterialMap);
     };
 
     const filteredApiRows = apiRows.filter((row) => {
@@ -684,9 +769,9 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
         const targetMat = materialFilter.trim().toLowerCase();
         const rowMatName = String(
           row.material_name ||
-            invMaterialMap[Number(row.material_id || 0)] ||
-            masterMaterialMap[Number(row.material_master_id || 0)] ||
-            ""
+          invMaterialMap[Number(row.material_id || 0)] ||
+          masterMaterialMap[Number(row.material_master_id || 0)] ||
+          ""
         )
           .trim()
           .toLowerCase();
@@ -786,11 +871,10 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                 key={rep.key}
                 type="button"
                 onClick={() => setSelectedReport(rep.key)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all ${
-                  selectedReport === rep.key
-                    ? "bg-primary text-white shadow-md shadow-primary/20"
-                    : "hover:bg-white text-slate-700"
-                }`}
+                className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all ${selectedReport === rep.key
+                  ? "bg-primary text-white shadow-md shadow-primary/20"
+                  : "hover:bg-white text-slate-700"
+                  }`}
               >
                 <p className="text-xs font-bold">{rep.title}</p>
                 <p className={`text-[10px] mt-0.5 truncate ${selectedReport === rep.key ? "text-blue-100" : "text-slate-400"}`}>
@@ -951,10 +1035,10 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                             upperVal.includes("OUT") || upperVal === "CANCELLED" || upperVal === "REJECTED" || upperVal.includes("CRITICAL")
                               ? "bg-rose-100 text-rose-700 border-rose-200"
                               : upperVal.includes("LOW") || upperVal.includes("PENDING") || upperVal.includes("VARIANCE") || upperVal.includes("PARTIALLY") || upperVal.includes("UNDER_AUDIT")
-                              ? "bg-amber-100 text-amber-800 border-amber-200"
-                              : upperVal.includes("IN STOCK") || upperVal === "IN_STOCK" || upperVal === "APPROVED" || upperVal === "POSTED" || upperVal === "COMPLETED" || upperVal === "VERIFIED" || upperVal.includes("FULLY") || upperVal.includes("ACCEPTED")
-                              ? "bg-emerald-100 text-emerald-700 border-emerald-200"
-                              : "bg-slate-100 text-slate-700 border-slate-200";
+                                ? "bg-amber-100 text-amber-800 border-amber-200"
+                                : upperVal.includes("IN STOCK") || upperVal === "IN_STOCK" || upperVal === "APPROVED" || upperVal === "POSTED" || upperVal === "COMPLETED" || upperVal === "VERIFIED" || upperVal.includes("FULLY") || upperVal.includes("ACCEPTED")
+                                  ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                                  : "bg-slate-100 text-slate-700 border-slate-200";
                           return (
                             <td key={cIdx} className="px-4 py-2.5">
                               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${badgeCls}`}>
@@ -963,20 +1047,87 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                             </td>
                           );
                         }
-                        return (
-                          <td key={cIdx} className="px-4 py-2.5 text-slate-700 font-medium">{textVal}</td>
-                        );
+                        if ((colName === "ITEMS" || colName === "LINE ITEMS") && textVal !== "—") {
+
+                          const itemLines = textVal.split(/\n|\s\|\s(?=[A-Za-z])|(?<=\))\s*,\s*(?=[A-Za-z])/g).map((s) => s.trim()).filter(Boolean);
+                          return (
+
+                              <td key={cIdx} className="px-4 py-2.5 whitespace-normal min-w-[280px] max-w-[420px] align-top">
+                                <div className="space-y-1.5">
+                                  {itemLines.map((line, lIdx) => {
+                                    const [mainPart, qcPart] = line.split(" — QC: ");
+
+
+
+
+
+                                    const parenMatch = mainPart.match(/^(.+?)\s*\(([^)]+)\)\s*$/); const colonIdx = mainPart.indexOf(": ");
+                                    const hasTitle = Boolean(parenMatch) || (colonIdx > 0 && !/^(Ord|Rec|Acc|Rej|Pend|Qty|Rate)/i.test(mainPart));
+                                    const titleText = parenMatch ? parenMatch[1].trim() : hasTitle ? mainPart.slice(0, colonIdx).trim() : "";
+                                    const statsRaw = parenMatch ? parenMatch[2].trim() : hasTitle ? mainPart.slice(colonIdx + 2).trim() : mainPart;
+                                    const rawTokens = statsRaw.split(/\s*\|\s*|\s*,\s*/).map((t) => t.trim()).filter(Boolean); const statusChipRe = /^(PENDING|PARTIALLY_RECEIVED|PARTIALLY RECEIVED|FULLY_RECEIVED|FULLY RECEIVED|RECEIVED|COMPLETED|APPROVED|CANCELLED|REJECTED|DRAFT|POSTED)$/i; const statusToken = rawTokens.find((t) => statusChipRe.test(t)); const statusLabel = statusToken ? formatEnumLabel(statusToken) : ""; const chips = rawTokens.filter((t) => t !== statusToken);
+                                    return (
+                                      <div key={lIdx} className="p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] leading-snug">
+
+
+                                      {(titleText || statusLabel) && (
+                                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                                            {titleText ? <p className="font-bold text-slate-800 break-words">{titleText}</p> : <span />}
+                                            {statusLabel && (
+                                              <span className={`shrink-0 px-2 py-0.5 rounded-full border font-bold text-[10px] uppercase ${/CANCEL|REJECT/i.test(statusLabel) ? "bg-rose-100 text-rose-700 border-rose-200" : /FULLY|APPROV|COMPLET|POST|RECEIV/i.test(statusLabel) && !/PARTIALLY/i.test(statusLabel) ? "bg-emerald-100 text-emerald-700 border-emerald-200" : "bg-amber-100 text-amber-800 border-amber-200"}`}>
+                                                {statusLabel}
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {chips.map((ch, chIdx) => {
+                                            const u = ch.toUpperCase();
+                                            const chipCls = u.startsWith("ACC")
+                                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                              : u.startsWith("REJ")
+                                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                : u.startsWith("REC")
+                                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+
+                                                : u.startsWith("PEND")
+                                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                                          : u.startsWith("RATE")
+                                          ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                          : "bg-white text-slate-700 border-slate-200";
+                                          return (
+                                          <span key={chIdx} className={`px-1.5 py-0.5 rounded border font-bold text-[10px] ${chipCls}`}>
+                                            {ch}
+                                          </span>
+                                          );
+                                        })}
+                                        </div>
+                                        {qcPart && (
+                                          <p className="text-[10px] text-slate-600 mt-1 font-medium break-words">
+                                            <span className="font-bold text-slate-700">QC Remarks:</span> {qcPart}
+                                          </p>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                              );
+                        }
+                              return (
+                              <td key={cIdx} className="px-4 py-2.5 text-slate-700 font-medium">{textVal}</td>
+                              );
                       })}
-                    </tr>
-                  ))}
-                  {reportPayload.rows.length === 0 && (
-                    <tr>
-                      <td colSpan={Math.max(1, reportPayload.columns.length)} className="py-12 text-center text-slate-400 font-bold">
-                        No records match the current report filters.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
+                            </tr>
+                          ))}
+                      {reportPayload.rows.length === 0 && (
+                        <tr>
+                          <td colSpan={Math.max(1, reportPayload.columns.length)} className="py-12 text-center text-slate-400 font-bold">
+                            No records match the current report filters.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
               </table>
             </div>
           </div>

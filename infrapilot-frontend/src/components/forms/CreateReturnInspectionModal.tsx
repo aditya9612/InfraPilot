@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
 import type { ReturnInspectionRequest } from '../../services/equipmentService';
@@ -30,6 +30,19 @@ const CreateReturnInspectionModal: React.FC<CreateReturnInspectionModalProps> = 
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        if (isOpen) {
+            setFormData({
+                inspection_date: new Date().toISOString().split('T')[0],
+                condition: 'GOOD',
+                damage_description: '',
+                repair_cost: 0,
+                remarks: '',
+            });
+            setErrors({});
+        }
+    }, [isOpen, rentalItem?.id]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -118,9 +131,13 @@ const CreateReturnInspectionModal: React.FC<CreateReturnInspectionModalProps> = 
         >
             <form id="create-inspection-form" onSubmit={handleSubmit} className="space-y-6">
 
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex justify-end items-center mb-6">
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/70 flex flex-wrap justify-between items-center gap-4 mb-2">
+                    <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Rental ID (rental_id)</p>
+                        <p className="text-sm font-bold text-primary font-mono">#{rentalItem?.id}</p>
+                    </div>
                     <div className="text-right">
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Equipment</p>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Equipment (ID: {rentalItem?.equipment_id})</p>
                         <p className="text-sm font-bold text-slate-700">{equipmentName || `#${rentalItem?.equipment_id}`}</p>
                     </div>
                 </div>

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import type { PurchaseOrder, Supplier, Material } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 import { boqService } from "../../../services/boqService";
 import { masterService } from "../../../services/masterService";
 import { Plus, Trash2, X, AlertTriangle } from "lucide-react";
@@ -504,7 +505,8 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
                           step="any"
                           required
                           value={row.quantity}
-                          onChange={(e) => updateRow(idx, { quantity: Math.max(0, Number(e.target.value)) })}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => updateRow(idx, { quantity: parseNonNegativeInput(e) as any })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
                         />
                       </td>
@@ -517,7 +519,8 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
                           step="any"
                           required
                           value={row.rate}
-                          onChange={(e) => updateRow(idx, { rate: Math.max(0, Number(e.target.value)) })}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => updateRow(idx, { rate: parseNonNegativeInput(e) as any })}
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
                         />
                       </td>

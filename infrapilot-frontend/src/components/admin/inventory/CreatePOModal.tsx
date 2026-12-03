@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import type { Material, Supplier, POCreate, POLineItem } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 import { boqService } from "../../../services/boqService";
 import { materialService } from "../../../services/materialService";
 import { masterService } from "../../../services/masterService";
@@ -727,8 +728,9 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                           step="any"
                           placeholder="Qty"
                           value={row.quantity}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
-                            const nextVal = e.target.value === "" ? "" : Math.max(0, Number(e.target.value));
+                            const nextVal = parseNonNegativeInput(e);
                             updateRow(idx, { quantity: nextVal });
                             if (nextVal !== "" && Number(nextVal) > 0) clearRowFieldErrors(idx, ["quantity"]);
                           }}
@@ -751,8 +753,9 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                           step="any"
                           placeholder="Rate"
                           value={row.rate}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
-                            const nextVal = e.target.value === "" ? "" : Math.max(0, Number(e.target.value));
+                            const nextVal = parseNonNegativeInput(e);
                             updateRow(idx, { rate: nextVal });
                             if (nextVal !== "" && Number(nextVal) >= 0) clearRowFieldErrors(idx, ["rate"]);
                           }}

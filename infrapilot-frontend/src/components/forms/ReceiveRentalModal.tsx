@@ -32,34 +32,30 @@ const ReceiveRentalModal: React.FC<ReceiveRentalModalProps> = ({
     });
     const [newErrors, setNewErrors] = useState<Record<string, string>>({});
 
-    // Auto-select equipment when modal opens or equipmentList / selectedPurchase changes
+    // Initialize Primary (NEW / Option C) vs Legacy mode based on linked asset_id
     useEffect(() => {
         if (!isOpen) return;
 
         setNewErrors({});
         setLegacyError('');
 
-        // Find equipment matching purchase's asset_id or purchase's equipment name
-        let matchedEq = null;
-        if (selectedPurchase?.asset_id) {
-            matchedEq = equipmentList.find(eq => eq.id === selectedPurchase.asset_id);
-        }
-        if (!matchedEq && selectedPurchase?.equipment_name) {
-            matchedEq = equipmentList.find(eq => (eq.equipment_name || '').toLowerCase() === (selectedPurchase.equipment_name || '').toLowerCase());
-        }
-        if (!matchedEq && equipmentList.length > 0) {
-            matchedEq = equipmentList[0];
-        }
+        const linkedAssetId = selectedPurchase?.asset_id ? Number(selectedPurchase.asset_id) : null;
+        const matchedEq = linkedAssetId
+            ? equipmentList.find(eq => Number(eq.id) === linkedAssetId)
+            : null;
 
-        if (matchedEq) {
-            setSelectedEqId(matchedEq.id);
-            setEquipmentId(matchedEq.id);
+        if (linkedAssetId) {
+            setMode('LEGACY');
+            setEquipmentId(linkedAssetId);
+            setSelectedEqId(matchedEq ? matchedEq.id : '');
             setFormData({
-                equipment_name: matchedEq.equipment_name || '',
-                equipment_code: matchedEq.equipment_code || '',
+                equipment_name: matchedEq?.equipment_name || selectedPurchase?.equipment_name || '',
+                equipment_code: matchedEq?.equipment_code || '',
                 condition: 'GOOD'
             });
+            setIsManualEntry(false);
         } else {
+            setMode('NEW');
             setSelectedEqId('');
             setEquipmentId('');
             setFormData({
@@ -67,8 +63,8 @@ const ReceiveRentalModal: React.FC<ReceiveRentalModalProps> = ({
                 equipment_code: '',
                 condition: 'GOOD'
             });
+            setIsManualEntry(true);
         }
-        setIsManualEntry(false);
     }, [isOpen, selectedPurchase, equipmentList]);
 
     const handleSelectEquipmentForNew = (val: any) => {
@@ -167,6 +163,17 @@ const ReceiveRentalModal: React.FC<ReceiveRentalModalProps> = ({
             footer={modalFooter}
             maxWidth="max-w-md"
         >
+            {selectedPurchase && (
+                <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
+                    <div>
+                        <span className="font-bold text-slate-800">PO-{selectedPurchase.id}</span>
+                        <span className="text-slate-400 mx-1.5">•</span>
+                        <span className="text-slate-600 font-medium">{selectedPurchase.vendor_name || 'Vendor'}</span>
+                    </div>
+                    <span className="font-mono text-[11px] font-bold text-slate-500">INV: {selectedPurchase.invoice_number || 'N/A'}</span>
+                </div>
+            )}
+
             <div className="flex bg-slate-100 p-1 rounded-xl mb-6 shadow-inner">
                 <button
                     className={`flex-1 py-2.5 text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition-all duration-200 ${mode === 'NEW' ? 'bg-white shadow-sm text-primary ring-1 ring-black/5' : 'text-slate-500 hover:text-slate-700'}`}

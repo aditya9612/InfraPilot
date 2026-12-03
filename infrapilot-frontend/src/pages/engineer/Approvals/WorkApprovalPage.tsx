@@ -505,7 +505,8 @@ const WorkApprovalPage = () => {
     const stats = {
         total: baseFilteredApprovals.length,
         cleared: baseFilteredApprovals.filter(a => a.status === "Approved").length,
-        pending: baseFilteredApprovals.filter(a => a.status !== "Approved").length,
+        pending: baseFilteredApprovals.filter(a => { const s = (a.status || "").toLowerCase(); return s === "pending" || s === "hold"; }).length,
+        rejected: baseFilteredApprovals.filter(a => (a.status || "").toLowerCase() === "rejected").length,
         clearanceRate: `${baseFilteredApprovals.length > 0 ? Math.round((baseFilteredApprovals.filter(a => a.status === "Approved").length / baseFilteredApprovals.length) * 100) : 0}%`
     };
 
@@ -560,7 +561,7 @@ const WorkApprovalPage = () => {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
                     {[
                         {
                             title: "Total Logs",
@@ -577,11 +578,22 @@ const WorkApprovalPage = () => {
                             status: "Approved",
                         },
                         {
-                            title: "Pending/ Reject",
+                            title: "Pending",
                             value: stats.pending.toString(),
                             sub: "Awaiting Clearance",
+                            accent: "text-amber-500",
+                            status: "Pending",
+                        },
+                        {
+                            title: "Rejected",
+                            value: stats.rejected.toString(),
+                            sub: "Declined Logs",
                             accent: "text-rose-500",
-                            status: "Pending/Reject",
+                            status: "Reject",
+
+
+
+
                         },
                         {
                             title: "Clearance Rate",

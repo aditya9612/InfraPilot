@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { Calendar, AlertTriangle, X } from "lucide-react";
 import { materialService } from "../../../services/materialService";
 import type { Material, DailyStockRecord, InwardReceipt, OutwardIssue } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 interface CreateDailyStockModalProps {
   isOpen: boolean;
@@ -221,7 +222,8 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                 required
                 placeholder="Enter physical count"
                 value={physicalCount}
-                onChange={(e) => setPhysicalCount(e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setPhysicalCount(parseNonNegativeInput(e))}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
               />
             </div>

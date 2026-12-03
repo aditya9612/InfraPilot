@@ -5,6 +5,7 @@ import { boqService } from "../../../services/boqService";
 import { contractorService } from "../../../services/contractorService";
 import { workOrderService, type WorkOrder } from "../../../services/workOrderService";
 import type { Material, OutwardIssue, OutwardReturnPayload } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 interface ReturnMaterialModalProps {
   isOpen: boolean;
@@ -37,7 +38,7 @@ const ReturnMaterialModal: React.FC<ReturnMaterialModalProps> = ({
   const [projectId, setProjectId] = useState<number>(0);
   const [materialId, setMaterialId] = useState<number>(0);
   const [parentIssueId, setParentIssueId] = useState<number>(0);
-  const [quantity, setQuantity] = useState<number>(1);
+  const [quantity, setQuantity] = useState<number | "">(1);
   const [workOrderId, setWorkOrderId] = useState<number>(0);
   const [contractorId, setContractorId] = useState<number>(0);
   const [boqItemId, setBoqItemId] = useState<number>(0);
@@ -308,7 +309,8 @@ const ReturnMaterialModal: React.FC<ReturnMaterialModalProps> = ({
                 step="any"
                 required
                 value={quantity}
-                onChange={(e) => setQuantity(Math.max(0, Number(e.target.value)))}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setQuantity(parseNonNegativeInput(e))}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
               />
             </div>

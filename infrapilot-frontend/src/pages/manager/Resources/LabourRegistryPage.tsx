@@ -55,7 +55,7 @@ export const calculateTotalHours = (inTime?: string | null, outTime?: string | n
 };
 
 const LabourRegistryPage = () => {
-    const { selectedProjectId, isLoading: isProjectLoading, selectedProject } = useProject();
+    const { selectedProjectId, isLoading: isProjectLoading, selectedProject, assignedProjects } = useProject();
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useState<TabType>("Registry");
     const [laborers, setLaborers] = useState<LabourItem[]>([]);
@@ -274,20 +274,84 @@ const LabourRegistryPage = () => {
                 total_labour: prev.total_labour || allLabourers.length
             }));
 
-            const data = await labourService.getAttendanceList(projectId, fromDate, toDate);
+            const [data, usersRes, membersRes] = await Promise.all([
+                labourService.getAttendanceList(projectId, fromDate, toDate),
+                userService.getAllUsers(200, 0).catch(() => ({ items: [] })),
+                projectService.getProjectMembers(Number(projectId)).catch(() => [])
+            ]);
+            const allUsers: any[] = Array.isArray(usersRes) ? usersRes : (usersRes?.items || (usersRes as any)?.data || []);
+            const projectMembers: any[] = Array.isArray(membersRes) ? membersRes : (membersRes?.items || []);
             const attendances = data.items || [];
+
+            const resolveWorkerName = (att: any) => {
+                if (att?.labour_name && att.labour_name !== "Unknown Worker" && att.labour_name !== "Unknown") {
+                    return att.labour_name;
+                }
+                const targetIds = [att?.labour_id, att?.user_id].filter((v) => v !== undefined && v !== null).map(Number);
+                const fromLabour = allLabourers.find((l: any) => targetIds.includes(Number(l.id)) || (l.user_id && targetIds.includes(Number(l.user_id))));
+                if (fromLabour?.labour_name && fromLabour.labour_name !== "Unknown") return fromLabour.labour_name;
+                const fromMember = projectMembers.find((m: any) => targetIds.includes(Number(m.user_id || m.id)));
+                if (fromMember) return fromMember.full_name || fromMember.name || fromMember.labour_name || fromMember.username || "Unknown Worker";
+                const fromUsers = allUsers.find((u: any) => targetIds.includes(Number(u.user_id || u.id)));
+                if (fromUsers) return fromUsers.full_name || fromUsers.name || fromUsers.username || "Unknown Worker";
+                const fromSe = siteEngineers.find((se: any) => targetIds.includes(Number(se.user_id || se.id)));
+                if (fromSe) return fromSe.full_name || fromSe.name || "Unknown Worker";
+                return att?.name || "Unknown Worker";
+            };
+
+            const resolveProjName = (pid?: number | string | null) => {
+                const numPid = Number(pid || projectId || 0);
+                const found = assignedProjects.find((p: any) => Number(p.id) === numPid);
+                return found?.project_name || (found as any)?.name || selectedProject?.project_name || (selectedProject as any)?.name || (numPid ? `Project #${numPid}` : "—");
+            };
+
+            const matchedAttendanceKeys = new Set<any>();
             const enriched = allLabourers.map((lab: any) => {
-                const att = attendances.find((a: any) => Number(a.labour_id) === Number(lab.id));
-                if (att) return { ...lab, ...att, labour_name: lab.labour_name || att.labour_name, contractor_name: lab.contractor_name || att.contractor_name };
-                return { ...lab, labour_id: lab.id, attendance_date: fromDate, status: "absent", in_time: null, out_time: null };
+                const att = attendances.find((a: any) =>
+                    Number(a.labour_id) === Number(lab.id) ||
+                    (lab.user_id && Number(a.user_id) === Number(lab.user_id)) ||
+                    Number(a.user_id) === Number(lab.id)
+                );
+                if (att) {
+                    matchedAttendanceKeys.add(att);
+                    const safeName = (lab.labour_name && lab.labour_name !== "Unknown") ? lab.labour_name : resolveWorkerName(att);
+                    return {
+                        ...lab,
+                        ...att,
+                        labour_name: safeName,
+                        contractor_name: lab.contractor_name || att.contractor_name,
+                        project_name: att.project_name || resolveProjName(att.project_id || lab.project_id),
+                    };
+                }
+                return {
+                    ...lab,
+                    labour_id: lab.id,
+                    attendance_date: fromDate,
+                    status: "absent",
+                    in_time: null,
+                    out_time: null,
+                    project_name: resolveProjName(lab.project_id),
+                };
             });
+
             attendances.forEach((att: any) => {
-                if (!enriched.find((e: any) => Number(e.labour_id) === Number(att.labour_id))) enriched.push(att);
+                if (!matchedAttendanceKeys.has(att)) {
+                    const resolvedName = resolveWorkerName(att);
+                    const matchedUser = [...projectMembers, ...allUsers, ...siteEngineers].find(
+                        (u: any) => Number(u.user_id || u.id) === Number(att.user_id || att.labour_id)
+                    );
+                    enriched.push({
+                        ...att,
+                        labour_name: resolvedName,
+                        department: att.department || matchedUser?.role || matchedUser?.skill_type || "General",
+                        project_name: att.project_name || resolveProjName(att.project_id),
+                    });
+                }
             });
             setAttendanceRecords(enriched);
         } catch { toast.error("Failed to sync attendance"); }
         finally { setIsLoading(false); }
-    }, [projectId, empDurationFilter]);
+    }, [projectId, empDurationFilter, assignedProjects, selectedProject]);
 
     const fetchPayrollData = useCallback(async () => {
         if (!projectId) return;
@@ -603,15 +667,16 @@ const LabourRegistryPage = () => {
                     <thead className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
                         <tr>
                             <th className="px-6 py-4">Date</th><th className="px-6 py-4">Labour Name</th>
+                            <th className="px-6 py-4">Project Name</th>
                             <th className="px-6 py-4">Department</th>
                             <th className="px-6 py-4 text-center">Check In</th><th className="px-6 py-4 text-center">Check Out</th>
-                            <th className="px-6 py-4 text-center">Hours</th><th className="px-6 py-4">Location</th>
+                            <th className="px-6 py-4 text-center">Hours</th><th className="px-6 py-4 text-center">Overtime Hours</th><th className="px-6 py-4">Location</th>
                             <th className="px-6 py-4">Status</th><th className="px-6 py-4 text-center">Actions</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                        {isLoading ? <tr><td colSpan={10} className="p-10 text-center text-slate-400">Syncing attendance...</td></tr>
-                            : filteredAttendance.length === 0 ? <tr><td colSpan={10} className="p-10 text-center text-slate-400">No attendance records found</td></tr>
+                        {isLoading ? <tr><td colSpan={11} className="p-10 text-center text-slate-400">Syncing attendance...</td></tr>
+                            : filteredAttendance.length === 0 ? <tr><td colSpan={11} className="p-10 text-center text-slate-400">No attendance records found</td></tr>
                                 : filteredAttendance.map((lab, idx) => (
                                     <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
                                         <td className="px-6 py-4"><span className="text-xs font-bold text-slate-800">{lab.attendance_date || "N/A"}</span></td>
@@ -620,6 +685,11 @@ const LabourRegistryPage = () => {
                                                 <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">{(lab.labour_name || "U").charAt(0).toUpperCase()}</div>
                                                 <span className="text-xs font-bold text-slate-800 truncate max-w-[150px]">{lab.labour_name || "Unknown"}</span>
                                             </div>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <span className="text-xs font-semibold text-slate-700">
+                                                {lab.project_name || assignedProjects.find((p: any) => Number(p.id) === Number(lab.project_id || projectId))?.project_name || selectedProject?.project_name || (selectedProject as any)?.name || "—"}
+                                            </span>
                                         </td>
                                         <td className="px-6 py-4"><span className="px-3 py-1 border border-slate-200 rounded-full text-[10px] font-bold text-slate-600">{lab.department || lab.skill_type || "—"}</span></td>
                                         <td className="px-6 py-4 text-center">
@@ -640,8 +710,18 @@ const LabourRegistryPage = () => {
                                         </td>
                                         <td className="px-6 py-4 text-center">
                                             <span className="text-xs font-bold text-slate-800">
-                                                {(() => { const c = calculateTotalHours(lab.in_time, lab.out_time); return c ? `${c}/8 hr` : lab.working_hours ? `${lab.working_hours}/8 hr` : "-"; })()}
+                                                {(() => { const c = calculateTotalHours(lab.in_time, lab.out_time); return c ? `${c}/8 hr` : lab.working_hours != null ? `${lab.working_hours}/8 hr` : "-"; })()}
                                             </span>
+                                        </td>
+                                        <td className="px-6 py-4 text-center">
+                                            {(() => {
+                                                const ot = Number(lab.overtime_hours ?? lab.ot_hours ?? 0);
+                                                return (
+                                                    <span className={`text-xs font-bold tabular-nums ${ot > 0 ? "text-amber-600" : "text-slate-500"}`}>
+                                                        {lab.overtime_hours != null || lab.ot_hours != null ? `${ot} hr` : "0 hr"}
+                                                    </span>
+                                                );
+                                            })()}
                                         </td>
                                         <td className="px-6 py-4">
                                             <span className="text-[10px] font-bold text-blue-500 flex items-center gap-1 cursor-pointer hover:underline" onClick={() => { setSelectedLocationLabour(lab); setIsLocationModalOpen(true); }}>

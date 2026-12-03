@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Truck, FileText, ShieldAlert, X, CheckCircle2, ClipboardCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import type { InwardReceipt, Material } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 interface ViewInwardModalProps {
   isOpen: boolean;
@@ -33,7 +34,7 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
 }) => {
   const [qcMode, setQcMode] = useState(false);
   const [qcInputs, setQcInputs] = useState<
-    Array<{ item_id: number; material_name: string; unit: string; received_qty: number; accepted_quantity: number; rejected_quantity: number; qc_remarks: string }>
+    Array<{ item_id: number; material_name: string; unit: string; received_qty: number; accepted_quantity: number | ""; rejected_quantity: number | ""; qc_remarks: string }>
   >([]);
   const [qcSubmitting, setQcSubmitting] = useState(false);
 
@@ -78,11 +79,13 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
     e.preventDefault();
     if (!onQcPost) return;
     for (const q of qcInputs) {
-      if (q.accepted_quantity < 0 || q.rejected_quantity < 0) {
+      const acc = q.accepted_quantity === "" ? 0 : Number(q.accepted_quantity);
+      const rej = q.rejected_quantity === "" ? 0 : Number(q.rejected_quantity);
+      if (acc < 0 || rej < 0) {
         toast.error("Accepted and rejected quantities cannot be negative.");
         return;
       }
-      if (q.accepted_quantity + q.rejected_quantity > q.received_qty) {
+      if (acc + rej > q.received_qty) {
         toast.error(`Accepted + Rejected cannot exceed Received Qty for ${q.material_name}.`);
         return;
       }
@@ -94,8 +97,8 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
         receipt.id,
         qcInputs.map((q) => ({
           item_id: q.item_id,
-          accepted_quantity: Number(q.accepted_quantity),
-          rejected_quantity: Number(q.rejected_quantity),
+          accepted_quantity: Number(q.accepted_quantity || 0),
+          rejected_quantity: Number(q.rejected_quantity || 0),
           qc_remarks: q.qc_remarks.trim() || null,
         }))
       );
@@ -238,15 +241,17 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
                                 step="any"
                                 required
                                 value={q.accepted_quantity}
+                                onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
-                                  const acc = Math.max(0, Number(e.target.value));
+                                  const accVal = parseNonNegativeInput(e);
+                                  const accNum = accVal === "" ? 0 : accVal;
                                   setQcInputs((prev) =>
                                     prev.map((row, i) =>
                                       i === idx
                                         ? {
                                             ...row,
-                                            accepted_quantity: acc,
-                                            rejected_quantity: Math.max(0, row.received_qty - acc),
+                                            accepted_quantity: accVal,
+                                            rejected_quantity: Math.max(0, row.received_qty - accNum),
                                           }
                                         : row
                                     )
@@ -265,15 +270,17 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
                                 step="any"
                                 required
                                 value={q.rejected_quantity}
+                                onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
-                                  const rej = Math.max(0, Number(e.target.value));
+                                  const rejVal = parseNonNegativeInput(e);
+                                  const rejNum = rejVal === "" ? 0 : rejVal;
                                   setQcInputs((prev) =>
                                     prev.map((row, i) =>
                                       i === idx
                                         ? {
                                             ...row,
-                                            rejected_quantity: rej,
-                                            accepted_quantity: Math.max(0, row.received_qty - rej),
+                                            rejected_quantity: rejVal,
+                                            accepted_quantity: Math.max(0, row.received_qty - rejNum),
                                           }
                                         : row
                                     )

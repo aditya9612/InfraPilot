@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { RotateCcw, X, AlertTriangle } from "lucide-react";
 import type { InventoryLog } from "../../../types/material";
+import { sanitizeStringNumberChange } from "../../../utils/numberInput";
 
 interface AdminUsageReverseModalProps {
   isOpen: boolean;
@@ -107,7 +108,8 @@ const AdminUsageReverseModal: React.FC<AdminUsageReverseModalProps> = ({
               min="0.001"
               max={maxQty > 0 ? maxQty : undefined}
               value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              onWheel={(e) => e.currentTarget.blur()}
+              onChange={(e) => setQuantity(sanitizeStringNumberChange(e))}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               required
             />

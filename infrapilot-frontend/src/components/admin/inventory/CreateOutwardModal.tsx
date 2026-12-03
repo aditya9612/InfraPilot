@@ -5,6 +5,7 @@ import { boqService } from "../../../services/boqService";
 import { contractorService } from "../../../services/contractorService";
 import { workOrderService, type WorkOrder } from "../../../services/workOrderService";
 import type { Material, CreateOutwardPayload } from "../../../types/material";
+import { parseNonNegativeInput } from "../../../utils/numberInput";
 
 interface CreateOutwardModalProps {
   isOpen: boolean;
@@ -317,7 +318,8 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                 required
                 placeholder="Enter quantity"
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setQuantity(parseNonNegativeInput(e))}
                 className={`w-full px-3 py-2.5 bg-slate-50 border rounded-xl text-sm font-bold outline-none ${isOverStock ? "border-rose-400 text-rose-700" : "border-slate-200 text-slate-800"}`}
               />
             </div>

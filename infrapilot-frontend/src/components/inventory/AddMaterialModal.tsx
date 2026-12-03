@@ -101,7 +101,7 @@ export default function AddMaterialModal({
       name === "payment_given" ||
       name === "minimum_stock_level"
     ) {
-      value = value.replace(/[^\d]/g, "");
+      value = value.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
     }
     setFormData((prev) => ({
       ...prev,
