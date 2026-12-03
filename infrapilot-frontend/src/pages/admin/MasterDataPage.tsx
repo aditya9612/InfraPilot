@@ -329,7 +329,7 @@ const MasterDataPage = () => {
               }}
               className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all"
             >
-              {activeTab === 'All' ? '+ New Entry' : `+ Create ${activeTab}`}
+              {activeTab === 'All' ? '+ New Entry' : activeTab === 'Material' ? '+ Create Material Master' : `+ Create ${activeTab}`}
             </button>
           </div>
         </div>

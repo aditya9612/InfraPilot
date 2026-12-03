@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { FileSpreadsheet, FileText, X, BarChart3, RefreshCw, Cloud, Database } from "lucide-react";
+import { FileSpreadsheet, FileText, X, BarChart3, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 import { formatApiError } from "../../../utils/apiError";
 import type {
@@ -14,6 +14,7 @@ import type {
 import { materialService } from "../../../services/materialService";
 import { masterService } from "../../../services/masterService";
 import { computeMaterialValuation, formatValuationCurrency } from "../../../utils/stockValuationUtils";
+import { CustomSelect } from "../../common/CustomDropdown";
 
 export type AdminReportKey =
   | "overall_stock"
@@ -73,9 +74,47 @@ const extractApiRows = (raw: any): any[] => {
   return [];
 };
 
+const formatObjectCell = (val: any, maskPrices: boolean): string => {
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "—";
+    return val
+      .map((item) => {
+        if (item === null || item === undefined) return "";
+        if (typeof item !== "object") return String(item);
+        const name = item.material_name || item.item_name || item.name || item.description;
+        if (name) {
+          const parts: string[] = [];
+          const ord = item.ordered_quantity ?? item.ordered_qty;
+          const rec = item.received_quantity ?? item.received_qty;
+          const pend = item.pending_quantity ?? item.pending_balance_qty;
+          if (ord !== undefined) parts.push(`Ord: ${ord}`);
+          if (rec !== undefined) parts.push(`Rec: ${rec}`);
+          if (pend !== undefined) parts.push(`Pend: ${pend}`);
+          if (item.quantity !== undefined && ord === undefined) parts.push(`Qty: ${item.quantity}`);
+          if (item.rate !== undefined) parts.push(`Rate: ${formatValuationCurrency(Number(item.rate), maskPrices)}`);
+          if (item.status) parts.push(String(item.status));
+          return parts.length > 0 ? `${name} (${parts.join(", ")})` : String(name);
+        }
+        return Object.entries(item)
+          .filter(([k, v]) => k !== "id" && !k.endsWith("_id") && v !== null && v !== undefined && v !== "")
+          .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+          .join(", ");
+      })
+      .filter(Boolean)
+      .join(" | ") || "—";
+  }
+  const objName = val.name || val.project_name || val.material_name || val.title;
+  if (objName) return String(objName);
+  const formatted = Object.entries(val)
+    .filter(([k, v]) => k !== "id" && !k.endsWith("_id") && v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+    .join(", ");
+  return formatted || "—";
+};
+
 const formatCellValue = (key: string, val: any, maskPrices: boolean): string | number => {
   if (val === null || val === undefined || val === "") return "—";
-  if (typeof val === "object") return JSON.stringify(val);
+  if (typeof val === "object") return formatObjectCell(val, maskPrices);
   const lowerKey = key.toLowerCase();
   const isMonetary =
     lowerKey.includes("rate") ||
@@ -87,7 +126,9 @@ const formatCellValue = (key: string, val: any, maskPrices: boolean): string | n
   if (isMonetary && typeof val === "number") {
     return formatValuationCurrency(val, maskPrices);
   }
-  if ((lowerKey.includes("date") || lowerKey.includes("at") || lowerKey.includes("timestamp")) && typeof val === "string" && val.includes("T")) {
+  const isDateKey = /(?:^|_)(?:date|at|time|timestamp)$/.test(lowerKey);
+  const isIsoDate = typeof val === "string" && /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2})/.test(val.trim());
+  if (isDateKey && isIsoDate) {
     const dt = new Date(val);
     if (!isNaN(dt.getTime())) {
       return dt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
@@ -628,6 +669,32 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     };
 
     const filteredApiRows = apiRows.filter((row) => {
+      if (siteFilter !== "all") {
+        const targetSiteName = String(projectMap[Number(siteFilter)] || "").trim().toLowerCase();
+        const rowPid = Number(row.project_id ?? row.receiving_project_id ?? row.site_id ?? 0);
+        const rowSiteName = String(
+          row.project_name || row.receiving_project_name || row.site_name || projectMap[rowPid] || ""
+        )
+          .trim()
+          .toLowerCase();
+        if (rowPid > 0 && rowPid !== Number(siteFilter)) return false;
+        if (rowPid === 0 && targetSiteName && rowSiteName && rowSiteName !== targetSiteName) return false;
+      }
+      if (materialFilter !== "all") {
+        const targetMat = materialFilter.trim().toLowerCase();
+        const rowMatName = String(
+          row.material_name ||
+            invMaterialMap[Number(row.material_id || 0)] ||
+            masterMaterialMap[Number(row.material_master_id || 0)] ||
+            ""
+        )
+          .trim()
+          .toLowerCase();
+        const hasItemMatch =
+          Array.isArray(row.items) &&
+          row.items.some((it: any) => String(it?.material_name || "").trim().toLowerCase() === targetMat);
+        if (!hasItemMatch && rowMatName !== targetMat) return false;
+      }
       if (supplierFilter !== "all") {
         const sid = Number(row.supplier_id || 0);
         const sName = String(row.supplier_name || row.vendor_name || supplierMap[sid] || "").toLowerCase();
@@ -659,61 +726,29 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       rows: finalRows,
       isLiveApi: true,
     };
-  }, [apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, supplierFilter, statusFilter, createdByFilter, selectedReport]);
+  }, [apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, siteFilter, materialFilter, supplierFilter, statusFilter, createdByFilter, selectedReport]);
 
-  const validateExportParams = (params: ReturnType<typeof buildQueryParams>): boolean => {
-    if (selectedReport === "batch_inventory" && !params.project_id) {
-      toast.error("Batch Inventory export requires selecting a Project Site.");
-      return false;
-    }
-    if (selectedReport === "material_lifecycle" && !params.material_id) {
-      toast.error("Movement Register export requires selecting a Material.");
-      return false;
-    }
-    return true;
-  };
+
 
   const handleExportExcel = async () => {
-    const params = buildQueryParams();
-    if (!validateExportParams(params)) return;
     setIsExporting("excel");
     try {
-      await materialService.exportInventoryReportExcelApi(
-        params,
-        `${params.report_name || reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.xlsx`
-      );
-      toast.success("Excel downloaded successfully!");
+      materialService.exportAdminReportExcel(reportPayload.title, reportPayload.columns, reportPayload.rows);
+      toast.success("Excel exported successfully!");
     } catch (err: any) {
-      const status = err?.response?.status;
-      if (status && status >= 400 && status < 500) {
-        toast.error(formatApiError(err, "Failed to export Excel report."));
-      } else {
-        materialService.exportAdminReportExcel(reportPayload.title, reportPayload.columns, reportPayload.rows);
-        toast.success("Excel exported!");
-      }
+      toast.error(formatApiError(err, "Failed to export Excel report."));
     } finally {
       setIsExporting(null);
     }
   };
 
   const handleExportPdf = async () => {
-    const params = buildQueryParams();
-    if (!validateExportParams(params)) return;
     setIsExporting("pdf");
     try {
-      await materialService.exportInventoryReportPdfApi(
-        params,
-        `${params.report_name || reportPayload.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.pdf`
-      );
-      toast.success("PDF downloaded successfully!");
+      materialService.exportAdminReportPdf(reportPayload.title, scopeLabel, reportPayload.columns, reportPayload.rows);
+      toast.success("PDF exported successfully!");
     } catch (err: any) {
-      const status = err?.response?.status;
-      if (status && status >= 400 && status < 500) {
-        toast.error(formatApiError(err, "Failed to export PDF report."));
-      } else {
-        materialService.exportAdminReportPdf(reportPayload.title, scopeLabel, reportPayload.columns, reportPayload.rows);
-        toast.success("PDF exported!");
-      }
+      toast.error(formatApiError(err, "Failed to export PDF report."));
     } finally {
       setIsExporting(null);
     }
@@ -737,16 +772,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {reportPayload.isLiveApi ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Cloud className="w-3.5 h-3.5" /> Live Data
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                <Database className="w-3.5 h-3.5" /> {isLoadingApi ? "Loading..." : "Local Preview"}
-              </span>
-            )}
-            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50">
+            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50 transition-colors">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -776,112 +802,121 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
 
           {/* Main preview & export */}
           <div className="flex-1 flex flex-col overflow-hidden p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={siteFilter}
-                  onChange={(e) => setSiteFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                >
-                  <option value="all">All Project Sites</option>
-                  {projectOptions.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-                <select
-                  value={materialFilter}
-                  onChange={(e) => setMaterialFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                >
-                  <option value="all">All Materials</option>
-                  {uniqueMaterialOptions.map((m) => (
-                    <option key={m.name} value={m.name}>{m.name}</option>
-                  ))}
-                </select>
-                <select
-                  value={supplierFilter}
-                  onChange={(e) => setSupplierFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                >
-                  <option value="all">All Suppliers</option>
-                  {Object.entries(supplierMap).map(([id, name]) => (
-                    <option key={id} value={id}>{name}</option>
-                  ))}
-                </select>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="POSTED">Posted</option>
-                  <option value="DRAFT">Draft</option>
-                  <option value="PENDING">Pending</option>
-                  <option value="PARTIALLY_RECEIVED">Partially Received</option>
-                  <option value="FULLY_RECEIVED">Fully Received</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
-                <input
-                  type="text"
-                  value={createdByFilter}
-                  onChange={(e) => setCreatedByFilter(e.target.value)}
-                  placeholder="Created by user..."
-                  className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 w-36"
-                  title="Filter by Created By / User"
-                />
-                <input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-                  title="From Date"
-                />
-                <input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-                  title="To Date"
-                />
-                <button
-                  type="button"
-                  onClick={loadLiveReport}
-                  disabled={isLoadingApi}
-                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
-                  title="Refresh Report"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isLoadingApi ? "animate-spin text-primary" : ""}`} />
-                </button>
-                {selectedReport === "batch_inventory" && siteFilter === "all" && (
-                  <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
-                    Select a Project Site (required)
-                  </span>
-                )}
-                {selectedReport === "material_lifecycle" && materialFilter === "all" && (
-                  <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
-                    Select a Material (required)
-                  </span>
-                )}
+            <div className="space-y-3 relative z-20 overflow-visible">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="min-w-0">
+                  <CustomSelect
+                    value={siteFilter}
+                    onChange={(val) => setSiteFilter(String(val || "all"))}
+                    options={[
+                      { id: "all", label: "All Project Sites" },
+                      ...projectOptions.map((p) => ({ id: String(p.id), label: p.name })),
+                    ]}
+                    placeholder="All Project Sites"
+                    placement="bottom"
+                    maxHeight="max-h-44"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <CustomSelect
+                    value={materialFilter}
+                    onChange={(val) => setMaterialFilter(String(val || "all"))}
+                    options={[
+                      { id: "all", label: "All Materials" },
+                      ...uniqueMaterialOptions.map((m) => ({ id: m.name, label: m.name })),
+                    ]}
+                    placeholder="All Materials"
+                    placement="bottom"
+                    maxHeight="max-h-44"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <CustomSelect
+                    value={supplierFilter}
+                    onChange={(val) => setSupplierFilter(String(val || "all"))}
+                    options={[
+                      { id: "all", label: "All Suppliers" },
+                      ...Object.entries(supplierMap).map(([id, name]) => ({ id: String(id), label: name })),
+                    ]}
+                    placeholder="All Suppliers"
+                    placement="bottom"
+                    maxHeight="max-h-44"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <CustomSelect
+                    value={statusFilter}
+                    onChange={(val) => setStatusFilter(String(val || "all"))}
+                    options={[
+                      { id: "all", label: "All Statuses" },
+                      { id: "APPROVED", label: "Approved" },
+                      { id: "POSTED", label: "Posted" },
+                      { id: "DRAFT", label: "Draft" },
+                      { id: "PENDING", label: "Pending" },
+                      { id: "PARTIALLY_RECEIVED", label: "Partially Received" },
+                      { id: "FULLY_RECEIVED", label: "Fully Received" },
+                      { id: "CANCELLED", label: "Cancelled" },
+                    ]}
+                    placeholder="All Statuses"
+                    placement="bottom"
+                    maxHeight="max-h-44"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isExporting !== null}
-                  onClick={handleExportExcel}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                >
-                  <FileSpreadsheet className="w-4 h-4" /> {isExporting === "excel" ? "Exporting..." : "Export Excel"}
-                </button>
-                <button
-                  type="button"
-                  disabled={isExporting !== null}
-                  onClick={handleExportPdf}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                >
-                  <FileText className="w-4 h-4" /> {isExporting === "pdf" ? "Exporting..." : "Export PDF"}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={createdByFilter}
+                    onChange={(e) => setCreatedByFilter(e.target.value)}
+                    placeholder="Created by user..."
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 w-40 outline-none focus:border-primary"
+                    title="Filter by Created By / User"
+                  />
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                    title="From Date"
+                  />
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                    title="To Date"
+                  />
+                  <button
+                    type="button"
+                    onClick={loadLiveReport}
+                    disabled={isLoadingApi}
+                    className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
+                    title="Refresh Report"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isLoadingApi ? "animate-spin text-primary" : ""}`} />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isExporting !== null}
+                    onClick={handleExportExcel}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" /> {isExporting === "excel" ? "Exporting..." : "Export Excel"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting !== null}
+                    onClick={handleExportPdf}
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                  >
+                    <FileText className="w-4 h-4" /> {isExporting === "pdf" ? "Exporting..." : "Export PDF"}
+                  </button>
+                </div>
               </div>
             </div>
 

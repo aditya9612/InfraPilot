@@ -1363,6 +1363,15 @@ const InventoryPage = () => {
                       return;
                     }
                     setActiveTab(tab.id);
+                    if (tab.id === "inward" || tab.id === "outward" || tab.id === "pos" || tab.id === "daily_stock" || tab.id === "logs") {
+                      Promise.all([
+                        materialService.listCancellationRequests().catch(() => []),
+                        materialService.listCancellationRequests({ pending_only: true }).catch(() => []),
+                      ]).then(([allReqs, pendReqs]) => {
+                        setOtpRequests(allReqs);
+                        setPendingQueue(pendReqs);
+                      });
+                    }
                     setSupplierPage(0);
                     setLogsPage(0);
                     setMaterialPage(0);

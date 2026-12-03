@@ -745,7 +745,14 @@ const ReportsPage = () => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.setAttribute("download", `weekly_report_${selection.type}_${selection.year}.${format === "PDF" ? "pdf" : "xlsx"}`);
+        const reportPrefix =
+          selection.type === "monthly"
+            ? "monthly_report"
+            : selection.type === "quarterly"
+            ? "quarterly_report"
+            : `${selection.type}_report`;
+        const yearSuffix = selection.year ? `_${selection.year}` : "";
+        a.setAttribute("download", `${reportPrefix}${yearSuffix}.${format === "PDF" ? "pdf" : "xlsx"}`);
         document.body.appendChild(a);
         a.click();
         a.remove();

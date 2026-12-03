@@ -3151,13 +3151,18 @@ const MachineryPage = () => {
                         <CustomSelect
                             value={formData.equipment_id ? String(formData.equipment_id) : ""}
                             onChange={(val) => setFormData({ ...formData, equipment_id: val ? Number(val) : undefined })}
-                            options={equipmentList.filter(eq => (!eq.project_id && (eq as any).status?.toUpperCase() !== 'MAINTENANCE') || eq.id === formData.equipment_id).map(eq => ({
+                            options={modalEquipmentList.filter(eq => {
+                                if (Number(eq.id) === Number(formData.equipment_id)) return true;
+                                const isRented = allRentals.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
+                                const isInMaint = (eq as any).status?.toUpperCase() === 'MAINTENANCE';
+                                return !isRented && !isInMaint;
+                            }).map(eq => ({
                                 id: String(eq.id),
                                 label: `${eq.equipment_name} (${eq.equipment_code})`
                             }))}
                             placeholder="-- Choose equipment --"
                             maxHeight="max-h-48"
-                            searchable={equipmentList.length > 5}
+                            searchable={modalEquipmentList.length > 5}
                             error={formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT')}
                         />
                         {formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
@@ -3165,7 +3170,7 @@ const MachineryPage = () => {
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">RENTAL COST (₹) <span className="text-red-600">*</span></label>
-                            <input type="number" min="0" required value={formData.rental_cost || ''} onChange={(e) => setFormData({ ...formData, rental_cost: Number(e.target.value) })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'RENTAL COST (₹)') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            <input type="number" min="0" required value={formData.rental_cost || ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => setFormData({ ...formData, rental_cost: Number(e.target.value) })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'RENTAL COST (₹)') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'RENTAL COST (₹)') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                         <div>

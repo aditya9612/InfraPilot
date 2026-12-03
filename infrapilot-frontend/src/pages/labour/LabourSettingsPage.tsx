@@ -3,6 +3,7 @@ import { User, Check, Trash2, Upload, Calendar, MapPin, AlertTriangle, Loader2, 
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
 import { useAuth } from '../../context/AuthContext';
+import { useProject } from '../../context/ProjectContext';
 import toast from 'react-hot-toast';
 import { formatApiError } from '../../utils/apiError';
 import { settingsService } from '../../services/settingsService';
@@ -11,6 +12,14 @@ import type { UserProfile, UserSettings, UpdateProfileRequest, UpdateSettingsReq
 
 const LabourSettingsPage: React.FC = () => {
     const { user, refreshUser } = useAuth();
+    const { selectedProject, selectedProjectId, assignedProjects, setSelectedProjectId } = useProject();
+    const contextActiveProjectName =
+        selectedProject?.project_name ||
+        (selectedProject as any)?.name ||
+        assignedProjects?.[0]?.project_name ||
+        (assignedProjects?.[0] as any)?.name ||
+        user?.project_name ||
+        "";
     const isAdmin = user?.role === 'Admin' || (user as any)?.role?.name === 'Admin' || (user as any)?.role_name === 'Admin';
 
     // Loading States
@@ -152,13 +161,21 @@ const LabourSettingsPage: React.FC = () => {
             setProjects(allList);
             setProjectsTotal(allList.length);
 
-            // Select active project if default_project_id is set or if there is an assigned project
-            const targetId = settingsProjId || (savedPid ? Number(savedPid) : null) || (allList[0]?.id ?? null);
+            // Select active project matching current ProjectContext/Navbar selection first
+            const targetId =
+                (selectedProjectId ? Number(selectedProjectId) : null) ||
+                (savedPid ? Number(savedPid) : null) ||
+                (assignedProjects?.[0]?.id ? Number(assignedProjects[0].id) : null) ||
+                settingsProjId ||
+                (allList[0]?.id ?? null);
             if (targetId) {
                 const activeProj = allList.find(p => p.id === targetId) || allList[0];
                 if (activeProj) {
                     const pName = activeProj.name || activeProj.project_name;
                     setSelectedProjectName(pName);
+                    if (settingsData) {
+                        setSettings({ ...settingsData, default_project_id: activeProj.id });
+                    }
                     localStorage.setItem("client_selected_project_id", String(activeProj.id));
                     localStorage.setItem("client_selected_project_name", pName);
                     localStorage.setItem("infrapilot_selected_project_id", String(activeProj.id));
@@ -328,7 +345,7 @@ const LabourSettingsPage: React.FC = () => {
                             {[
                                 {
                                     label: 'ACTIVE PROJECT',
-                                    value: projects.find(p => p.id === settings?.default_project_id)?.name || selectedProjectName || 'Default Project',
+                                    value: contextActiveProjectName || projects.find(p => p.id === settings?.default_project_id)?.name || selectedProjectName || 'Default Project',
                                     sub: 'PRIMARY PROJECT WORKSPACE',
                                     color: 'text-[#0062ff]'
                                 },
@@ -513,7 +530,7 @@ const LabourSettingsPage: React.FC = () => {
                                         <input
                                             type="text"
                                             placeholder="Search and select project..."
-                                            value={isProjectsDropdownOpen ? projectsSearchTerm : (projects.find(p => p.id === settings?.default_project_id)?.name || selectedProjectName || 'Select a default project')}
+                                            value={isProjectsDropdownOpen ? projectsSearchTerm : (contextActiveProjectName || projects.find(p => p.id === settings?.default_project_id)?.name || selectedProjectName || 'Select a default project')}
                                             onChange={e => {
                                                 if (!isProjectsDropdownOpen) setIsProjectsDropdownOpen(true);
                                                 setProjectsSearchTerm(e.target.value);
@@ -564,6 +581,7 @@ const LabourSettingsPage: React.FC = () => {
                                                                             setSettings({ ...settings, default_project_id: p.id });
                                                                             setSelectedProjectName(projNameStr);
                                                                         }
+                                                                        setSelectedProjectId(p.id);
                                                                         localStorage.setItem("client_selected_project_id", projIdStr);
                                                                         localStorage.setItem("client_selected_project_name", projNameStr);
                                                                         localStorage.setItem("infrapilot_selected_project_id", projIdStr);

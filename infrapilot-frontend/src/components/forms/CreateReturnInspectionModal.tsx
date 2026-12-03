@@ -179,6 +179,7 @@ const CreateReturnInspectionModal: React.FC<CreateReturnInspectionModalProps> = 
                             type="number"
                             name="repair_cost"
                             value={formData.repair_cost}
+                            onWheel={(e) => e.currentTarget.blur()}
                             onChange={handleChange}
                             className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
                             placeholder="0"

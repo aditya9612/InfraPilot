@@ -248,7 +248,7 @@ export default function AddMaterialModal({
                     label: proj.name || proj.project_name || `Project #${proj.id}`,
                   }))}
                   placeholder="Select Project"
-                  searchable={projects.length > 6}
+                  searchable={false}
                   placement="bottom"
                   maxHeight="max-h-40"
                 />
@@ -283,7 +283,7 @@ export default function AddMaterialModal({
                   })),
                 ]}
                 placeholder="Select Master Material"
-                searchable={masterMaterials.length > 6}
+                searchable={false}
                 placement="bottom"
                 maxHeight="max-h-44"
                 error={Boolean(errors.material_master_id)}

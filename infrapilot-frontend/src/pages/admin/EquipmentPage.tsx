@@ -2206,6 +2206,7 @@ const EquipmentPage = () => {
                             min="0"
                             placeholder="Enter rental cost"
                             value={formData.rental_cost ?? ''}
+                            onWheel={(e) => e.currentTarget.blur()}
                             onChange={(e) => {
                                 setFormData({ ...formData, rental_cost: e.target.value === '' ? '' : Number(e.target.value) });
                                 if (formNotification?.fields?.some(f => f.toUpperCase().includes('RENTAL COST'))) {
