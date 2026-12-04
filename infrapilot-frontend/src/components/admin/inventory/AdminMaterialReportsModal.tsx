@@ -250,6 +250,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
   const [dateTo, setDateTo] = useState<string>("");
 
   const [apiRows, setApiRows] = useState<any[] | null>(null);
+  const [dailyMovementData, setDailyMovementData] = useState<any | null>(null);
   const [isLoadingApi, setIsLoadingApi] = useState<boolean>(false);
   const [masterMaterialMap, setMasterMaterialMap] = useState<Record<number, string>>({});
   const [companyMap, setCompanyMap] = useState<Record<number, string>>({});
@@ -302,14 +303,39 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     try {
       const params = buildQueryParams();
       const { data } = await materialService.fetchInventoryReportByKey(selectedReport, params);
+      if (
+        selectedReport === "daily_movement" &&
+        data &&
+        typeof data === "object" &&
+        !Array.isArray(data) &&
+        ("inward_receipts" in data ||
+          "outward_dispatches" in data ||
+          "total_inward_receipts" in data ||
+          "total_outward_dispatches" in data)
+      ) {
+        setDailyMovementData(data);
+        setApiRows(null);
+        return;
+      }
+      setDailyMovementData(null);
       const extracted = extractApiRows(data);
-      setApiRows(extracted.length > 0 ? extracted : null);
+      if (Array.isArray(data)) {
+        setApiRows(extracted);
+      } else {
+        setApiRows(extracted.length > 0 ? extracted : null);
+      }
     } catch {
+      setDailyMovementData(null);
       setApiRows(null);
     } finally {
       setIsLoadingApi(false);
     }
   }, [isOpen, selectedReport, buildQueryParams]);
+
+  useEffect(() => {
+    setApiRows(null);
+    setDailyMovementData(null);
+  }, [selectedReport]);
 
   useEffect(() => {
     loadLiveReport();
@@ -630,9 +656,96 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     return map;
   }, [pos]);
 
+  const dailyMovementFiltered = useMemo(() => {
+    if (selectedReport !== "daily_movement" || !dailyMovementData) return null;
+    const rawInwards: any[] = Array.isArray(dailyMovementData.inward_receipts)
+      ? dailyMovementData.inward_receipts
+      : [];
+    const rawOutwards: any[] = Array.isArray(dailyMovementData.outward_dispatches)
+      ? dailyMovementData.outward_dispatches
+      : [];
+    const actorQ = createdByFilter.trim().toLowerCase();
+    const targetMat = materialFilter !== "all" ? materialFilter.trim().toLowerCase() : "";
+    const targetSupId = supplierFilter !== "all" ? Number(supplierFilter) : 0;
+    const targetStatus = statusFilter !== "all" ? statusFilter.toUpperCase() : "";
+
+    const inwardsList = rawInwards.filter((r) => {
+      if (actorQ) {
+        const actor = String(r.created_by_name || r.verified_by_name || r.created_by || "").toLowerCase();
+        if (!actor.includes(actorQ)) return false;
+      }
+      if (targetSupId && Number(r.supplier_id || 0) > 0 && Number(r.supplier_id) !== targetSupId) return false;
+      if (targetStatus && r.status && !String(r.status).toUpperCase().includes(targetStatus)) return false;
+      if (targetMat && Array.isArray(r.items)) {
+        const match = r.items.some((it: any) => String(it?.material_name || "").trim().toLowerCase() === targetMat);
+        if (!match) return false;
+      }
+      return true;
+    });
+
+    const outwardsList = rawOutwards.filter((r) => {
+      if (actorQ) {
+        const actor = String(r.created_by_name || r.issued_to || r.created_by || "").toLowerCase();
+        if (!actor.includes(actorQ)) return false;
+      }
+      if (targetMat) {
+        const mName = String(r.material_name || invMaterialMap[Number(r.material_id || 0)] || "").trim().toLowerCase();
+        if (mName !== targetMat) return false;
+      }
+      if (targetStatus) {
+        const st = String(r.status || r.issue_type || "").toUpperCase();
+        if (st && !st.includes(targetStatus)) return false;
+      }
+      return true;
+    });
+
+    return { summary: dailyMovementData, inwardsList, outwardsList };
+  }, [selectedReport, dailyMovementData, createdByFilter, materialFilter, supplierFilter, statusFilter, invMaterialMap]);
+
   const reportPayload = useMemo(() => {
-    if (!apiRows || apiRows.length === 0) {
+    if (dailyMovementFiltered) {
+      const dm = dailyMovementFiltered.summary;
+      const siteLabel = dm.project_name || (dm.project_id ? projectMap[Number(dm.project_id)] : "") || "All Project Sites";
+      const exportRows: Array<Array<string | number>> = [
+        ...dailyMovementFiltered.inwardsList.map((r: any) => [
+          "Inward Receipt (GRN)",
+          r.grn_number || `GRN-${r.grn_id || r.id || "—"}`,
+          dm.date || "—",
+          r.project_name || (r.project_id ? projectMap[Number(r.project_id)] : "") || siteLabel,
+          r.items_count !== undefined ? `${r.items_count} Item(s)` : "—",
+          r.total_quantity ?? "—",
+          r.total_value !== undefined ? formatValuationCurrency(Number(r.total_value), maskPrices) : "—",
+          r.created_by_name || "—",
+          r.verified_by_name || "—",
+        ]),
+        ...dailyMovementFiltered.outwardsList.map((r: any) => [
+          "Outward Dispatch (MIN)",
+          r.issue_number || `MIN-${r.issue_id || r.id || "—"}`,
+          dm.date || "—",
+          r.project_name || (r.project_id ? projectMap[Number(r.project_id)] : "") || siteLabel,
+          r.material_name || invMaterialMap[Number(r.material_id || 0)] || "—",
+          r.quantity ?? r.issued_quantity ?? "—",
+          r.total_value !== undefined
+            ? formatValuationCurrency(Number(r.total_value), maskPrices)
+            : r.value !== undefined
+              ? formatValuationCurrency(Number(r.value), maskPrices)
+              : "—",
+          r.created_by_name || "—",
+          r.issued_to || formatEnumLabel(r.issue_type) || "—",
+        ]),
+      ];
+      return {
+        title: "Daily Movement Report",
+        columns: ["Movement Type", "Document No.", "Date", "Site", "Material / Items", "Quantity", "Value", "Created By", "Verified By / Issued To"],
+        rows: exportRows,
+        isLiveApi: true,
+      };
+    }
+    if (!apiRows) {
       return { ...fallbackPayload, isLiveApi: false };
+    }
+    if (apiRows.length === 0) {
+      return { title: fallbackPayload.title, columns: fallbackPayload.columns, rows: [], isLiveApi: true };
     }
     const rawKeys = Object.keys(apiRows[0]);
     const keySet = new Set(rawKeys);
@@ -811,7 +924,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
       rows: finalRows,
       isLiveApi: true,
     };
-  }, [apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, siteFilter, materialFilter, supplierFilter, statusFilter, createdByFilter, selectedReport]);
+  }, [dailyMovementFiltered, apiRows, fallbackPayload, maskPrices, materials, projectMap, supplierMap, invMaterialMap, masterMaterialMap, poNumberMap, companyMap, siteFilter, materialFilter, supplierFilter, statusFilter, createdByFilter, selectedReport]);
 
 
 
@@ -1010,6 +1123,163 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Loading live report data from server...
                 </div>
               )}
+              {dailyMovementFiltered ? (
+                <div className="p-4 sm:p-5 space-y-5 bg-slate-50/40">
+                  {(() => {
+                    const dm = dailyMovementFiltered.summary;
+                    const siteLabel =
+                      dm.project_name ||
+                      (dm.project_id ? projectMap[Number(dm.project_id)] : "") ||
+                      "All Project Sites";
+                    const netQty = Number(dm.net_quantity_change ?? 0);
+                    const netVal = Number(dm.net_value_change ?? 0);
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800">
+                              Date: {dm.date || "—"}
+                            </span>
+                            <span className="px-3 py-1 rounded-lg bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700">
+                              Scope: {siteLabel}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {dailyMovementFiltered.inwardsList.length} Inward Receipt(s) &bull; {dailyMovementFiltered.outwardsList.length} Outward Dispatch(es)
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div className="bg-white rounded-2xl border border-emerald-200/80 p-3.5 shadow-xs">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Total Inward Receipts</p>
+                            <p className="text-xl font-black text-slate-900 mt-1">{Number(dm.total_inward_receipts ?? 0).toLocaleString("en-IN")} GRNs</p>
+                            <div className="mt-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
+                              <span>Qty: {Number(dm.total_inward_quantity ?? 0).toLocaleString("en-IN")}</span>
+                              <span className="text-emerald-700">{formatValuationCurrency(Number(dm.total_inward_value ?? 0), maskPrices)}</span>
+                            </div>
+                          </div>
+
+                          <div className="bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-xs">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">Total Outward Dispatches</p>
+                            <p className="text-xl font-black text-slate-900 mt-1">{Number(dm.total_outward_dispatches ?? 0).toLocaleString("en-IN")} Issues</p>
+                            <div className="mt-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
+                              <span>Qty: {Number(dm.total_outward_quantity ?? 0).toLocaleString("en-IN")}</span>
+                              <span className="text-amber-700">{formatValuationCurrency(Number(dm.total_outward_value ?? 0), maskPrices)}</span>
+                            </div>
+                          </div>
+
+                          <div className="bg-white rounded-2xl border border-blue-200/80 p-3.5 shadow-xs">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Net Quantity Change</p>
+                            <p className={`text-xl font-black mt-1 ${netQty < 0 ? "text-rose-600" : "text-blue-700"}`}>
+                              {netQty > 0 ? `+${netQty.toLocaleString("en-IN")}` : netQty.toLocaleString("en-IN")}
+                            </p>
+                            <p className="mt-1.5 text-[11px] font-semibold text-slate-500">Inward Qty minus Outward Qty</p>
+                          </div>
+
+                          <div className="bg-white rounded-2xl border border-indigo-200/80 p-3.5 shadow-xs">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">Net Value Change</p>
+                            <p className={`text-xl font-black mt-1 ${netVal < 0 ? "text-rose-600" : "text-indigo-700"}`}>
+                              {netVal > 0 && !maskPrices ? "+" : ""}{formatValuationCurrency(netVal, maskPrices)}
+                            </p>
+                            <p className="mt-1.5 text-[11px] font-semibold text-slate-500">Net valuation movement for date</p>
+                          </div>
+                        </div>
+
+                        {[
+                          {
+                            title: "Inward Receipts (GRN)",
+                            badgeCls: "bg-emerald-100 text-emerald-700 border-emerald-200",
+                            list: dailyMovementFiltered.inwardsList,
+                            emptyText: "No inward receipts recorded for this date and filter selection.",
+                          },
+                          {
+                            title: "Outward Dispatches (MIN)",
+                            badgeCls: "bg-amber-100 text-amber-800 border-amber-200",
+                            list: dailyMovementFiltered.outwardsList,
+                            emptyText: "No outward dispatches recorded for this date and filter selection.",
+                          },
+                        ].map((section) => {
+                          const rawKeys = section.list.length > 0 ? Object.keys(section.list[0]) : [];
+                          const kSet = new Set(rawKeys);
+                          const visibleKeys = rawKeys.filter((k) => {
+                            if (k === "id") return false;
+                            if (k === "project_id" && !kSet.has("project_name")) return true;
+                            if (k === "material_id" && !kSet.has("material_name")) return true;
+                            if (k === "supplier_id" && !kSet.has("supplier_name")) return true;
+                            if (k.endsWith("_id") || k.endsWith("_by_id")) return false;
+                            return true;
+                          });
+                          return (
+                            <div key={section.title} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+                              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">{section.title}</h3>
+                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${section.badgeCls}`}>
+                                  {section.list.length} {section.list.length === 1 ? "Record" : "Records"}
+                                </span>
+                              </div>
+                              {section.list.length === 0 ? (
+                                <p className="py-8 text-center text-xs font-bold text-slate-400">{section.emptyText}</p>
+                              ) : (
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left text-xs whitespace-nowrap">
+                                    <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
+                                      <tr>
+                                        {visibleKeys.map((k) => (
+                                          <th key={k} className="px-4 py-2.5 font-bold text-slate-800">
+                                            {k.replace(/_name$/, "").replace(/_/g, " ").toUpperCase()}
+                                          </th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {section.list.map((item: any, rIdx: number) => (
+                                        <tr key={rIdx} className="hover:bg-slate-50/70">
+                                          {visibleKeys.map((k) => {
+                                            const rawVal = item[k];
+                                            const resolvedVal =
+                                              k === "project_id"
+                                                ? projectMap[Number(rawVal)] || "—"
+                                                : k === "material_id"
+                                                  ? invMaterialMap[Number(rawVal)] || "—"
+                                                  : k === "supplier_id"
+                                                    ? supplierMap[Number(rawVal)] || "—"
+                                                    : formatCellValue(k, rawVal, maskPrices, invMaterialMap, masterMaterialMap);
+                                            const textVal = String(resolvedVal ?? "—");
+                                            if ((k === "status" || k === "issue_type") && textVal !== "—") {
+                                              const u = textVal.toUpperCase();
+                                              const pillCls = u.includes("CANCEL") || u.includes("DAMAGE") || u.includes("LOSS")
+                                                ? "bg-rose-100 text-rose-700 border-rose-200"
+                                                : u.includes("PENDING") || u.includes("PARTIAL")
+                                                  ? "bg-amber-100 text-amber-800 border-amber-200"
+                                                  : "bg-emerald-100 text-emerald-700 border-emerald-200";
+                                              return (
+                                                <td key={k} className="px-4 py-2.5">
+                                                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${pillCls}`}>
+                                                    {formatEnumLabel(textVal)}
+                                                  </span>
+                                                </td>
+                                              );
+                                            }
+                                            return (
+                                              <td key={k} className="px-4 py-2.5 text-slate-700 font-medium">
+                                                {textVal}
+                                              </td>
+                                            );
+                                          })}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : (
               <table className="w-full text-left text-xs whitespace-nowrap">
                 <thead className="bg-slate-100 text-slate-800 font-bold uppercase sticky top-0 border-b border-slate-200">
                   <tr>
@@ -1129,6 +1399,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                       )}
                     </tbody>
               </table>
+              )}
             </div>
           </div>
         </div>

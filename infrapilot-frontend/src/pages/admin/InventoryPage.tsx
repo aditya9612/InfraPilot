@@ -6,6 +6,7 @@ import { useInventoryPermissions } from "../../hooks/useInventoryPermissions";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 
 import SupplierModal from "../../components/inventory/SupplierModal";
 import TransferMaterialModal from "../../components/inventory/TransferMaterialModal";
@@ -138,7 +139,7 @@ const InventoryPage = () => {
     location.pathname.includes("/master") ||
     location.pathname === "/admin/inventory";
   const routeDefaultTab: AdminTab = isMaster
-    ? "suppliers"
+    ? "inventory"
     : location.pathname.includes("/receipt")
     ? "inward"
     : location.pathname.includes("/consumption")
@@ -220,6 +221,7 @@ const InventoryPage = () => {
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [returnTargetOutward, setReturnTargetOutward] = useState<OutwardIssue | null>(null);
   const [isDownloadingOutwardTpl, setIsDownloadingOutwardTpl] = useState(false);
+  const [isOutwardRefreshing, setIsOutwardRefreshing] = useState(false);
   const [isAdminReportsModalOpen, setIsAdminReportsModalOpen] = useState(false);
   const [initialAdminReport, setInitialAdminReport] = useState<AdminReportKey>("overall_stock");
   const [isProcurementAIModalOpen, setIsProcurementAIModalOpen] = useState(false);
@@ -371,10 +373,10 @@ const InventoryPage = () => {
           : Promise.resolve([]),
       materialService.listCancellationRequests().catch(() => []),
       materialService.listCancellationRequests({ pending_only: true }).catch(() => []),
-      materialService.getInventoryStockSummaryReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
-      materialService.getInventoryLowStockAlertsReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
-      materialService.getInventoryDailyStockVarianceReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
-      materialService.getInventorySupplierStockReport(effectiveProjectId ? { project_id: effectiveProjectId } : undefined).catch(() => null),
+      materialService.getInventoryStockSummaryReport(effectiveProjectId ? { project_id: effectiveProjectId } : { project_id: "all" }).catch(() => null),
+      materialService.getInventoryLowStockAlertsReport(effectiveProjectId ? { project_id: effectiveProjectId } : { project_id: "all" }).catch(() => null),
+      materialService.getInventoryDailyStockVarianceReport(effectiveProjectId ? { project_id: effectiveProjectId } : { project_id: "all" }).catch(() => null),
+      materialService.getInventorySupplierStockReport(effectiveProjectId ? { project_id: effectiveProjectId } : { project_id: "all" }).catch(() => null),
       workOrderService.getWorkOrders(effectiveProjectId ? { project_id: effectiveProjectId } : {}).catch(() => []),
     ]);
     setOutwardWorkOrders(Array.isArray(woList) ? woList : []);
@@ -467,7 +469,7 @@ const InventoryPage = () => {
 
   useEffect(() => {
     if (isMaster) {
-      setActiveTab((prev) => (prev === "logs" ? "logs" : "suppliers"));
+      setActiveTab("inventory");
     } else if (location.pathname.includes("/receipt")) {
       setActiveTab("inward");
     } else if (location.pathname.includes("/consumption")) {
@@ -1144,52 +1146,35 @@ const InventoryPage = () => {
       <PageTransition key={location.pathname} className="p-6 bg-slate-50 min-h-screen pb-24 font-inter">
         {isMaster ? (
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8 mt-2">
-            <div>
-              <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                Supplier Database
-              </h1>
-              <p className="text-slate-500 text-sm font-medium mt-1">
-                Manage all your material suppliers and strategic contacts.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="bg-white border border-slate-200 rounded-xl p-1 flex shadow-sm">
-                {[
-                  { id: "suppliers" as AdminTab, label: "Suppliers", icon: Truck },
-                  { id: "logs" as AdminTab, label: "Logs", icon: History },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      setSupplierPage(0);
-                      setLogsPage(0);
-                    }}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      activeTab === tab.id
-                        ? "bg-primary text-white shadow-md shadow-primary/20"
-                        : "text-slate-500 hover:bg-slate-50"
-                    }`}
-                  >
-                    <tab.icon size={14} />
-                    {tab.label}
-                  </button>
-                ))}
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-primary text-white flex items-center justify-center shadow-md shadow-primary/20 shrink-0 mt-0.5">
+                <BookOpen className="w-5 h-5" />
               </div>
-
-              {activeTab === "suppliers" && (
-                <button
-                  onClick={() => {
-                    setSelectedSupplier(null);
-                    setSupplierModalOpen(true);
-                  }}
-                  className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all"
-                >
-                  + Add Supplier
-                </button>
-              )}
+              <div>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                    Material Master
+                  </h1>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
+                    Material Master
+                  </span>
+                </div>
+                <p className="text-slate-600 text-sm font-medium mt-1">
+                  Manage your materials, stock levels, and material records.
+                </p>
+              </div>
             </div>
+            {perms.canCreateMaterial && (
+              <button
+                onClick={() => {
+                  setSelectedMaterial(null);
+                  setMaterialFormOpen(true);
+                }}
+                className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all"
+              >
+                + Add Material
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -1761,15 +1746,34 @@ const InventoryPage = () => {
                       </select>
                       <button
                         type="button"
+                        disabled={isOutwardRefreshing}
                         onClick={async () => {
-                          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
-                          await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType);
-                          toast.success("Outward issue list refreshed.");
+                          setIsOutwardRefreshing(true);
+                          try {
+                            const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                            await Promise.all([
+                              fetchData(),
+                              fetchExtendedModules(
+                                projFilter,
+                                outwardWorkOrderId,
+                                outwardMaterialId,
+                                outwardIssueType,
+                                dailyDateFilter,
+                                dailyStatusFilter
+                              ),
+                            ]);
+                            setOutwardPage(0);
+                            toast.success("Outward issue list refreshed.");
+                          } catch {
+                            toast.error("Failed to refresh outward issue list.");
+                          } finally {
+                            setIsOutwardRefreshing(false);
+                          }
                         }}
-                        className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5"
+                        className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 disabled:opacity-60 flex items-center gap-1.5 transition-all"
                         title="GET /api/v1/outward/issue/list"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" /> Refresh List
+                        <RefreshCw className={`w-3.5 h-3.5 ${isOutwardRefreshing ? "animate-spin text-primary" : ""}`} /> Refresh List
                       </button>
                       <button
                         type="button"
@@ -1849,7 +1853,8 @@ const InventoryPage = () => {
               <>
                 {(activeTab === "inventory" || activeTab === "overview") && (() => {
                   const totalPages = Math.max(1, Math.ceil(sortedInventory.length / PAGE_SIZE));
-                  const paged = sortedInventory.slice(materialPage * PAGE_SIZE, (materialPage + 1) * PAGE_SIZE);
+                  const safePage = Math.min(materialPage, totalPages - 1);
+                  const paged = sortedInventory.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                     <>
                       <InventoryTable
@@ -1880,22 +1885,13 @@ const InventoryPage = () => {
                         onUsage={(m) => setPurchaseActionConfig({ isOpen: true, type: "usage", material: m })}
                         onDelete={(id) => handleDeleteClick(id, "material")}
                       />
-                      {sortedInventory.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                            Showing {materialPage * PAGE_SIZE + 1}–{Math.min((materialPage + 1) * PAGE_SIZE, sortedInventory.length)} of {sortedInventory.length} Materials
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setMaterialPage((p) => Math.max(0, p - 1))} disabled={materialPage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{materialPage + 1} / {totalPages}</span>
-                            <button onClick={() => setMaterialPage((p) => Math.min(totalPages - 1, p + 1))} disabled={materialPage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={sortedInventory.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setMaterialPage}
+                        label="Materials"
+                      />
                     </>
                   );
                 })()}
@@ -1948,29 +1944,21 @@ const InventoryPage = () => {
                           setIsVerifyOtpModalOpen(true);
                         } : undefined}
                       />
-                      {filteredDailyStocks.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredDailyStocks.length)} of {filteredDailyStocks.length} Records
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setDailyStockPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
-                            <button onClick={() => setDailyStockPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={filteredDailyStocks.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setDailyStockPage}
+                        label="Records"
+                      />
                     </>
                   );
                 })()}
 
                 {activeTab === "pos" && (() => {
                   const totalPages = Math.max(1, Math.ceil(sortedPOs.length / PAGE_SIZE));
-                  const paged = sortedPOs.slice(poPage * PAGE_SIZE, (poPage + 1) * PAGE_SIZE);
+                  const safePage = Math.min(poPage, totalPages - 1);
+                  const paged = sortedPOs.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                     <>
                       <PurchaseOrderTable
@@ -2022,15 +2010,13 @@ const InventoryPage = () => {
                         }}
                         onDelete={(id) => handleDeleteClick(id, "po")}
                       />
-                      {totalPages > 1 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50">
-                          <span className="text-xs font-bold text-slate-500">Page {poPage + 1} of {totalPages}</span>
-                          <div className="flex gap-2">
-                            <button onClick={() => setPoPage((p) => Math.max(0, p - 1))} disabled={poPage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">Prev</button>
-                            <button onClick={() => setPoPage((p) => Math.min(totalPages - 1, p + 1))} disabled={poPage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">Next</button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={sortedPOs.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setPoPage}
+                        label="Purchase Orders"
+                      />
                     </>
                   );
                 })()}
@@ -2184,22 +2170,13 @@ const InventoryPage = () => {
                       </tbody>
                     </table>
                   </div>
-                  {filteredInwards.length > 0 && (
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                        Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredInwards.length)} of {filteredInwards.length} Receipts
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => setInwardPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                          Prev
-                        </button>
-                        <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
-                        <button onClick={() => setInwardPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                          Next
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <Pagination
+                    currentPage={safePage}
+                    totalItems={filteredInwards.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setInwardPage}
+                    label="Receipts"
+                  />
                   </>
                   );
                 })()}
@@ -2353,22 +2330,13 @@ const InventoryPage = () => {
                       </tbody>
                     </table>
                   </div>
-                  {filteredOutwards.length > 0 && (
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                        Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredOutwards.length)} of {filteredOutwards.length} Issues
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => setOutwardPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                          Prev
-                        </button>
-                        <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
-                        <button onClick={() => setOutwardPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                          Next
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <Pagination
+                    currentPage={safePage}
+                    totalItems={filteredOutwards.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setOutwardPage}
+                    label="Issues"
+                  />
                   </>
                   );
                 })()}
@@ -2391,29 +2359,21 @@ const InventoryPage = () => {
                           setActiveTab("overview");
                         }}
                       />
-                      {filteredLedgerEntries.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredLedgerEntries.length)} of {filteredLedgerEntries.length} Ledger Entries
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setLedgerPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
-                            <button onClick={() => setLedgerPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={filteredLedgerEntries.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setLedgerPage}
+                        label="Ledger Entries"
+                      />
                     </>
                   );
                 })()}
 
                 {activeTab === "suppliers" && (() => {
                   const totalPages = Math.max(1, Math.ceil(sortedSuppliers.length / PAGE_SIZE));
-                  const paged = sortedSuppliers.slice(supplierPage * PAGE_SIZE, (supplierPage + 1) * PAGE_SIZE);
+                  const safePage = Math.min(supplierPage, totalPages - 1);
+                  const paged = sortedSuppliers.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                     <>
                       <SupplierTable
@@ -2436,22 +2396,13 @@ const InventoryPage = () => {
                           }
                         }}
                       />
-                      {sortedSuppliers.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                            Showing {supplierPage * PAGE_SIZE + 1}–{Math.min((supplierPage + 1) * PAGE_SIZE, sortedSuppliers.length)} of {sortedSuppliers.length} Suppliers
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setSupplierPage((p) => Math.max(0, p - 1))} disabled={supplierPage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{supplierPage + 1} / {totalPages}</span>
-                            <button onClick={() => setSupplierPage((p) => Math.min(totalPages - 1, p + 1))} disabled={supplierPage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={sortedSuppliers.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setSupplierPage}
+                        label="Suppliers"
+                      />
                     </>
                   );
                 })()}
@@ -2470,22 +2421,13 @@ const InventoryPage = () => {
                         }}
                         onView={(t) => setSelectedTransfer(t)}
                       />
-                      {sortedTransfers.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, sortedTransfers.length)} of {sortedTransfers.length} Transfers
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setTransferPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
-                            <button onClick={() => setTransferPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={sortedTransfers.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setTransferPage}
+                        label="Transfers"
+                      />
                     </>
                   );
                 })()}
@@ -2497,29 +2439,21 @@ const InventoryPage = () => {
                   return (
                     <>
                       <TransactionTable transactions={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
-                      {transactions.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                            Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, transactions.length)} of {transactions.length} Transactions
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setTransactionsPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{safePage + 1} / {totalPages}</span>
-                            <button onClick={() => setTransactionsPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={transactions.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setTransactionsPage}
+                        label="Transactions"
+                      />
                     </>
                   );
                 })()}
 
                 {activeTab === "logs" && (() => {
                   const totalPages = Math.max(1, Math.ceil(sortedLogs.length / PAGE_SIZE));
-                  const paged = sortedLogs.slice(logsPage * PAGE_SIZE, (logsPage + 1) * PAGE_SIZE);
+                  const safePage = Math.min(logsPage, totalPages - 1);
+                  const paged = sortedLogs.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return isLogsRefreshing ? (
                     <div className="flex flex-col items-center justify-center py-24 gap-4">
                       <div className="w-10 h-10 border-4 border-slate-100 border-t-primary rounded-full animate-spin" />
@@ -2626,22 +2560,13 @@ const InventoryPage = () => {
                         </div>
                       )}
                       <InventoryLogsTable logs={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
-                      {sortedLogs.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-slate-50/30">
-                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                            Showing {logsPage * PAGE_SIZE + 1}–{Math.min((logsPage + 1) * PAGE_SIZE, sortedLogs.length)} of {sortedLogs.length} Logs
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setLogsPage((p) => Math.max(0, p - 1))} disabled={logsPage === 0} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Prev
-                            </button>
-                            <span className="text-xs font-bold px-2">{logsPage + 1} / {totalPages}</span>
-                            <button onClick={() => setLogsPage((p) => Math.min(totalPages - 1, p + 1))} disabled={logsPage >= totalPages - 1} className="px-3 py-1 rounded-lg border text-xs font-bold disabled:opacity-40">
-                              Next
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <Pagination
+                        currentPage={safePage}
+                        totalItems={sortedLogs.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setLogsPage}
+                        label="Logs"
+                      />
                     </div>
                   );
                 })()}

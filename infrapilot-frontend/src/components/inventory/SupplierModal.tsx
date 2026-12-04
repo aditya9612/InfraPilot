@@ -311,7 +311,7 @@ export default function SupplierModal({
               type="submit"
               className="flex-1 px-8 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center justify-center gap-2 active:scale-95"
             >
-              {initialData ? "Update Supplier Info" : "Register Supplier"}
+              {initialData ? "Save Changes" : "Register Supplier"}
             </button>
           </div>
         </form>

@@ -39,10 +39,12 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg("");
+    setFieldErrors({});
     setProjectId(projects[0]?.id || 0);
     setMaterialId(0);
     setPhysicalCount("");
@@ -76,18 +78,26 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
     e.preventDefault();
     setErrorMsg("");
 
+    const nextErrors: Record<string, string> = {};
     if (!projectId) {
-      setErrorMsg("Please select Project.");
-      return;
+      nextErrors.project_id = "Please select a project.";
     }
     if (!selectedMaterial) {
-      setErrorMsg("Please select Material.");
+      nextErrors.material_id = "Please select a material from the list.";
+    }
+    if (physicalCount === "" || Number(physicalCount) < 0 || Number.isNaN(Number(physicalCount))) {
+      nextErrors.physical_count = "Please enter a valid physical count (0 or greater).";
+    }
+    if (!reconciliationDate) {
+      nextErrors.reconciliation_date = "Please select a reconciliation date.";
+    }
+
+    if (Object.keys(nextErrors).length > 0 || !selectedMaterial) {
+      setFieldErrors(nextErrors);
+      setErrorMsg("Please correct the highlighted fields below.");
       return;
     }
-    if (physicalCount === "" || Number(physicalCount) < 0) {
-      setErrorMsg("Please enter a valid Physical Count (0 or greater).");
-      return;
-    }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -144,7 +154,7 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto max-h-[82vh]">
+        <form onSubmit={handleSubmit} noValidate className="p-6 space-y-4 overflow-y-auto max-h-[82vh]">
           {errorMsg && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -175,19 +185,32 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                 Project <span className="text-rose-500">*</span>
               </label>
               <select
-                required
                 value={projectId || ""}
                 onChange={(e) => {
                   setProjectId(Number(e.target.value));
                   setMaterialId(0);
+                  setErrorMsg("");
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.project_id;
+                    delete next.material_id;
+                    return next;
+                  });
                 }}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                className={`w-full px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800 outline-none border ${
+                  fieldErrors.project_id
+                    ? "bg-rose-50/40 border-rose-400 focus:border-rose-500"
+                    : "bg-slate-50 border-slate-200 focus:border-primary"
+                }`}
               >
                 <option value="">Select Project</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>{p.name || p.project_name}</option>
                 ))}
               </select>
+              {fieldErrors.project_id && (
+                <p className="mt-1 text-xs font-semibold text-rose-600">{fieldErrors.project_id}</p>
+              )}
             </div>
 
             {/* 3. material_id */}
@@ -196,10 +219,21 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                 Material <span className="text-rose-500">*</span>
               </label>
               <select
-                required
                 value={materialId || ""}
-                onChange={(e) => setMaterialId(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                onChange={(e) => {
+                  setMaterialId(Number(e.target.value));
+                  setErrorMsg("");
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.material_id;
+                    return next;
+                  });
+                }}
+                className={`w-full px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800 outline-none border ${
+                  fieldErrors.material_id
+                    ? "bg-rose-50/40 border-rose-400 focus:border-rose-500"
+                    : "bg-slate-50 border-slate-200 focus:border-primary"
+                }`}
               >
                 <option value="">Select Material...</option>
                 {siteMaterials.map((m) => (
@@ -208,6 +242,9 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                   </option>
                 ))}
               </select>
+              {fieldErrors.material_id && (
+                <p className="mt-1 text-xs font-semibold text-rose-600">{fieldErrors.material_id}</p>
+              )}
             </div>
 
             {/* 4. physical_count */}
@@ -219,13 +256,27 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                 type="number"
                 min={0}
                 step="any"
-                required
                 placeholder="Enter physical count"
                 value={physicalCount}
                 onWheel={(e) => e.currentTarget.blur()}
-                onChange={(e) => setPhysicalCount(parseNonNegativeInput(e))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                onChange={(e) => {
+                  setPhysicalCount(parseNonNegativeInput(e));
+                  setErrorMsg("");
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.physical_count;
+                    return next;
+                  });
+                }}
+                className={`w-full px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800 outline-none border ${
+                  fieldErrors.physical_count
+                    ? "bg-rose-50/40 border-rose-400 focus:border-rose-500"
+                    : "bg-slate-50 border-slate-200 focus:border-primary"
+                }`}
               />
+              {fieldErrors.physical_count && (
+                <p className="mt-1 text-xs font-semibold text-rose-600">{fieldErrors.physical_count}</p>
+              )}
             </div>
 
             {/* 5. reconciliation_date */}
@@ -235,11 +286,25 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
               </label>
               <input
                 type="date"
-                required
                 value={reconciliationDate}
-                onChange={(e) => setReconciliationDate(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                onChange={(e) => {
+                  setReconciliationDate(e.target.value);
+                  setErrorMsg("");
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.reconciliation_date;
+                    return next;
+                  });
+                }}
+                className={`w-full px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800 outline-none border ${
+                  fieldErrors.reconciliation_date
+                    ? "bg-rose-50/40 border-rose-400 focus:border-rose-500"
+                    : "bg-slate-50 border-slate-200 focus:border-primary"
+                }`}
               />
+              {fieldErrors.reconciliation_date && (
+                <p className="mt-1 text-xs font-semibold text-rose-600">{fieldErrors.reconciliation_date}</p>
+              )}
             </div>
 
             {/* 6. remarks */}
