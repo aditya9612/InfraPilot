@@ -284,6 +284,10 @@ const IssueTrackerPage = () => {
             newErrors.reported_date = "Reported Date is required";
             missingFields.push("Reported Date");
         }
+        if (!formData.assigned_to) {
+            newErrors.assigned_to = "Assigned To is required";
+            missingFields.push("Assigned To");
+        }
 
         setErrors(newErrors);
 
@@ -297,7 +301,11 @@ const IssueTrackerPage = () => {
         setIsSubmitting(true);
         try {
             if (formMode === "create") {
-                await issueService.createIssue(formData as any);
+                await issueService.createIssue({
+                    ...formData,
+                    project_id: Number(formData.project_id),
+                    assigned_to: Number(formData.assigned_to),
+                } as any);
                 setFormNotification({ type: 'success', message: 'Issue logged successfully!' });
                 toast.success("Issue logged successfully!");
             } else if (formMode === "edit" && editingIssueId) {
@@ -876,10 +884,15 @@ const IssueTrackerPage = () => {
                             <div className="z-[63] relative">
                                 <CustomSelect
                                     label="Assigned To"
+                                    required
                                     placement="bottom"
                                     searchable={false}
                                     value={formData.assigned_to?.toString() || ""}
-                                    onChange={(val) => setFormData(prev => ({ ...prev, assigned_to: val ? Number(val) : null }))}
+                                    onChange={(val) => {
+                                        setFormData(prev => ({ ...prev, assigned_to: val ? Number(val) : "" as any }));
+                                        if (errors.assigned_to) setErrors(prev => ({ ...prev, assigned_to: "" }));
+                                        if (formNotification) setFormNotification(null);
+                                    }}
                                     options={[
                                         { id: '', label: '-- Unassigned --' },
                                         ...projectMembers.map((member: any) => ({
@@ -887,7 +900,9 @@ const IssueTrackerPage = () => {
                                             label: member.user?.full_name || member.name || member.full_name || `User #${member.user?.id || member.user_id || member.id}`
                                         }))
                                     ]}
+                                    error={!!errors.assigned_to}
                                 />
+                                {errors.assigned_to && <p className="mt-1 text-[10px] text-red-600 font-bold ml-1">{errors.assigned_to}</p>}
                             </div>
                             <div className="z-[62] relative">
                                 <CustomSelect

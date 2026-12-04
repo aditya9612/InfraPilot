@@ -2207,15 +2207,17 @@ export const materialService = {
       return { items: [], records: [] };
     }
 
+    const isExplicitAllProjects = params?.project_id === "all" || params?.skipAutoProject === true;
     const cleanParams: Record<string, any> = {};
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
+        if (k === "skipAutoProject") return;
         if (v !== undefined && v !== null && v !== "" && v !== "all") cleanParams[k] = v;
       });
     }
 
-    // Auto-resolve project_id from localStorage if not provided
-    if (!cleanParams.project_id && !endpoint.includes("movement-register")) {
+    // Auto-resolve project_id from localStorage only when caller did not explicitly request All Projects
+    if (!cleanParams.project_id && !isExplicitAllProjects && !endpoint.includes("movement-register")) {
       const savedId = localStorage.getItem('infrapilot_selected_project_id') || localStorage.getItem('client_selected_project_id');
       if (savedId && Number(savedId)) {
         cleanParams.project_id = Number(savedId);

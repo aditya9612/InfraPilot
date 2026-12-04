@@ -7,8 +7,10 @@ import type { EquipmentItem as Equipment, CreateRentalRequest, ReturnInspectionR
 import toast from 'react-hot-toast';
 import {
     Search, Plus, RotateCcw, CheckCircle, FileText, FilePlus, ClipboardList,
-    Activity, CheckCircle2, IndianRupee, RefreshCcw, Eye, Inbox, Printer, Undo2, Receipt
+    Activity, CheckCircle2, IndianRupee, RefreshCcw, Eye, Inbox, Printer, Undo2, Receipt, Download
 } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useProject } from '../../context/ProjectContext';
 import CreateRentalModal from '../../components/forms/CreateRentalModal';
 import CreatePurchaseModal from '../../components/forms/CreatePurchaseModal';
@@ -321,6 +323,46 @@ const RentalManagementPage = () => {
     const pendingReceiveCount = rentalInPurchases.filter((p: any) => !p.is_received).length;
     const onSiteInCount = rentalInPurchases.filter((p: any) => p.is_received && !p.is_returned && String(p.status || '').toUpperCase() !== 'RETURNED').length;
     const totalOutSpend = rentals.reduce((sum, r) => sum + (Number(r.rental_cost) || 0), 0);
+
+    const handleDownloadBillingDocument = (preview: BillingDocumentPreview) => {
+        try {
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            const isOut = preview.kind === 'OUT_INVOICE';
+            doc.setFillColor(30, 58, 138);
+            doc.rect(0, 0, 210, 28, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.text(preview.title || (isOut ? 'Rental-OUT Invoice' : 'Rental-IN Vendor Bill'), 14, 13);
+            doc.setFontSize(9.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(preview.subtitle || '', 14, 21);
+
+            const rows = formatPreviewRows(preview.data).map((r) => [r.label, r.value]);
+            autoTable(doc, {
+                startY: 36,
+                head: [['Field', 'Details']],
+                body: rows.length > 0 ? rows : [['Summary', 'Generated document']],
+                theme: 'grid',
+                headStyles: { fillColor: [30, 64, 175], textColor: 255, fontStyle: 'bold', fontSize: 10 },
+                bodyStyles: { fontSize: 9.5, textColor: [30, 41, 59] },
+                columnStyles: {
+                    0: { fontStyle: 'bold', cellWidth: 62, fillColor: [248, 250, 252] },
+                    1: { cellWidth: 120 },
+                },
+                margin: { left: 14, right: 14 },
+            });
+
+            const safeRef = (preview.subtitle || preview.title || 'rental-invoice')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '');
+            doc.save(`${safeRef}.pdf`);
+            toast.success(`${isOut ? 'Invoice' : 'Vendor bill'} downloaded successfully!`);
+        } catch (err) {
+            toast.error('Failed to download PDF document');
+        }
+    };
 
     const formatPreviewRows = (data: any): Array<{ label: string; value: string }> => {
         if (!data || typeof data !== 'object') return [];
@@ -863,6 +905,15 @@ const RentalManagementPage = () => {
                 title={billingPreview?.title || 'Billing Document'}
                 footer={
                     <div className="flex items-center justify-end gap-3 w-full">
+                        {billingPreview && (
+                            <button
+                                type="button"
+                                onClick={() => handleDownloadBillingDocument(billingPreview)}
+                                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors inline-flex items-center gap-2 shadow-sm"
+                            >
+                                <Download className="w-4 h-4" /> Download PDF
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => window.print()}

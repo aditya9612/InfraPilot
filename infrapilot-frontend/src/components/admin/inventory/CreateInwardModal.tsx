@@ -260,11 +260,11 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
     setErrorMsg("");
 
     if (!projectId) {
-      setErrorMsg("Please select Project.");
+      setErrorMsg("Please select a Receiving Site.");
       return;
     }
     if (!supplierId) {
-      setErrorMsg("Please select Supplier.");
+      setErrorMsg("Please select a Supplier.");
       return;
     }
     const cleanChallan = challanNumber.trim().toLowerCase();
@@ -292,6 +292,32 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
         `Inward quantity for "${excessItem.material_name || "item"}" exceeds PO balance (${limit}). Remarks are mandatory to explain why extra quantity is being inwarded.`
       );
       return;
+    }
+    const rowIssueIndex = items.findIndex(
+      (it) =>
+        !(it.material_id > 0 || (it.material_master_id || 0) > 0) ||
+        (it.received_qty as any) === "" ||
+        isNaN(Number(it.received_qty)) ||
+        Number(it.received_qty) <= 0 ||
+        (it.rate as any) === "" ||
+        isNaN(Number(it.rate)) ||
+        Number(it.rate) < 0
+    );
+    if (rowIssueIndex !== -1) {
+      const badRow = items[rowIssueIndex];
+      const rowPrefix = `Item #${rowIssueIndex + 1}${badRow.material_name ? ` (${badRow.material_name})` : ""}`;
+      if (!(badRow.material_id > 0 || (badRow.material_master_id || 0) > 0)) {
+        setErrorMsg(`${rowPrefix}: Please select a Material or Material Master.`);
+        return;
+      }
+      if ((badRow.received_qty as any) === "" || isNaN(Number(badRow.received_qty)) || Number(badRow.received_qty) <= 0) {
+        setErrorMsg(`${rowPrefix}: Please enter a Received Quantity greater than 0.`);
+        return;
+      }
+      if ((badRow.rate as any) === "" || isNaN(Number(badRow.rate)) || Number(badRow.rate) < 0) {
+        setErrorMsg(`${rowPrefix}: Please enter a valid Unit Rate.`);
+        return;
+      }
     }
     const validItems = items
       .filter(
@@ -332,13 +358,25 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       onClose();
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
-      setErrorMsg(
-        typeof detail === "string"
-          ? detail
-          : Array.isArray(detail)
-          ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : err?.message || "Failed to create GRN inward receipt."
-      );
+      let friendly = "Unable to create Goods Inward Receipt. Please verify all entered details and try again.";
+      if (typeof detail === "string" && detail.trim()) {
+        friendly = detail.replace(/^Value error,\s*/i, "");
+      } else if (Array.isArray(detail) && detail.length > 0) {
+        friendly = detail
+          .map((d: any) => {
+            const loc = Array.isArray(d?.loc) ? d.loc[d.loc.length - 1] : "";
+            const label = loc ? String(loc).replace(/_/g, " ") : "Field";
+            const msg = String(d?.msg || "invalid value")
+              .replace(/^Value error,\s*/i, "")
+              .replace(/Input should be a valid (number|integer)/i, "must be a valid number")
+              .replace(/Field required/i, "is required");
+            return `${label}: ${msg}`;
+          })
+          .join(" • ");
+      } else if (err?.response?.data?.message) {
+        friendly = String(err.response.data.message);
+      }
+      setErrorMsg(friendly);
     } finally {
       setSubmitting(false);
     }
@@ -362,7 +400,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="p-6 overflow-y-auto flex-1 space-y-5">
           {errorMsg && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -569,24 +607,24 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
             </div>
 
             <div className="border border-slate-200 rounded-2xl overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[980px] text-left text-xs">
                 <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
                   <tr>
-                    <th className="px-3 py-3">PO Item</th>
-                    <th className="px-3 py-3">Material Master</th>
-                    <th className="px-3 py-3">Material</th>
-                    <th className="px-3 py-3 w-28">Received Quantity *</th>
-                    <th className="px-3 py-3 w-28">Unit Rate *</th>
-                    <th className="px-3 py-3 w-32">Batch Number</th>
-                    <th className="px-3 py-3 w-36">QC Remarks</th>
-                    <th className="px-3 py-3 w-10"></th>
+                    <th className="px-3 py-3 min-w-[140px] whitespace-nowrap align-middle">PO Item</th>
+                    <th className="px-3 py-3 min-w-[175px] whitespace-nowrap align-middle">Material Master</th>
+                    <th className="px-3 py-3 min-w-[175px] whitespace-nowrap align-middle">Material</th>
+                    <th className="px-3 py-3 min-w-[140px] whitespace-nowrap text-right align-middle">Received Qty <span className="text-rose-500">*</span></th>
+                    <th className="px-3 py-3 min-w-[120px] whitespace-nowrap text-right align-middle">Unit Rate <span className="text-rose-500">*</span></th>
+                    <th className="px-3 py-3 min-w-[125px] whitespace-nowrap align-middle">Batch Number</th>
+                    <th className="px-3 py-3 min-w-[155px] whitespace-nowrap align-middle">QC Remarks</th>
+                    <th className="px-3 py-3 w-11 align-middle"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.map((it, idx) => (
                     <tr key={idx}>
                       {/* 1. po_item_id */}
-                      <td className="px-3 py-2.5 min-w-[150px]">
+                      <td className="px-3 py-2.5 min-w-[140px] align-top">
                         <select
                           disabled={!selectedPO}
                           value={it.po_item_id || ""}
@@ -605,7 +643,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                       </td>
 
                       {/* 2. material_master_id */}
-                      <td className="px-3 py-2.5 min-w-[170px]">
+                      <td className="px-3 py-2.5 min-w-[175px] align-top">
                         <select
                           value={it.material_master_id || ""}
                           onChange={(e) => handleMasterPick(idx, Number(e.target.value))}
@@ -621,7 +659,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                       </td>
 
                       {/* 3. material_id */}
-                      <td className="px-3 py-2.5 min-w-[170px]">
+                      <td className="px-3 py-2.5 min-w-[175px] align-top">
                         <select
                           value={it.material_id || ""}
                           onChange={(e) => handleInventoryPick(idx, Number(e.target.value))}
@@ -637,7 +675,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                       </td>
 
                       {/* 4. received_quantity */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 min-w-[140px] align-top">
                         <input
                           type="number"
                           min={0.01}
@@ -657,7 +695,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                       </td>
 
                       {/* 5. unit_rate */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 min-w-[120px] align-top">
                         <input
                           type="number"
                           min={0}
@@ -672,7 +710,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                       </td>
 
                       {/* 6. batch_number */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 min-w-[125px] align-top">
                         <input
                           type="text"
                           placeholder="Batch #"
@@ -683,7 +721,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                       </td>
 
                       {/* 7. qc_remarks */}
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 min-w-[155px] align-top">
                         <input
                           type="text"
                           placeholder="QC remarks..."

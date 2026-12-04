@@ -7,6 +7,7 @@ import { equipmentService } from "../../services/equipmentService";
 import { boqService } from "../../services/boqService";
 import { projectService } from "../../services/projectService";
 import { useProject } from "../../context/ProjectContext";
+import { parseNonNegativeInput } from "../../utils/numberInput";
 
 interface CreatePurchaseModalProps {
     isOpen: boolean;
@@ -31,6 +32,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     const [loadedProjects, setLoadedProjects] = useState<any[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [formError, setFormError] = useState<string | null>(null);
     const [assets, setAssets] = useState<any[]>([]);
     const [boqItems, setBoqItems] = useState<any[]>([]);
     const [formData, setFormData] = useState({
@@ -71,6 +73,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             project_id: initialProjId
         });
         setFieldErrors({});
+        setFormError(null);
     };
 
     const handleClose = () => {
@@ -115,12 +118,18 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             };
             fetchAssets();
         }
-    }, [isOpen, projectId, availableProjects]);
+    }, [isOpen, projectId, defaultPurchaseType]);
+
+    useEffect(() => {
+        if (isOpen && (!formData.project_id || formData.project_id === 0) && availableProjects.length > 0) {
+            setFormData(prev => (prev.project_id ? prev : { ...prev, project_id: availableProjects[0].id }));
+        }
+    }, [isOpen, availableProjects, formData.project_id]);
 
     useEffect(() => {
         if (isOpen) {
             if (formData.project_id && formData.project_id > 0) {
-                boqService.getBoqsByProject(formData.project_id).then(res => setBoqItems(res || []));
+                boqService.getBoqsByProject(formData.project_id).then(res => setBoqItems(res || [])).catch(() => setBoqItems([]));
             } else {
                 setBoqItems([]);
             }
@@ -171,9 +180,12 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
         if (Object.keys(newErrors).length > 0) {
             setFieldErrors(newErrors);
+            const firstMsgs = Object.values(newErrors).join(" ");
+            setFormError(firstMsgs || "Please fill all required fields.");
             toast.error("Please fill all required fields.");
             return;
         }
+        setFormError(null);
 
         setIsSubmitting(true);
         try {
@@ -210,6 +222,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             } else if (error.response?.data?.message) {
                 errorMessage = error.response?.data?.message;
             }
+            setFormError(errorMessage);
             toast.error(errorMessage);
             console.error(error);
         } finally {
@@ -252,6 +265,11 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             maxWidth="max-w-3xl"
         >
             <form id="create-purchase-form" onSubmit={handleSubmit} className="space-y-6" noValidate>
+                {formError && (
+                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                        {formError}
+                    </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {/* Purchase Type */}
                     <div>
@@ -382,7 +400,11 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                             name="quantity"
                             value={formData.quantity}
                             onWheel={(e) => e.currentTarget.blur()}
-                            onChange={handleChange}
+                            onChange={(e) => {
+                                if (fieldErrors.quantity) setFieldErrors(prev => ({ ...prev, quantity: "" }));
+                                if (formError) setFormError(null);
+                                setFormData(prev => ({ ...prev, quantity: parseNonNegativeInput(e) as any }));
+                            }}
                             min="1"
                             required
                             placeholder="Enter quantity"
@@ -403,7 +425,11 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                             name="unit_price"
                             value={formData.unit_price}
                             onWheel={(e) => e.currentTarget.blur()}
-                            onChange={handleChange}
+                            onChange={(e) => {
+                                if (fieldErrors.unit_price) setFieldErrors(prev => ({ ...prev, unit_price: "" }));
+                                if (formError) setFormError(null);
+                                setFormData(prev => ({ ...prev, unit_price: parseNonNegativeInput(e) as any }));
+                            }}
                             required
                             min="0.01"
                             step="0.01"

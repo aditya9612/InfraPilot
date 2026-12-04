@@ -249,7 +249,7 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
                                 }))
                             ]}
                             placeholder="Select Equipment"
-                            searchable={equipmentList.length > 5}
+                            searchable={false}
                             maxHeight="max-h-52"
                             error={!!errors.equipment_id}
                         />

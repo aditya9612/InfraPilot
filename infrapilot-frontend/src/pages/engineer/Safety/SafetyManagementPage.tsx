@@ -712,8 +712,8 @@ const SafetyManagementPage = () => {
                 {activeTab === "Safety Checklist" && (
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden mb-6 font-inter flex-1 flex flex-col min-h-0">
                         {/* Integrated Filter Bar */}
-                        <div className="p-4 border-b border-slate-50 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white font-inter w-full">
-                            <div className="relative flex-1 max-w-md font-inter">
+                        <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center gap-3 bg-white font-inter w-full">
+                            <div className="relative flex-1 font-inter">
                                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-inter">
                                     <Search className="w-4 h-4 font-inter" />
                                 </span>
@@ -725,11 +725,12 @@ const SafetyManagementPage = () => {
                                     className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
                                 />
                             </div>
-                            <div className="flex flex-wrap items-center gap-3 font-inter">
+                            <div className="flex flex-wrap items-center gap-2.5 font-inter shrink-0">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap hidden sm:inline">Filter:</span>
                                 <select
                                     value={filterViolationType}
                                     onChange={(e) => setFilterViolationType(e.target.value)}
-                                    className="bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-widest text-slate-600 outline-none cursor-pointer shadow-sm font-inter"
+                                    className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer shadow-sm focus:border-primary focus:ring-2 focus:ring-primary/20 font-inter"
                                 >
                                     <option value="">All Violation Types</option>
                                     {VIOLATION_TYPES.map(vt => (
@@ -745,7 +746,7 @@ const SafetyManagementPage = () => {
                                 <select
                                     value={sortOrder}
                                     onChange={(e) => setSortOrder(e.target.value as "latest" | "oldest")}
-                                    className="bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-widest text-slate-600 outline-none cursor-pointer shadow-sm font-inter"
+                                    className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer shadow-sm focus:border-primary focus:ring-2 focus:ring-primary/20 font-inter"
                                 >
                                     <option value="latest">Latest First</option>
                                     <option value="oldest">Oldest First</option>

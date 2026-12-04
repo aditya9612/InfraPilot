@@ -308,6 +308,30 @@ const EquipmentRegistryPage = () => {
     const [, setAllTransferLogs] = useState<any[]>([]);
     const [isRentalViewOnly, setIsRentalViewOnly] = useState(false);
     const [transferForm, setTransferForm] = useState<any>({ equipment_id: undefined, to_project_id: undefined, transfer_date: new Date().toISOString().split('T')[0], condition_notes: '' });
+    const [usageError, setUsageError] = useState<string | null>(null);
+    const [usageFieldErrors, setUsageFieldErrors] = useState<Record<string, string>>({});
+    const [transferError, setTransferError] = useState<string | null>(null);
+    const [transferFieldErrors, setTransferFieldErrors] = useState<Record<string, string>>({});
+    const [maintenanceError, setMaintenanceError] = useState<string | null>(null);
+    const [maintenanceFieldErrors, setMaintenanceFieldErrors] = useState<Record<string, string>>({});
+    const [isTransferHistoryModalOpen, setIsTransferHistoryModalOpen] = useState(false);
+    const [transferHistoryLoading, setTransferHistoryLoading] = useState(false);
+    const [transferHistoryList, setTransferHistoryList] = useState<any[]>([]);
+
+    const extractBackendError = (err: any, fallback: string): string => {
+        const detail = err?.response?.data?.detail;
+        if (typeof detail === 'string' && detail.trim()) return detail.trim();
+        if (Array.isArray(detail) && detail.length > 0) {
+            return detail.map((d: any) => {
+                const field = Array.isArray(d?.loc) ? d.loc[d.loc.length - 1] : '';
+                const msg = d?.msg || d?.message || JSON.stringify(d);
+                return field ? `${String(field).replace(/_/g, ' ')}: ${msg}` : msg;
+            }).join(', ');
+        }
+        if (err?.response?.data?.message) return String(err.response.data.message);
+        if (err?.message) return String(err.message);
+        return fallback;
+    };
 
     const fetchData = useCallback(async () => {
         setIsLoading(true);
@@ -642,6 +666,10 @@ const EquipmentRegistryPage = () => {
     const openUsageModal = (item: Equipment) => {
         setSelectedEquipment(item);
         setFormData({ equipment_id: item.id, working_hours: (item as any).working_hours || '', fuel_used: (item as any).fuel_used || '', usage_date: new Date().toISOString().split('T')[0], notes: '' });
+        setUsageError(null);
+        setUsageFieldErrors({});
+        setUsageError(null);
+        setUsageFieldErrors({});
         setIsUsageModalOpen(true);
     };
 
@@ -653,7 +681,25 @@ const EquipmentRegistryPage = () => {
             transfer_date: new Date().toISOString().split('T')[0],
             condition_notes: ''
         });
+        setTransferError(null);
+        setTransferFieldErrors({});
         setIsTransferModalOpen(true);
+    };
+
+    const openTransferHistoryModal = async (item: Equipment) => {
+        setSelectedEquipment(item);
+        setTransferHistoryList([]);
+        setTransferHistoryLoading(true);
+        setIsTransferHistoryModalOpen(true);
+        try {
+            const history = await equipmentService.getTransferHistory(item.id);
+            setTransferHistoryList(Array.isArray(history) ? history : []);
+        } catch (err: any) {
+            toast.error(extractBackendError(err, 'Failed to fetch transfer history'));
+            setTransferHistoryList([]);
+        } finally {
+            setTransferHistoryLoading(false);
+        }
     };
 
     const openMaintenanceModal = (item: Equipment) => {
@@ -667,6 +713,8 @@ const EquipmentRegistryPage = () => {
             project_id: effectiveProjectId || item.project_id || '',
             boq_item_id: ''
         });
+        setMaintenanceError(null);
+        setMaintenanceFieldErrors({});
         setIsMaintenanceModalOpen(true);
     };
 
@@ -739,7 +787,26 @@ const EquipmentRegistryPage = () => {
     const handleUsageSave = async (e: React.FormEvent) => {
         e.preventDefault();
         const equipmentId = selectedEquipment?.id || formData.equipment_id;
-        if (!equipmentId) return;
+        const nextErrors: Record<string, string> = {};
+        if (!equipmentId) nextErrors.equipment_id = 'Equipment is required';
+        if (formData.working_hours === '' || formData.working_hours === undefined || formData.working_hours === null || isNaN(Number(formData.working_hours)) || Number(formData.working_hours) < 0) {
+            nextErrors.working_hours = 'Valid working hours are required';
+        }
+        if (formData.fuel_used === '' || formData.fuel_used === undefined || formData.fuel_used === null || isNaN(Number(formData.fuel_used)) || Number(formData.fuel_used) < 0) {
+            nextErrors.fuel_used = 'Valid fuel quantity is required';
+        }
+        if (!String(formData.usage_date || '').trim()) {
+            nextErrors.usage_date = 'Usage date is required';
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setUsageFieldErrors(nextErrors);
+            const msg = Object.values(nextErrors).join(', ');
+            setUsageError(msg);
+            toast.error(msg);
+            return;
+        }
+        setUsageFieldErrors({});
+        setUsageError(null);
         setIsLoading(true);
         try {
             const payload = {
@@ -760,8 +827,10 @@ const EquipmentRegistryPage = () => {
 
             setIsUsageModalOpen(false);
             await handleUsageRefresh();
-        } catch (err) {
-            toast.error('Failed to save usage');
+        } catch (err: any) {
+            const msg = extractBackendError(err, 'Failed to save usage');
+            setUsageError(msg);
+            toast.error(msg);
         } finally {
             setIsLoading(false);
         }
@@ -778,6 +847,8 @@ const EquipmentRegistryPage = () => {
             usage_date: log.usage_date,
             notes: log.notes || ''
         });
+        setUsageError(null);
+        setUsageFieldErrors({});
         setIsUsageModalOpen(true);
     };
 
@@ -797,10 +868,27 @@ const EquipmentRegistryPage = () => {
 
     const handleTransferSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!transferForm.equipment_id || !transferForm.to_project_id) {
-            toast.error('Select equipment and destination project');
+        const tErrors: Record<string, string> = {};
+        if (!transferForm.equipment_id) {
+            tErrors.equipment_id = 'Equipment selection is required';
+        }
+        if (!transferForm.to_project_id) {
+            tErrors.to_project_id = 'Target Project is required';
+        } else {
+            const eq = activeEquipmentList.find(x => Number(x.id) === Number(transferForm.equipment_id)) || selectedEquipment;
+            if (eq?.project_id && Number(eq.project_id) === Number(transferForm.to_project_id)) {
+                tErrors.to_project_id = 'Equipment is already allocated to this project';
+            }
+        }
+        if (Object.keys(tErrors).length > 0) {
+            setTransferFieldErrors(tErrors);
+            const msg = Object.values(tErrors).join(', ');
+            setTransferError(msg);
+            toast.error(msg);
             return;
         }
+        setTransferFieldErrors({});
+        setTransferError(null);
 
         setIsLoading(true);
         try {
@@ -811,8 +899,10 @@ const EquipmentRegistryPage = () => {
             toast.success('Equipment transfer initiated');
             setIsTransferModalOpen(false);
             fetchData();
-        } catch (err) {
-            toast.error('Failed to initiate transfer');
+        } catch (err: any) {
+            const msg = extractBackendError(err, 'Failed to initiate transfer');
+            setTransferError(msg);
+            toast.error(msg);
         } finally {
             setIsLoading(false);
         }
@@ -874,7 +964,34 @@ const EquipmentRegistryPage = () => {
         }
     };
 
+    const validateMaintenanceForm = (): boolean => {
+        const eqId = formData.equipment_id || selectedEquipment?.id;
+        const mErrors: Record<string, string> = {};
+        if (!formData.project_id) mErrors.project_id = 'Project selection is required';
+        if (!eqId) mErrors.equipment_id = 'Equipment selection is required';
+        if (!String(formData.description || '').trim()) mErrors.description = 'Description is required';
+        if (!String(formData.maintenance_date || '').trim()) mErrors.maintenance_date = 'Maintenance Date is required';
+        if (formData.cost === '' || formData.cost === undefined || formData.cost === null || isNaN(Number(formData.cost)) || Number(formData.cost) < 0) {
+            mErrors.cost = 'Valid Cost is required';
+        }
+        if (formData.next_maintenance_date && formData.maintenance_date && String(formData.next_maintenance_date) < String(formData.maintenance_date)) {
+            mErrors.next_maintenance_date = 'Next Maintenance Date cannot be earlier than Maintenance Date';
+        }
+        if (Object.keys(mErrors).length > 0) {
+            setMaintenanceFieldErrors(mErrors);
+            const msg = Object.values(mErrors).join(', ');
+            setMaintenanceError(msg);
+            toast.error(msg);
+            return false;
+        }
+        setMaintenanceFieldErrors({});
+        setMaintenanceError(null);
+        return true;
+    };
+
     const handleMaintenanceSave = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!validateMaintenanceForm()) return;
         e.preventDefault();
         const equipmentId = formData.equipment_id || selectedEquipment?.id;
         if (!equipmentId) return;
@@ -909,8 +1026,10 @@ const EquipmentRegistryPage = () => {
                     }
                 }
             }
-        } catch (err) {
-            toast.error('Failed to schedule maintenance');
+        } catch (err: any) {
+            const msg = extractBackendError(err, 'Failed to schedule maintenance');
+            setMaintenanceError(msg);
+            toast.error(msg);
         } finally {
             setIsLoading(false);
         }
@@ -1260,7 +1379,7 @@ const EquipmentRegistryPage = () => {
                     <h2 className="text-lg font-bold text-slate-800">Transfer Equipment</h2>
                     <p className="text-sm text-slate-500">Create a transfer request for equipment between active projects or return it to the central yard.</p>
                 </div>
-                <button onClick={() => { setTransferForm({ equipment_id: selectedEquipment?.id, to_project_id: undefined, transfer_date: new Date().toISOString().split('T')[0], condition_notes: '' }); setIsTransferModalOpen(true); }} className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all">
+                <button onClick={() => { setTransferForm({ equipment_id: selectedEquipment?.id, to_project_id: undefined, transfer_date: new Date().toISOString().split('T')[0], condition_notes: '' }); setTransferError(null); setTransferFieldErrors({}); setIsTransferModalOpen(true); }} className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all">
                     <ArrowRightLeft className="w-4 h-4" /> Create Transfer
                 </button>
             </div>
@@ -1309,9 +1428,14 @@ const EquipmentRegistryPage = () => {
                                         </td>
                                         <td className="px-6 py-4 text-slate-700">{item.working_hours ?? 'N/A'} hrs</td>
                                         <td className="px-6 py-4 text-right">
-                                            <button onClick={() => { setSelectedEquipment(item); openTransferModal(item); }} className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 transition-all">
-                                                <ArrowRightLeft className="w-4 h-4" /> Transfer
-                                            </button>
+                                            <div className="flex justify-end items-center gap-2">
+                                                <button type="button" onClick={() => openTransferHistoryModal(item)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-primary transition-all" title="View Transfer History">
+                                                    <Eye className="w-4 h-4" /> View
+                                                </button>
+                                                <button onClick={() => { setSelectedEquipment(item); openTransferModal(item); }} className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 transition-all">
+                                                    <ArrowRightLeft className="w-4 h-4" /> Transfer
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -1339,8 +1463,10 @@ const EquipmentRegistryPage = () => {
                         next_maintenance_date: '',
                         project_id: selectedEquipment?.project_id || effectiveProjectId || ''
                     });
-                    setIsMaintenanceModalOpen(true);
-                }} className="px-5 py-2.5 bg-amber-500 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-amber-600 transition-all shadow-lg shadow-amber-500/20">
+                    setMaintenanceError(null);
+        setMaintenanceFieldErrors({});
+        setIsMaintenanceModalOpen(true);
+                }} className="px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-600 transition-all shadow-lg shadow-primary/20">
                     <Plus className="w-4 h-4" /> Schedule Maintenance
                 </button>
             </div>
@@ -1395,7 +1521,7 @@ const EquipmentRegistryPage = () => {
                                 <th className="p-4">Project</th>
                                 <th className="p-4">BOQ Item</th>
                                 <th className="p-4">Equipment</th>
-                                <th className="p-4">Description</th>
+                                <th className="p-4 min-w-[260px]">Description</th>
                                 <th className="p-4">Maintenance Date</th>
                                 <th className="p-4">Cost</th>
                                 <th className="p-4">Next Maintenance Date</th>
@@ -1411,13 +1537,19 @@ const EquipmentRegistryPage = () => {
                                 const log = logItem as any;
                                 return (
                                     <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                                        <td className="p-4 whitespace-nowrap">{log.project_id ? (projects.find(p => Number(p.id) === Number(log.project_id))?.project_name || projects.find(p => Number(p.id) === Number(log.project_id))?.name || `Project #${log.project_id}`) : '-'}</td>
-                                        <td className="p-4 whitespace-nowrap">{log.boq_item_id ? (boqItems.find(b => Number(b.id) === Number(log.boq_item_id))?.item_name || boqItems.find(b => Number(b.id) === Number(log.boq_item_id))?.name || `BOQ Item #${log.boq_item_id}`) : '-'}</td>
-                                        <td className="p-4 whitespace-nowrap font-bold">{log.equipment_id ? (equipmentList.find(e => e.id === log.equipment_id)?.equipment_name || equipmentList.find(e => e.id === log.equipment_id)?.equipment_code || `EQ-${log.equipment_id}`) : '-'}</td>
-                                        <td className="p-4 text-slate-700">{log.description || '-'}</td>
-                                        <td className="p-4 whitespace-nowrap">{log.maintenance_date || '-'}</td>
-                                        <td className="p-4 font-bold text-slate-800">₹{(log.cost || 0).toLocaleString()}</td>
-                                        <td className="p-4 whitespace-nowrap">{log.next_maintenance_date || '-'}</td>
+                                        <td className="p-4 whitespace-nowrap align-top">{log.project_id ? (projects.find(p => Number(p.id) === Number(log.project_id))?.project_name || projects.find(p => Number(p.id) === Number(log.project_id))?.name || `Project #${log.project_id}`) : '-'}</td>
+                                        <td className="p-4 whitespace-nowrap align-top">{log.boq_item_id ? (boqItems.find(b => Number(b.id) === Number(log.boq_item_id))?.item_name || boqItems.find(b => Number(b.id) === Number(log.boq_item_id))?.name || `BOQ Item #${log.boq_item_id}`) : '-'}</td>
+                                        <td className="p-4 whitespace-nowrap font-bold align-top">{log.equipment_id ? (equipmentList.find(e => e.id === log.equipment_id)?.equipment_name || equipmentList.find(e => e.id === log.equipment_id)?.equipment_code || `EQ-${log.equipment_id}`) : '-'}</td>
+                                        <td className="p-4 text-slate-700 min-w-[260px] max-w-[380px] whitespace-normal leading-relaxed break-words align-top">{log.description || '—'}</td>
+                                        <td className="p-4 whitespace-nowrap align-top">{log.maintenance_date || '-'}</td>
+                                        <td className="p-4 font-bold text-slate-800 whitespace-nowrap align-top">₹{(log.cost || 0).toLocaleString()}</td>
+                                        <td className="p-4 whitespace-nowrap align-top">{log.next_maintenance_date || '-'}</td>
+
+
+
+
+
+
                                         <td className="p-4 whitespace-nowrap">
                                             <div className="flex flex-col gap-1">
                                                 <span className="text-[10px] text-slate-500">Created: {log.created_at ? new Date(log.created_at).toLocaleDateString() : '-'}</span>
@@ -1928,11 +2060,17 @@ const EquipmentRegistryPage = () => {
                 </div>
             </Modal>
 
-            <Modal isOpen={isUsageModalOpen} onClose={() => setIsUsageModalOpen(false)} title="Log Equipment Usage" maxWidth="max-w-md">
-                <form onSubmit={handleUsageSave} className="p-6 font-inter space-y-4">
+            <Modal isOpen={isUsageModalOpen} onClose={() => { setIsUsageModalOpen(false); setUsageError(null); setUsageFieldErrors({}); }} title={formData?.id ? "Edit Equipment Usage" : "Log Equipment Usage"} maxWidth="max-w-md">
+                <form onSubmit={handleUsageSave} noValidate className="p-6 font-inter space-y-4">
+                    {usageError && (
+                        <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                            {usageError}
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Equipment <span className="text-rose-500">*</span></label>
-                        <select required value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => setFormData({ ...formData, equipment_id: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300">
+                        <select value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => { setFormData({ ...formData, equipment_id: Number(e.target.value) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); if (usageError) setUsageError(null); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2.5 bg-white border ${(isUsageModalOpen ? usageFieldErrors.equipment_id : maintenanceFieldErrors.equipment_id) ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`}>
                             <option value="">-- Choose equipment --</option>
                             {activeEquipmentList.map(eq => (
                                 <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>
@@ -1942,16 +2080,19 @@ const EquipmentRegistryPage = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Working Hours <span className="text-rose-500">*</span></label>
-                            <input type="number" min="0" required value={formData.working_hours || ''} onChange={(e) => setFormData({ ...formData, working_hours: Number(e.target.value) })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                            <input type="number" min="0" value={formData.working_hours ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, working_hours: parseNonNegativeInput(e) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.working_hours; return n; }); if (usageError) setUsageError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${usageFieldErrors.working_hours ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {usageFieldErrors.working_hours && <p className="text-[11px] font-semibold text-rose-500 mt-1">{usageFieldErrors.working_hours}</p>}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Fuel Used (L) <span className="text-rose-500">*</span></label>
-                            <input type="number" min="0" required value={formData.fuel_used || ''} onChange={(e) => setFormData({ ...formData, fuel_used: Number(e.target.value) })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                            <input type="number" min="0" value={formData.fuel_used ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, fuel_used: parseNonNegativeInput(e) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.fuel_used; return n; }); if (usageError) setUsageError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${usageFieldErrors.fuel_used ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {usageFieldErrors.fuel_used && <p className="text-[11px] font-semibold text-rose-500 mt-1">{usageFieldErrors.fuel_used}</p>}
                         </div>
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Usage Date <span className="text-rose-500">*</span></label>
-                        <input type="date" required value={formData.usage_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, usage_date: e.target.value })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                        <input type="date" value={formData.usage_date || new Date().toISOString().split('T')[0]} onChange={(e) => { setFormData({ ...formData, usage_date: e.target.value }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.usage_date; return n; }); if (usageError) setUsageError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${usageFieldErrors.usage_date ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                        {usageFieldErrors.usage_date && <p className="text-[11px] font-semibold text-rose-500 mt-1">{usageFieldErrors.usage_date}</p>}
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Notes</label>
@@ -1964,11 +2105,17 @@ const EquipmentRegistryPage = () => {
                 </form>
             </Modal>
 
-            <Modal isOpen={isMaintenanceModalOpen} onClose={() => setIsMaintenanceModalOpen(false)} title="Schedule Maintenance" maxWidth="max-w-md">
-                <form onSubmit={handleMaintenanceSave} className="p-6 font-inter space-y-4">
+            <Modal isOpen={isMaintenanceModalOpen} onClose={() => { setIsMaintenanceModalOpen(false); setMaintenanceError(null); setMaintenanceFieldErrors({}); }} title={formData?.id ? "Edit Maintenance" : "Schedule Maintenance"} maxWidth="max-w-md">
+                <form onSubmit={handleMaintenanceSave} noValidate className="p-6 font-inter space-y-4">
+                    {maintenanceError && (
+                        <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                            {maintenanceError}
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Project <span className="text-rose-500">*</span></label>
-                        <select required value={formData.project_id || ''} onChange={(e) => setFormData({ ...formData, project_id: e.target.value ? Number(e.target.value) : '' })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary">
+                        <select value={formData.project_id || ''} onChange={(e) => { setFormData({ ...formData, project_id: e.target.value ? Number(e.target.value) : '' }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.project_id; return n; }); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${maintenanceFieldErrors.project_id ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`}>
                             <option value="">-- Select Project --</option>
                             {assignedProjects.map(project => (
                                 <option key={project.id} value={project.id}>{project.project_name || `Project ${project.id}`}</option>
@@ -1977,7 +2124,7 @@ const EquipmentRegistryPage = () => {
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">EQUIPMENT <span className="text-rose-500">*</span></label>
-                        <select required value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => setFormData({ ...formData, equipment_id: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300">
+                        <select value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => { setFormData({ ...formData, equipment_id: Number(e.target.value) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); if (usageError) setUsageError(null); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2.5 bg-white border ${(isUsageModalOpen ? usageFieldErrors.equipment_id : maintenanceFieldErrors.equipment_id) ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`}>
                             <option value="">-- Choose equipment --</option>
                             {equipmentList.filter(eq => {
                                 if (formData.equipment_id && Number(eq.id) === Number(formData.equipment_id)) return true;
@@ -1990,21 +2137,25 @@ const EquipmentRegistryPage = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Description <span className="text-rose-500">*</span></label>
-                            <input type="text" required value={formData.description || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                            <input type="text" placeholder="Enter maintenance details..." value={formData.description || ''} onChange={(e) => { setFormData({ ...formData, description: e.target.value }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.description; return n; }); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${maintenanceFieldErrors.description ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {maintenanceFieldErrors.description && <p className="text-[11px] font-semibold text-rose-500 mt-1">{maintenanceFieldErrors.description}</p>}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Maintenance Date <span className="text-rose-500">*</span></label>
-                            <input type="date" required value={formData.maintenance_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, maintenance_date: e.target.value })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                            <input type="date" value={formData.maintenance_date || ''} onChange={(e) => { setFormData({ ...formData, maintenance_date: e.target.value }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.maintenance_date; return n; }); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${maintenanceFieldErrors.maintenance_date ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {maintenanceFieldErrors.maintenance_date && <p className="text-[11px] font-semibold text-rose-500 mt-1">{maintenanceFieldErrors.maintenance_date}</p>}
                         </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Cost (₹) <span className="text-rose-500">*</span></label>
-                            <input type="number" min="0" required value={formData.cost || ''} onChange={(e) => setFormData({ ...formData, cost: Number(e.target.value) })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                            <input type="number" min="0" placeholder="0" value={formData.cost ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, cost: parseNonNegativeInput(e) }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.cost; return n; }); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${maintenanceFieldErrors.cost ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {maintenanceFieldErrors.cost && <p className="text-[11px] font-semibold text-rose-500 mt-1">{maintenanceFieldErrors.cost}</p>}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Next Maintenance Date</label>
-                            <input type="date" value={formData.next_maintenance_date || ''} onChange={(e) => setFormData({ ...formData, next_maintenance_date: e.target.value })} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary" />
+                            <input type="date" value={formData.next_maintenance_date || ''} onChange={(e) => { setFormData({ ...formData, next_maintenance_date: e.target.value }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.next_maintenance_date; return n; }); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${maintenanceFieldErrors.next_maintenance_date ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {maintenanceFieldErrors.next_maintenance_date && <p className="text-[11px] font-semibold text-rose-500 mt-1">{maintenanceFieldErrors.next_maintenance_date}</p>}
                         </div>
                     </div>
                     <div>
@@ -2107,29 +2258,91 @@ const EquipmentRegistryPage = () => {
                 )}
             </Modal>
 
-            <Modal isOpen={isTransferModalOpen} onClose={() => setIsTransferModalOpen(false)} title="Transfer Equipment" maxWidth="max-w-md">
-                <form onSubmit={handleTransferSubmit} className="p-6 font-inter space-y-4">
+            <Modal isOpen={isTransferModalOpen} onClose={() => { setIsTransferModalOpen(false); setTransferError(null); setTransferFieldErrors({}); }} title="Transfer Equipment" maxWidth="max-w-md">
+                <form onSubmit={handleTransferSubmit} noValidate className="p-6 font-inter space-y-4">
+                    {transferError && (
+                        <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                            {transferError}
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Equipment <span className="text-rose-500">*</span></label>
-                        <select required value={transferForm.equipment_id || selectedEquipment?.id || ''} onChange={(e) => setTransferForm({ ...transferForm, equipment_id: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-primary/20">
+                        <select value={transferForm.equipment_id || selectedEquipment?.id || ''} onChange={(e) => { setTransferForm({ ...transferForm, equipment_id: Number(e.target.value) }); setTransferFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); if (transferError) setTransferError(null); }} className={`w-full px-4 py-2.5 bg-white border ${transferFieldErrors.equipment_id ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary focus:ring-primary/20`}>
                             <option value="">-- Choose equipment --</option>
                             {activeEquipmentList.map(eq => <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>)}
                         </select>
                     </div>
                     <div>
+                        {transferFieldErrors.equipment_id && <p className="text-[11px] font-semibold text-rose-500 mt-1">{transferFieldErrors.equipment_id}</p>}
+                    </div>
+                    <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Target Project <span className="text-rose-500">*</span></label>
-                        <select required value={transferForm.to_project_id || ''} onChange={(e) => setTransferForm({ ...transferForm, to_project_id: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-primary/20">
+                        <select value={transferForm.to_project_id || ''} onChange={(e) => { setTransferForm({ ...transferForm, to_project_id: Number(e.target.value) }); setTransferFieldErrors(prev => { const n = { ...prev }; delete n.to_project_id; return n; }); if (transferError) setTransferError(null); }} className={`w-full px-4 py-2.5 bg-white border ${transferFieldErrors.to_project_id ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary focus:ring-primary/20`}>
                             <option value="">-- Select destination project --</option>
                             {assignedProjects.filter(project => Number(project.id) !== Number(selectedEquipment?.project_id)).map(project => (
                                 <option key={project.id} value={project.id}>{project.project_name || `Project ${project.id}`}</option>
                             ))}
                         </select>
                     </div>
+                        {transferFieldErrors.to_project_id && <p className="text-[11px] font-semibold text-rose-500 mt-1">{transferFieldErrors.to_project_id}</p>}
                     <div className="flex justify-end gap-3 mt-3">
                         <button type="button" onClick={() => setIsTransferModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
                         <button type="submit" className="px-6 py-2.5 bg-blue-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-blue-500/20">Initiate Transfer</button>
                     </div>
                 </form>
+            </Modal>
+
+            <Modal isOpen={isTransferHistoryModalOpen} onClose={() => setIsTransferHistoryModalOpen(false)} title={`Transfer History — ${selectedEquipment?.equipment_name || ''}`} maxWidth="max-w-2xl">
+                <div className="p-6 font-inter space-y-3 max-h-[540px] overflow-y-auto">
+                    {transferHistoryLoading ? (
+                        <div className="py-10 text-center text-sm text-slate-400 font-semibold">Loading transfer history...</div>
+                    ) : transferHistoryList.length > 0 ? transferHistoryList.map((tr: any, idx: number) => {
+                        const resolveProj = (id: any, fallback?: string) => {
+                            if (fallback) return fallback;
+                            if (!id) return 'Central Yard / Unassigned';
+                            const p = projects.find((x: any) => Number(x.id) === Number(id));
+                            return p ? (p.project_name || p.name) : `Project #${id}`;
+                        };
+                        return (
+                            <div key={tr.id || idx} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+                                <div className="flex items-center justify-between gap-3 flex-wrap">
+                                    <span className="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-700 text-[10px] font-bold uppercase tracking-wider">
+                                        {tr.transfer_date || (tr.created_at ? new Date(tr.created_at).toLocaleDateString() : 'Transfer')}
+                                    </span>
+                                    {tr.status && (
+                                        <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase">
+                                            {String(tr.status).replace(/_/g, ' ')}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-3 flex-wrap text-sm">
+                                    <div>
+                                        <span className="text-[10px] uppercase font-bold text-slate-400 block">From Project</span>
+                                        <span className="font-semibold text-slate-700">{resolveProj(tr.from_project_id, tr.from_project_name)}</span>
+                                    </div>
+                                    <span className="text-slate-400 text-lg">→</span>
+                                    <div>
+                                        <span className="text-[10px] uppercase font-bold text-slate-400 block">To Project</span>
+                                        <span className="font-bold text-blue-700">{resolveProj(tr.to_project_id, tr.to_project_name)}</span>
+                                    </div>
+                                </div>
+                                {(tr.condition_notes || tr.notes) && (
+                                    <p className="text-xs text-slate-600 pt-1 border-t border-slate-200/70">
+                                        <span className="font-bold text-slate-700">Notes:</span> {tr.condition_notes || tr.notes}
+                                    </p>
+                                )}
+                            </div>
+                        );
+                    }) : (
+                        <div className="py-10 text-center text-sm text-slate-400 font-medium">No transfer history recorded for this equipment.</div>
+                    )}
+                    <div className="flex justify-end pt-2">
+                        <button type="button" onClick={() => setIsTransferHistoryModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-bold transition-all">
+                            Close
+                        </button>
+                    </div>
+                </div>
             </Modal>
 
             <Modal isOpen={isLogsModalOpen} onClose={() => setIsLogsModalOpen(false)} title={`Audit Logs — ${selectedEquipment?.equipment_name || ''}`} maxWidth="max-w-2xl">

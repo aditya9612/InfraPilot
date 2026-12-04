@@ -164,7 +164,7 @@ const formatObjectCell = (
         if (pend !== undefined) parts.push(`Pend: ${pend}`);
         if (item.quantity !== undefined && ord === undefined && rec === undefined) parts.push(`Qty: ${item.quantity}`);
         if (item.rate !== undefined) parts.push(`Rate: ${formatValuationCurrency(Number(item.rate), maskPrices)}`);
-        if (item.status) parts.push(String(item.status));
+
         if (item.status) parts.push(formatEnumLabel(item.status));
 
         if (name || parts.length > 0 || qcRem) {
@@ -287,7 +287,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
     const activeDef = REPORT_DEFS.find((d) => d.key === selectedReport);
     return {
       report_name: activeDef?.apiReportType,
-      project_id: siteFilter === "all" ? undefined : Number(siteFilter),
+      project_id: siteFilter === "all" ? "all" : Number(siteFilter),
       material_id: materialFilter === "all" ? undefined : selectedMatObj?.id,
       supplier_id: supplierFilter === "all" ? undefined : Number(supplierFilter),
       movement_date: selectedReport === "daily_movement" && dateFrom ? dateFrom : undefined,
@@ -844,8 +844,8 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
   const scopeLabel = siteFilter === "all" ? "All Sites (Company-Wide)" : projectMap[Number(siteFilter)] || "—";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
+      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
         <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
@@ -863,21 +863,21 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-1 overflow-hidden flex-col lg:flex-row">
+        <div className="flex flex-1 min-h-0 overflow-hidden flex-col lg:flex-row">
           {/* Sidebar list of 12 Inventory Report APIs */}
-          <div className="lg:w-72 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/70 p-3 overflow-y-auto space-y-1.5">
+          <div className="shrink-0 lg:w-64 xl:w-72 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/70 p-2.5 lg:p-3 flex flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto">
             {REPORT_DEFS.map((rep) => (
               <button
                 key={rep.key}
                 type="button"
                 onClick={() => setSelectedReport(rep.key)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all ${selectedReport === rep.key
+                className={`shrink-0 lg:shrink lg:w-full text-left px-3 py-2 lg:px-3.5 lg:py-2.5 rounded-xl transition-all whitespace-nowrap lg:whitespace-normal ${selectedReport === rep.key
                   ? "bg-primary text-white shadow-md shadow-primary/20"
                   : "hover:bg-white text-slate-700"
                   }`}
               >
                 <p className="text-xs font-bold">{rep.title}</p>
-                <p className={`text-[10px] mt-0.5 truncate ${selectedReport === rep.key ? "text-blue-100" : "text-slate-400"}`}>
+                <p className={`hidden lg:block text-[10px] mt-0.5 truncate ${selectedReport === rep.key ? "text-blue-100" : "text-slate-400"}`}>
                   {rep.subtitle}
                 </p>
               </button>
@@ -885,7 +885,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
           </div>
 
           {/* Main preview & export */}
-          <div className="flex-1 flex flex-col overflow-hidden p-5 space-y-4">
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden p-3 sm:p-5 space-y-3">
             <div className="space-y-3 relative z-20 overflow-visible">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <div className="min-w-0">
@@ -1004,7 +1004,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 border border-slate-200 rounded-2xl overflow-auto relative">
+            <div className="flex-1 min-h-[240px] border border-slate-200 rounded-2xl overflow-auto relative">
               {isLoadingApi && (
                 <div className="sticky top-0 left-0 right-0 bg-blue-50/95 border-b border-blue-100 px-4 py-2 text-xs font-bold text-blue-700 flex items-center gap-2 z-20">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Loading live report data from server...
@@ -1040,7 +1040,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                                   ? "bg-emerald-100 text-emerald-700 border-emerald-200"
                                   : "bg-slate-100 text-slate-700 border-slate-200";
                           return (
-                            <td key={cIdx} className="px-4 py-2.5">
+                            <td key={cIdx} className="px-4 py-2.5 align-top">
                               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${badgeCls}`}>
                                 {textVal.replace(/_/g, " ")}
                               </span>
@@ -1049,10 +1049,10 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                         }
                         if ((colName === "ITEMS" || colName === "LINE ITEMS") && textVal !== "—") {
 
-                          const itemLines = textVal.split(/\n|\s\|\s(?=[A-Za-z])|(?<=\))\s*,\s*(?=[A-Za-z])/g).map((s) => s.trim()).filter(Boolean);
+                          const itemLines = textVal.split(/\n|(?<=\))\s*,\s*(?=[A-Za-z])/g).map((s) => s.trim()).filter(Boolean);
                           return (
 
-                              <td key={cIdx} className="px-4 py-2.5 whitespace-normal min-w-[280px] max-w-[420px] align-top">
+                              <td key={cIdx} className="px-4 py-2 whitespace-normal min-w-[250px] max-w-[360px] align-top">
                                 <div className="space-y-1.5">
                                   {itemLines.map((line, lIdx) => {
                                     const [mainPart, qcPart] = line.split(" — QC: ");
@@ -1067,11 +1067,11 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                                     const statsRaw = parenMatch ? parenMatch[2].trim() : hasTitle ? mainPart.slice(colonIdx + 2).trim() : mainPart;
                                     const rawTokens = statsRaw.split(/\s*\|\s*|\s*,\s*/).map((t) => t.trim()).filter(Boolean); const statusChipRe = /^(PENDING|PARTIALLY_RECEIVED|PARTIALLY RECEIVED|FULLY_RECEIVED|FULLY RECEIVED|RECEIVED|COMPLETED|APPROVED|CANCELLED|REJECTED|DRAFT|POSTED)$/i; const statusToken = rawTokens.find((t) => statusChipRe.test(t)); const statusLabel = statusToken ? formatEnumLabel(statusToken) : ""; const chips = rawTokens.filter((t) => t !== statusToken);
                                     return (
-                                      <div key={lIdx} className="p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] leading-snug">
+                                      <div key={lIdx} className="p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] leading-tight">
 
 
                                       {(titleText || statusLabel) && (
-                                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                                          <div className="flex items-center justify-between gap-2 mb-1">
                                             {titleText ? <p className="font-bold text-slate-800 break-words">{titleText}</p> : <span />}
                                             {statusLabel && (
                                               <span className={`shrink-0 px-2 py-0.5 rounded-full border font-bold text-[10px] uppercase ${/CANCEL|REJECT/i.test(statusLabel) ? "bg-rose-100 text-rose-700 border-rose-200" : /FULLY|APPROV|COMPLET|POST|RECEIV/i.test(statusLabel) && !/PARTIALLY/i.test(statusLabel) ? "bg-emerald-100 text-emerald-700 border-emerald-200" : "bg-amber-100 text-amber-800 border-amber-200"}`}>
@@ -1115,7 +1115,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                               );
                         }
                               return (
-                              <td key={cIdx} className="px-4 py-2.5 text-slate-700 font-medium">{textVal}</td>
+                              <td key={cIdx} className="px-4 py-2.5 text-slate-700 font-medium align-top">{textVal}</td>
                               );
                       })}
                             </tr>
