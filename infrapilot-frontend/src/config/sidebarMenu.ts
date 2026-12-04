@@ -97,11 +97,6 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
       icon: "package",
       subNav: [
         {
-          label: "Material Master",
-          path: "/admin/inventory/master",
-          icon: "database",
-        },
-        {
           label: "Inventory Management",
           path: "/admin/inventory/stock",
           icon: "box",
@@ -242,7 +237,6 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
       path: "/inventory",
       icon: "package",
       subNav: [
-        { label: "Material Master", path: "/inventory/master", icon: "database" },
         { label: "Inventory Management", path: "/inventory/stock", icon: "box" },
       ],
     },
@@ -335,7 +329,6 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
       path: "/inventory",
       icon: "package",
       subNav: [
-        { label: "Material Master", path: "/inventory/master", icon: "database" },
         { label: "Inventory Management", path: "/inventory/stock", icon: "box" },
       ],
     },

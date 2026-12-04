@@ -258,10 +258,13 @@ function AppRoutes() {
                 <Route path="/admin/managers/:id" element={<ProjectManagerProfilePage />} />
                 <Route path="/admin/boq" element={<BOQPage />} />
                 <Route path="/admin/boq/:tab" element={<BOQPage />} />
-                <Route path="/admin/inventory" element={<InventoryPage />} />
+                <Route
+                  path="/admin/inventory"
+                  element={<Navigate to="/admin/inventory/stock" replace />}
+                />
                 <Route
                   path="/admin/inventory/master"
-                  element={<InventoryPage />}
+                  element={<Navigate to="/admin/inventory/stock" replace />}
                 />
                 <Route
                   path="/admin/inventory/stock"
@@ -343,7 +346,10 @@ function AppRoutes() {
               <Route path="/chat" element={<ChatDashboard />} />
               <Route element={<ProtectedRoute allowedRoles={["Admin", "ProjectManager", "SiteEngineer"]} />}>
                 <Route path="/inventory" element={<InventoryPage />} />
-                <Route path="/inventory/master" element={<InventoryPage />} />
+                <Route
+                  path="/inventory/master"
+                  element={<Navigate to="/inventory/stock" replace />}
+                />
                 <Route path="/inventory/stock" element={<InventoryPage />} />
               </Route>
 
