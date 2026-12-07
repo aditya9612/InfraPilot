@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import Navbar from "../../components/common/Navbar";
 import Pagination from "../../components/common/Pagination";
 import { workProgressService } from "../../services/workProgressService";
+import { projectService } from "../../services/projectService";
 import { useClientProjectId } from "../../hooks/useClientProjectId";
 import { Eye, FileText, FileSpreadsheet, ChevronDown, Search, Download } from "lucide-react";
 import ActivityDetailModal from "../../components/WorkProgress/ActivityDetailModal";
@@ -24,7 +25,9 @@ const ClientProgressPage = () => {
   const [selectedActivity, setSelectedActivity] = useState<any | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [projectName, setProjectName] = useState<{ projectId: number; name: string } | null>(null);
   const { projectId } = useClientProjectId();
+  const activeProjectName = projectName?.projectId === projectId ? projectName.name : "";
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -39,6 +42,24 @@ const ClientProgressPage = () => {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
+
+  useEffect(() => {
+    if (!projectId) return;
+
+    let active = true;
+    projectService.getProjectById(projectId).then((project) => {
+      if (active) setProjectName({
+        projectId,
+        name: project.project_name || project.name || "",
+      });
+    }).catch((err) => {
+      console.error("Failed to fetch project name for work progress:", err);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -116,6 +137,7 @@ const ClientProgressPage = () => {
 
       const tableRows = activities.map((act) => [
         act.activity_name || "—",
+        act.project_name || activeProjectName || `Project ${act.project_id || projectId}`,
         `${act.total_completed ?? 0} / ${act.planned_quantity ?? 0}`,
         act.remaining_quantity ?? 0,
         `${act.completion_percentage ?? 0}%`,
@@ -126,7 +148,7 @@ const ClientProgressPage = () => {
 
       autoTable(doc, {
         startY: 30,
-        head: [["Activity Name", "Completed / Planned", "Remaining", "% Completion", "Unit", "Timeline", "Status"]],
+        head: [["Activity Name", "Project Name", "Completed / Planned", "Remaining", "% Completion", "Unit", "Timeline", "Status"]],
         body: tableRows,
         theme: "striped",
         headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: "bold", fontSize: 9 },
@@ -165,6 +187,7 @@ const ClientProgressPage = () => {
       const rows = activities.map((act, index) => ({
         "Sr. No.": index + 1,
         "Activity Name": act.activity_name || "—",
+        "Project Name": act.project_name || activeProjectName || `Project ${act.project_id || projectId}`,
         "Discipline": act.discipline || "—",
         "Planned Quantity": act.planned_quantity ?? 0,
         "Total Completed": act.total_completed ?? 0,
@@ -237,7 +260,7 @@ const ClientProgressPage = () => {
       <div className="p-6 bg-slate-50 min-h-screen font-inter pb-12">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-3xl font-black text-slate-800 tracking-tight">Work Progress</h1>
+            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Work Progress</h1>
             <p className="text-slate-400 font-medium mt-1 uppercase tracking-widest text-[10px]">Real-time construction progress tracking</p>
           </div>
           <div className="flex items-center gap-3">
@@ -353,8 +376,8 @@ const ClientProgressPage = () => {
 
         {/* Detailed Activity Progress */}
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          <div className="px-8 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <h2 className="text-[11px] font-black text-slate-800 uppercase tracking-widest">
+          <div className="px-8 py-4 border-b border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
               Detailed Activity Progress
             </h2>
 
@@ -421,21 +444,22 @@ const ClientProgressPage = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/50 border-b border-slate-100">
-                  <th className="p-4 pl-8 text-[10px] font-black text-slate-400 uppercase tracking-widest">Activity Name</th>
-                  <th className="p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Completed / Planned</th>
-                  <th className="p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Remaining</th>
-                  <th className="p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">% Completion</th>
-                  <th className="p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Unit</th>
-                  <th className="p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Timeline</th>
-                  <th className="p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Status</th>
-                  <th className="p-4 pr-8 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Actions</th>
+                <tr className="bg-slate-100 border-b border-slate-200">
+                  <th className="p-4 pl-8 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Activity Name</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Project Name</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Completed / Planned</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Remaining</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">% Completion</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Unit</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Timeline</th>
+                  <th className="p-4 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest">Status</th>
+                  <th className="p-4 pr-8 text-[10px] font-extrabold text-slate-700 uppercase tracking-widest text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {loadingActivities ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-400 text-sm">
+                    <td colSpan={9} className="p-8 text-center text-slate-400 text-sm">
                       <div className="flex items-center justify-center gap-3">
                         <svg className="animate-spin h-5 w-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -447,7 +471,7 @@ const ClientProgressPage = () => {
                   </tr>
                 ) : activities.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-400 text-sm">No activities found.</td>
+                    <td colSpan={9} className="p-8 text-center text-slate-400 text-sm">No activities found.</td>
                   </tr>
                 ) : (
                   paginatedActivities.map((act, i) => {
@@ -466,6 +490,9 @@ const ClientProgressPage = () => {
                         <td className="p-4 pl-8">
                           <p className="text-sm font-bold text-slate-700">{act.activity_name}</p>
                           {act.discipline && <p className="text-[10px] text-slate-400 mt-0.5">{act.discipline}</p>}
+                        </td>
+                        <td className="p-4 text-xs font-semibold text-slate-600">
+                          {act.project_name || activeProjectName || `Project ${act.project_id || projectId}`}
                         </td>
                         <td className="p-4">
                           <p className="text-xs font-bold text-slate-600">

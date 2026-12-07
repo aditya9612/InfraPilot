@@ -452,7 +452,7 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                   })),
                 ]}
                 placeholder="Select Supplier"
-                searchable={suppliers.length > 6}
+                searchable={false}
                 placement="bottom"
                 maxHeight="max-h-44"
                 error={Boolean(fieldErrors.supplier)}

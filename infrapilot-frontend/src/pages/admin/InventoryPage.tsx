@@ -2399,7 +2399,6 @@ const InventoryPage = () => {
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                           <th className="px-5 py-4 font-bold text-slate-800">Receipt #</th>
-                          <th className="px-5 py-4 font-bold text-slate-800">Challan / Inv</th>
                           <th className="px-5 py-4 font-bold text-slate-800">Receiving Site</th>
                           <th className="px-5 py-4 font-bold text-slate-800">Supplier</th>
                           <th className="px-5 py-4 font-bold text-slate-800">Items Received</th>
@@ -2412,7 +2411,6 @@ const InventoryPage = () => {
                         {pagedInwards.map((rec) => (
                           <tr key={rec.id} className="hover:bg-slate-50/70">
                             <td className="px-5 py-3.5 font-mono text-xs font-black text-slate-900">{rec.receipt_no}</td>
-                            <td className="px-5 py-3.5 text-xs font-bold text-slate-700">{rec.challan_no} <span className="text-slate-400 font-normal">({rec.delivery_date})</span></td>
                             <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[rec.receiving_project_id] || `Site #${rec.receiving_project_id}`}</td>
                             <td className="px-5 py-3.5 text-xs font-semibold text-slate-700">{supplierMap[rec.supplier_id] || `Supplier #${rec.supplier_id}`}</td>
                             <td className="px-5 py-3.5 text-xs font-semibold text-slate-800">

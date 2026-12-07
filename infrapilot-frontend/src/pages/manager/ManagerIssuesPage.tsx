@@ -715,7 +715,7 @@ const ManagerIssuesPage = () => {
                                 placement="auto"
                                 maxHeight="max-h-44"
                                 portal
-                                triggerClassName="bg-slate-50 h-[42px]"
+                                triggerClassName="bg-slate-50 h-[42px] min-h-[42px]"
                             />
                         </div>
                     </div>
@@ -786,7 +786,7 @@ const ManagerIssuesPage = () => {
                                 placement="auto"
                                 maxHeight="max-h-44"
                                 portal
-                                triggerClassName="bg-slate-50 h-[42px]"
+                                triggerClassName="bg-slate-50 h-[42px] min-h-[42px]"
                             />
                         </div>
                         <div>

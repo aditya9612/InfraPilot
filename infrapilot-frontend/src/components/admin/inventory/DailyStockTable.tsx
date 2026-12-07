@@ -491,6 +491,14 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                   <span className="font-bold text-slate-900">{detailRecord.review_outcome || "Pending Review"}</span>
                 </div>
                 <div>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Recorded By ID</span>
+                  <span className="font-bold text-slate-900">{detailRecord.recorded_by_id ?? "—"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Reviewed By ID</span>
+                  <span className="font-bold text-slate-900">{detailRecord.reviewed_by_id ?? "—"}</span>
+                </div>
+                <div>
                   <span className="text-slate-400 font-bold uppercase block text-[10px]">Remarks</span>
                   <span className="font-medium text-slate-700">{detailRecord.remarks || detailRecord.notes || "—"}</span>
                 </div>
