@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import api from "./api";
+import { userService } from "./userService";
 import type {
   Material,
   MaterialCreate,
@@ -96,6 +97,38 @@ const writeLocalStore = <T>(key: string, val: T): void => {
     localStorage.setItem(key, JSON.stringify(val));
   } catch {
     // ignore storage quota errors
+  }
+};
+
+const INVENTORY_LIST_PAGE_SIZE = 100;
+
+const fetchInventoryListPages = async (
+  endpoint: string,
+  params: Record<string, any>
+): Promise<any[]> => {
+  const items: any[] = [];
+  let skip = 0;
+
+  while (true) {
+    const response = await api.get<any>(endpoint, {
+      params: { ...params, skip, limit: INVENTORY_LIST_PAGE_SIZE },
+    });
+    const data = response.data;
+    const page = Array.isArray(data) ? data : (data?.items || data?.data || []);
+    if (!Array.isArray(page)) {
+      throw new Error(`Invalid list response from ${endpoint}.`);
+    }
+
+    items.push(...page);
+    const total = Number(data?.total ?? data?.total_count ?? data?.meta?.total);
+    if (
+      page.length < INVENTORY_LIST_PAGE_SIZE ||
+      (Number.isFinite(total) && total > 0 && items.length >= total)
+    ) {
+      return items;
+    }
+
+    skip += page.length;
   }
 };
 
@@ -823,7 +856,7 @@ export const materialService = {
       is_company_wide: isCompanyWide,
       boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
       site_request_id: data.site_request_id ? Number(data.site_request_id) : null,
-      po_number: (data as any).po_number || null,
+      ...(data.po_number?.trim() ? { po_number: data.po_number.trim() } : {}),
       overrun_reason: data.overrun_reason?.trim() || null,
       items: itemsPayload,
     };
@@ -844,11 +877,11 @@ export const materialService = {
   ): Promise<PurchaseOrder[]> {
     try {
       const companyId = await resolveCompanyId();
-      const safeLimit = Math.min(Math.max(1, limit), 100);
+      const requestedLimit = Math.max(1, Math.floor(Number(limit) || 50));
+      let nextSkip = Math.max(0, Math.floor(Number(skip) || 0));
+      const items: any[] = [];
       const params: Record<string, any> = {
         company_id: companyId,
-        skip,
-        limit: safeLimit,
       };
       if (project_id && Number(project_id) > 0) {
         params.project_id = Number(project_id);
@@ -857,9 +890,27 @@ export const materialService = {
         params.status = status;
       }
 
-      const response = await api.get<any>('/purchase-orders/list', { params });
-      const raw = response.data;
-      const items: any[] = Array.isArray(raw) ? raw : (raw?.items || raw?.data || []);
+      while (items.length < requestedLimit) {
+        const pageLimit = Math.min(INVENTORY_LIST_PAGE_SIZE, requestedLimit - items.length);
+        const response = await api.get<any>('/purchase-orders/list', {
+          params: { ...params, skip: nextSkip, limit: pageLimit },
+        });
+        const raw = response.data;
+        const page: any[] = Array.isArray(raw) ? raw : (raw?.items || raw?.data || []);
+        if (!Array.isArray(page) || page.length === 0) break;
+
+        items.push(...page);
+        const total = Number(raw?.total ?? raw?.total_count ?? raw?.meta?.total);
+        if (
+          page.length < pageLimit ||
+          items.length >= requestedLimit ||
+          (Number.isFinite(total) && total > 0 && nextSkip + items.length >= total)
+        ) {
+          break;
+        }
+        nextSkip += page.length;
+      }
+
       return items.map(mapNewPOToPurchaseOrder);
     } catch (err: any) {
       console.error('List Purchase Orders API Error:', err?.response?.data || err.message);
@@ -1175,12 +1226,11 @@ export const materialService = {
   async listInwards(projectId?: number, status?: string): Promise<InwardReceipt[]> {
     try {
       const companyId = await resolveCompanyId();
-      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 500 };
+      const params: Record<string, any> = { company_id: companyId };
       if (projectId) params.project_id = projectId;
       if (status) params.status = status;
 
-      const response = await api.get<any>("/inward/grn/list", { params });
-      const items = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
+      const items = await fetchInventoryListPages("/inward/grn/list", params);
       return items.map(mapGrnToInward);
     } catch {
       const all = readLocalStore<InwardReceipt[]>("infrapilot_admin_inwards", []);
@@ -1369,14 +1419,13 @@ export const materialService = {
   async listOutwards(projectId?: number, materialId?: number, issueType?: string, workOrderId?: number): Promise<OutwardIssue[]> {
     try {
       const companyId = await resolveCompanyId();
-      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 500 };
+      const params: Record<string, any> = { company_id: companyId };
       if (projectId) params.project_id = projectId;
       if (materialId) params.material_id = materialId;
       if (issueType) params.issue_type = issueType;
       if (workOrderId) params.work_order_id = workOrderId;
 
-      const response = await api.get<any>("/outward/issue/list", { params });
-      const items = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
+      const items = await fetchInventoryListPages("/outward/issue/list", params);
       return items.map(mapMinToOutward);
     } catch {
       const all = readLocalStore<OutwardIssue[]>("infrapilot_admin_outwards", []);
@@ -1569,26 +1618,23 @@ export const materialService = {
       const companyId = await resolveCompanyId();
       const params: Record<string, any> = {
         company_id: companyId,
-        skip: 0,
-        limit: 500,
       };
       if (projectId) params.project_id = projectId;
       if (date) params.reconciliation_date = date;
       if (status) params.status = status;
 
-      let response;
+      let rawItems: any[];
       try {
-        response = await api.get<any>("/daily-stock/list", { params });
+        rawItems = await fetchInventoryListPages("/daily-stock/list", params);
       } catch (err: any) {
         if (params.status && err?.response && err.response.status >= 400 && err.response.status < 500) {
           const fallbackParams = { ...params };
           delete fallbackParams.status;
-          response = await api.get<any>("/daily-stock/list", { params: fallbackParams });
+          rawItems = await fetchInventoryListPages("/daily-stock/list", fallbackParams);
         } else {
           throw err;
         }
       }
-      const rawItems = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
       return rawItems.map(mapDailyStock);
     } catch {
       const all = readLocalStore<DailyStockRecord[]>("infrapilot_admin_daily_stock", []);
@@ -1898,6 +1944,43 @@ export const materialService = {
         });
         rows = Array.isArray(logRes.data) ? logRes.data : (logRes.data?.items || logRes.data?.data || []);
       }
+
+      const actorIdForRow = (row: any): number | undefined => {
+        const actor = row.created_by ?? row.recorded_by ?? row.user ?? row.performed_by;
+        const actorId =
+          row.created_by_id ??
+          row.created_by_user_id ??
+          row.recorded_by_id ??
+          row.user_id ??
+          row.performed_by_id ??
+          (actor && typeof actor === "object" ? actor.user_id ?? actor.id : actor);
+        const parsedId = Number(actorId);
+        return Number.isFinite(parsedId) && parsedId > 0 ? parsedId : undefined;
+      };
+      const actorIds = [...new Set(rows.map(actorIdForRow).filter((id): id is number => id !== undefined))];
+      const usersById = new Map<number, string>();
+      if (actorIds.length > 0) {
+        try {
+          const usersResponse: any = await userService.getAllUsers(100, 0);
+          const users = Array.isArray(usersResponse)
+            ? usersResponse
+            : usersResponse?.items || usersResponse?.users || usersResponse?.data || [];
+          if (Array.isArray(users)) {
+            users.forEach((user: any) => {
+              const userId = Number(user.user_id ?? user.id);
+              const role = String(user.role || "")
+                .replace(/([a-z])([A-Z])/g, "$1 $2")
+                .replace(/_/g, " ")
+                .replace(/\b\w/g, (letter) => letter.toUpperCase());
+              const name = String(user.full_name || user.name || user.designation || role).trim();
+              if (Number.isFinite(userId) && userId > 0 && name) usersById.set(userId, name);
+            });
+          }
+        } catch (error) {
+          console.error("Failed to resolve stock ledger actors:", error);
+        }
+      }
+
       const mapped: StockLedgerEntry[] = rows.map((r: any, idx: number) => {
         const txTypeRaw = String(r.tx_type || r.type || r.transaction_type || "INWARD").toUpperCase();
         const rawQty = Number(r.quantity ?? r.qty ?? r.issued_quantity ?? r.allocated_quantity ?? 0);
@@ -1932,6 +2015,26 @@ export const materialService = {
                 : isOut
                   ? "OUTWARD"
                   : "INWARD";
+        const actorId = actorIdForRow(r);
+        const role = String(r.created_by_role || r.user_role || r.performed_by_role || "")
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+          .replace(/_/g, " ")
+          .replace(/\b\w/g, (letter) => letter.toUpperCase());
+        const rawActorNames = [
+          r.user_name,
+          r.created_by_name,
+          r.recorded_by_name,
+          r.performed_by_name,
+          r.created_by?.full_name,
+          r.created_by?.name,
+          r.recorded_by?.full_name,
+          r.recorded_by?.name,
+          typeof r.created_by === "string" && !/^\d+$/.test(r.created_by) ? r.created_by : undefined,
+          typeof r.recorded_by === "string" && !/^\d+$/.test(r.recorded_by) ? r.recorded_by : undefined,
+        ];
+        const actorName = rawActorNames
+          .map((name) => String(name || "").trim())
+          .find((name) => name && name.toLowerCase() !== "admin");
 
         return {
           id: Number(r.id || Date.now() + idx),
@@ -1949,7 +2052,7 @@ export const materialService = {
           running_balance: hasExplicitBalance ? Number(rawBalance) : NaN,
           rate: Number(r.rate ?? r.unit_price ?? 0),
           value: Number(r.value ?? r.total_value ?? (absQty * Number(r.rate ?? 0))),
-          user_name: r.user_name || r.created_by_name || r.created_by || "Admin",
+          user_name: usersById.get(actorId || 0) || actorName || role || "Unknown",
           notes: r.notes || r.remarks || "",
         };
       });

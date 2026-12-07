@@ -375,8 +375,8 @@ const ClientProgressPage = () => {
         </div>
 
         {/* Detailed Activity Progress */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          <div className="px-8 py-4 border-b border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
+          <div className="rounded-t-2xl px-8 py-4 border-b border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
               Detailed Activity Progress
             </h2>
@@ -441,7 +441,7 @@ const ClientProgressPage = () => {
               </div>
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-b-2xl">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-100 border-b border-slate-200">
@@ -489,7 +489,6 @@ const ClientProgressPage = () => {
                       <tr key={act.id || i} className="hover:bg-slate-50/50 transition-colors group">
                         <td className="p-4 pl-8">
                           <p className="text-sm font-bold text-slate-700">{act.activity_name}</p>
-                          {act.discipline && <p className="text-[10px] text-slate-400 mt-0.5">{act.discipline}</p>}
                         </td>
                         <td className="p-4 text-xs font-semibold text-slate-600">
                           {act.project_name || activeProjectName || `Project ${act.project_id || projectId}`}

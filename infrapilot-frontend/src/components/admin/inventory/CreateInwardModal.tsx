@@ -70,7 +70,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
     () =>
       pos.filter((p) => {
         const st = String(p.status || "").toUpperCase();
-        return st === "APPROVED" || st === "PARTIALLY_RECEIVED";
+        return st === "CREATED" || st === "APPROVED" || st === "PARTIALLY_RECEIVED";
       }),
     [pos]
   );

@@ -52,7 +52,6 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
   const [isCompanyWide, setIsCompanyWide] = useState<boolean>(false);
   const [boqItemId, setBoqItemId] = useState<number>(0);
   const [siteRequestId, setSiteRequestId] = useState<number>(0);
-  const [poNumber, setPoNumber] = useState<string>("");
   const [overrunReason, setOverrunReason] = useState<string>("");
   const [overrunRequired, setOverrunRequired] = useState<boolean>(false);
   const [items, setItems] = useState<DraftPOItem[]>([emptyItem()]);
@@ -77,7 +76,6 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
     setIsCompanyWide(false);
     setBoqItemId(0);
     setSiteRequestId(0);
-    setPoNumber("");
     setOverrunReason("");
     setOverrunRequired(false);
     setItems([emptyItem()]);
@@ -360,7 +358,6 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
         po_type: isCompanyWide ? "COMMON" : "SITE_WISE",
         boq_item_id: !isCompanyWide && boqItemId ? boqItemId : null,
         site_request_id: !isCompanyWide && siteRequestId ? siteRequestId : null,
-        po_number: poNumber.trim() || undefined,
         overrun_reason: overrunReason.trim() || null,
         material_id: primary.material_id || primary.material_master_id || 0,
         quantity: validItems.reduce((s, x) => s + Number(x.quantity), 0),
@@ -580,28 +577,14 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                   }),
                 ]}
                 placeholder={!projectId ? "Select Project First" : siteRequests.length === 0 ? "No Site Requests Found" : "Select Site Request"}
-                searchable={siteRequests.length > 5}
+                searchable={false}
                 placement="bottom"
                 maxHeight="max-h-28"
               />
             </div>
 
-            {/* 7. po_number */}
-            <div className="md:col-span-1">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                PO Number
-              </label>
-              <input
-                type="text"
-                value={poNumber}
-                onChange={(e) => setPoNumber(e.target.value)}
-                placeholder="Enter PO Number"
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
-              />
-            </div>
-
-            {/* 8. overrun_reason */}
-            <div className="md:col-span-2">
+            {/* 7. overrun_reason */}
+            <div className="md:col-span-2 lg:col-span-3">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Overrun Reason {overrunRequired ? <span className="text-rose-500">* (Required for BOQ Overrun)</span> : <span className="text-slate-400 font-normal normal-case">(Optional)</span>}
               </label>
@@ -630,7 +613,7 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
             </div>
           </div>
 
-          {/* 8. items[] in Exact Sequence */}
+          {/* Items */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">Items</h3>

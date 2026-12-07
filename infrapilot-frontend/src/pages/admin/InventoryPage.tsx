@@ -509,7 +509,7 @@ const InventoryPage = () => {
 
     if (inventoryProjectId !== "all") {
       materialService
-        .listPurchaseOrders(inventoryProjectId as number)
+        .listPurchaseOrders(inventoryProjectId as number, 0, 500)
         .then((res) => {
           if (!isMounted) return;
           const backendList = Array.isArray(res) ? res : [];
@@ -523,7 +523,7 @@ const InventoryPage = () => {
           if (isMounted) setPos(extPOs.filter((ep) => Number(ep.project_id) === Number(inventoryProjectId)));
         });
     } else {
-      materialService.listPurchaseOrders()
+      materialService.listPurchaseOrders(undefined, 0, 500)
         .then((results) => {
           if (!isMounted) return;
           const allPOs = Array.isArray(results) ? results : [];
@@ -958,7 +958,18 @@ const InventoryPage = () => {
   const handleCreatePOSubmit = async (data: any) => {
     try {
       const newPO = await materialService.createExtendedPurchaseOrder(data);
-      setPos((prev) => [newPO, ...prev]);
+      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+      const refreshedPOs = await materialService.listPurchaseOrders(projFilter, 0, 500);
+      const extPOs = materialService.getExtendedPOs();
+      const scopedExtPOs = projFilter
+        ? extPOs.filter((po) => Number(po.project_id) === projFilter)
+        : extPOs;
+      setPos((prev) => {
+        const byId = new Map<number, PurchaseOrder>();
+        prev.forEach((po) => byId.set(po.id, po));
+        [newPO, ...scopedExtPOs, ...refreshedPOs].forEach((po) => byId.set(po.id, po));
+        return Array.from(byId.values()).sort((a, b) => (b.id || 0) - (a.id || 0));
+      });
       setActiveTab("pos");
       setPoPage(0);
       setSortOrder("latest");
@@ -1488,7 +1499,7 @@ const InventoryPage = () => {
                     if (tab.id === "inward") {
                       Promise.all([
                         materialService.listInwards(projFilter).catch(() => []),
-                        materialService.listPurchaseOrders(projFilter).catch(() => []),
+                        materialService.listPurchaseOrders(projFilter, 0, 500).catch(() => []),
                       ]).then(([inwList, poList]) => {
                         setInwards(Array.isArray(inwList) ? inwList : []);
                         if (Array.isArray(poList)) {
@@ -1516,7 +1527,7 @@ const InventoryPage = () => {
                     }
                     if (tab.id === "pos") {
                       materialService
-                        .listPurchaseOrders(projFilter)
+                        .listPurchaseOrders(projFilter, 0, 500)
                         .then((poList) => {
                           if (!Array.isArray(poList)) return;
                           const extPOs = materialService.getExtendedPOs();
