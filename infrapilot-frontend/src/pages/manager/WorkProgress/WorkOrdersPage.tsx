@@ -2,8 +2,9 @@ import { useState, useEffect } from "react";
 import Navbar from "../../../components/common/Navbar";
 import PageTransition from "../../../components/common/PageTransition";
 import ConfirmModal from "../../../components/common/ConfirmModal";
+import Pagination from "../../../components/common/Pagination";
 import toast from "react-hot-toast";
-import { Plus, Edit2, Trash2, Eye, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Edit2, Trash2, Eye } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { workOrderService, type WorkOrder } from "../../../services/workOrderService";
 import { projectService } from "../../../services/projectService";
@@ -35,7 +36,7 @@ const WorkOrdersPage = () => {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
   const paginatedWorkOrders = workOrders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const [selectedOrder, setSelectedOrder] = useState<WorkOrder | null>(null);
@@ -521,84 +522,14 @@ const WorkOrdersPage = () => {
             </div>
 
             {/* ── Pagination Controls ── */}
-            {!isLoading && workOrders.length > 0 && (
-              <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 sticky left-0 font-inter rounded-b-2xl">
-                {/* Left: Items per page */}
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                  <select
-                    value={itemsPerPage}
-                    onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                    className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-blue-500 bg-white shadow-sm"
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
-
-                {/* Center: Showing info */}
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                  Showing {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, workOrders.length)} of {workOrders.length} records
-                </div>
-
-                {/* Right: Pagination */}
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                    disabled={currentPage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-
-                  {(() => {
-                    const totalItems = workOrders.length;
-                    const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-                    const pages = [];
-                    if (totalPages <= 5) {
-                      for (let i = 1; i <= totalPages; i++) pages.push(i);
-                    } else {
-                      if (currentPage <= 3) {
-                        pages.push(1, 2, 3, 4, '...', totalPages);
-                      } else if (currentPage >= totalPages - 2) {
-                        pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                      } else {
-                        pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
-                      }
-                    }
-
-                    return pages.map((page, index) => {
-                      if (page === '...') {
-                        return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                      }
-                      const pageNum = page as number;
-                      const isActive = currentPage === pageNum;
-                      return (
-                        <button
-                          key={`page-${pageNum}`}
-                          onClick={() => setCurrentPage(pageNum)}
-                          className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive
-                            ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20 border border-blue-600'
-                            : 'bg-white text-slate-500 border border-slate-200 hover:text-blue-600 shadow-sm'
-                            }`}
-                        >
-                          {pageNum}
-                        </button>
-                      );
-                    });
-                  })()}
-
-                  <button
-                    onClick={() => setCurrentPage(prev => Math.min(Math.ceil(workOrders.length / itemsPerPage), prev + 1))}
-                    disabled={currentPage === Math.max(1, Math.ceil(workOrders.length / itemsPerPage)) || workOrders.length === 0}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+            {!isLoading && (
+              <Pagination
+                currentPage={Math.max(0, currentPage - 1)}
+                totalItems={workOrders.length}
+                pageSize={itemsPerPage}
+                onPageChange={(page) => setCurrentPage(page + 1)}
+                label="Work Orders"
+              />
             )}
           </div>
         </div>

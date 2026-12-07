@@ -4,7 +4,6 @@ import {
     TrendingUp,
     CreditCard,
     Clock,
-    ChevronLeft,
     ChevronRight,
     ChevronDown,
     FileSpreadsheet,
@@ -18,6 +17,7 @@ import {
 import { useLabourProjectId } from '../../hooks/useLabourProjectId';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
+import Pagination from '../../components/common/Pagination';
 import toast from 'react-hot-toast';
 import { dashboardService } from '../../services/dashboardService';
 import jsPDF from 'jspdf';
@@ -52,7 +52,7 @@ const PaymentsPage: React.FC = () => {
     const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
     const dateFilterRef = useRef<HTMLDivElement>(null);
 
-    const [recordsPerPage, setRecordsPerPage] = useState(20);
+    const [recordsPerPage] = useState(20);
     const [currentPage, setCurrentPage] = useState(1);
     const [showDateFilter, setShowDateFilter] = useState(false);
     const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
@@ -419,8 +419,6 @@ const PaymentsPage: React.FC = () => {
         { label: 'ADVANCE ADJUSTED', value: `₹${summaryStats.advance_adjusted.toLocaleString()}`, sub: 'Recovery Target', icon: CreditCard, color: 'text-rose-500', borderColor: 'border-slate-100' },
     ];
 
-    const totalPages = Math.ceil((totalRecords || filteredData.length) / recordsPerPage) || 1;
-
     return (
         <>
             <Navbar title="Labour Payment History" breadcrumb={['Labour', 'Payments', 'Labour Payment History']} />
@@ -678,44 +676,14 @@ const PaymentsPage: React.FC = () => {
                     </div>
 
                     {/* Pagination Footer */}
-                    {!isLoading && (totalRecords > 0 || filteredData.length > 0) && (
-                        <div className="px-10 py-6 border-t border-slate-50 flex flex-col md:flex-row items-center justify-between gap-4 bg-slate-50/30">
-                            <div className="flex items-center gap-4">
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rows per page:</span>
-                                <select
-                                    value={recordsPerPage}
-                                    onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-black text-slate-700 outline-none cursor-pointer"
-                                >
-                                    {[10, 20, 50, 100].map(v => (
-                                        <option key={v} value={v}>{v}</option>
-                                    ))}
-                                </select>
-                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                    Showing <span className="text-slate-800 font-black">{(currentPage - 1) * recordsPerPage + 1}</span> - <span className="text-slate-800 font-black">{Math.min(currentPage * recordsPerPage, totalRecords || filteredData.length)}</span> of <span className="text-slate-800 font-black">{totalRecords || filteredData.length}</span>
-                                </span>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <button
-                                    disabled={currentPage === 1}
-                                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                    className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-1"
-                                >
-                                    <ChevronLeft className="w-3.5 h-3.5" /> Prev
-                                </button>
-                                <span className="text-xs font-black text-slate-700 px-3">
-                                    Page {currentPage} of {totalPages}
-                                </span>
-                                <button
-                                    disabled={currentPage >= totalPages}
-                                    onClick={() => setCurrentPage(p => p + 1)}
-                                    className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-1"
-                                >
-                                    Next <ChevronRight className="w-3.5 h-3.5" />
-                                </button>
-                            </div>
-                        </div>
+                    {!isLoading && (
+                        <Pagination
+                            currentPage={Math.max(0, currentPage - 1)}
+                            totalItems={totalRecords || filteredData.length}
+                            pageSize={recordsPerPage}
+                            onPageChange={(page) => setCurrentPage(page + 1)}
+                            label="records"
+                        />
                     )}
                 </div>
             </PageTransition>

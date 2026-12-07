@@ -26,13 +26,13 @@ const TransferTable: React.FC<TransferTableProps> = ({
     <div className="overflow-x-auto min-h-[300px]">
       <table className="w-full text-left">
         <thead>
-          <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
-            <th className="px-6 py-4">Material</th>
-            <th className="px-6 py-4">From Site → To Site</th>
-            <th className="px-6 py-4">Quantity</th>
-            <th className="px-6 py-4">Status</th>
-            <th className="px-6 py-4">Transfer Date</th>
-            <th className="px-6 py-4 text-right">Actions</th>
+          <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+            <th className="px-6 py-4 font-bold text-slate-800">Material</th>
+            <th className="px-6 py-4 font-bold text-slate-800">From Site → To Site</th>
+            <th className="px-6 py-4 font-bold text-slate-800">Quantity</th>
+            <th className="px-6 py-4 font-bold text-slate-800">Status</th>
+            <th className="px-6 py-4 font-bold text-slate-800">Transfer Date</th>
+            <th className="px-6 py-4 text-right font-bold text-slate-800">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-50">

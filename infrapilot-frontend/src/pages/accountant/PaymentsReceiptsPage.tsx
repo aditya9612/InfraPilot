@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import Modal from "../../components/common/Modal";
 import api from "../../services/api";
@@ -224,7 +225,7 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
 
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     if (initialSubTab) setActiveSubTab(initialSubTab as any);
@@ -332,7 +333,6 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
     return timeB - timeA;
   });
 
-  const totalPages = Math.ceil(filtered.length / recordsPerPage);
   const paginatedItems = filtered.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   return (
@@ -422,40 +422,13 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
           </div>
 
           {/* Pagination Controls */}
-          <div className="px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select
-                value={recordsPerPage}
-                onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white"
-              >
-                {[10, 20, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">
-              Showing {filtered.length === 0 ? 0 : (currentPage - 1) * recordsPerPage + 1} - {Math.min(currentPage * recordsPerPage, filtered.length)} of {filtered.length} records
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 text-slate-500 hover:bg-white disabled:opacity-50 transition-all"
-              >
-                Prev
-              </button>
-              <span className="w-8 h-8 flex items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 text-xs font-bold">
-                {currentPage}
-              </span>
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages || totalPages === 0}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 text-slate-500 hover:bg-white disabled:opacity-50 transition-all"
-              >
-                Next
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={filtered.length}
+            pageSize={recordsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="Receipts"
+          />
         </div>
       )}
 

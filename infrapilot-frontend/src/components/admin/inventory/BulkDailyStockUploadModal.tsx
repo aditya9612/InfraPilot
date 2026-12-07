@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import * as XLSX from "xlsx";
 import toast from "react-hot-toast";
 import { Upload, AlertTriangle, CheckCircle2, FileSpreadsheet, X, Loader2 } from "lucide-react";
 import type { Material, DailyStockRecord, DailyStockBulkPreviewRow } from "../../../types/material";
@@ -9,6 +10,7 @@ interface BulkDailyStockUploadModalProps {
   onClose: () => void;
   projects: Array<{ id: number; name?: string; project_name?: string }>;
   inventory: Material[];
+  masterMaterials?: any[];
   existingRecords?: DailyStockRecord[];
   initialStep?: "preview" | "commit";
   sharedImportToken?: string;
@@ -17,10 +19,30 @@ interface BulkDailyStockUploadModalProps {
   onImport?: (rows: any[], importToken?: string | null) => Promise<void>;
 }
 
+const normalizeHeaderKey = (k: string): string =>
+  String(k || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\(.*?\)/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+const extractRowField = (row: Record<string, any>, aliases: string[]): any => {
+  for (const [rawKey, val] of Object.entries(row)) {
+    const norm = normalizeHeaderKey(rawKey);
+    if (aliases.includes(norm) && val !== undefined && val !== null && String(val).trim() !== "") {
+      return val;
+    }
+  }
+  return "";
+};
+
 const BulkDailyStockUploadModal: React.FC<BulkDailyStockUploadModalProps> = ({
   isOpen,
   onClose,
+  projects,
   inventory,
+  masterMaterials = [],
   initialStep = "preview",
   sharedImportToken = "",
   onImportTokenGenerated,
@@ -31,6 +53,9 @@ const BulkDailyStockUploadModal: React.FC<BulkDailyStockUploadModalProps> = ({
   const [companyOptions, setCompanyOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewRows, setPreviewRows] = useState<DailyStockBulkPreviewRow[]>([]);
+  const [resolvedRowMeta, setResolvedRowMeta] = useState<
+    Record<number, { material_name?: string; project_name?: string; remarks?: string; resolved_material_id?: number }>
+  >({});
   const [importToken, setImportToken] = useState<string>(sharedImportToken || "");
   const [serverPreviewErrors, setServerPreviewErrors] = useState<string[]>([]);
   const [isPreviewing, setIsPreviewing] = useState<boolean>(false);
@@ -43,6 +68,7 @@ const BulkDailyStockUploadModal: React.FC<BulkDailyStockUploadModalProps> = ({
     setErrorMsg("");
     setSelectedFile(null);
     setPreviewRows([]);
+    setResolvedRowMeta({});
     setServerPreviewErrors([]);
     setImportToken(sharedImportToken || "");
 
@@ -63,6 +89,151 @@ const BulkDailyStockUploadModal: React.FC<BulkDailyStockUploadModalProps> = ({
 
   if (!isOpen) return null;
 
+  const prepareBulkUploadFile = async (
+    rawFile: File
+  ): Promise<{
+    uploadFile: File;
+    metaByRow: Record<number, { material_name?: string; project_name?: string; remarks?: string; resolved_material_id?: number }>;
+  }> => {
+    const metaByRow: Record<number, { material_name?: string; project_name?: string; remarks?: string; resolved_material_id?: number }> = {};
+    try {
+      const buffer = await rawFile.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: "array" });
+      const firstSheetName = wb.SheetNames[0];
+      if (!firstSheetName) return { uploadFile: rawFile, metaByRow };
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[firstSheetName], { defval: "" });
+      if (!Array.isArray(rawRows) || rawRows.length === 0) return { uploadFile: rawFile, metaByRow };
+
+      const normalizedRows = rawRows.map((row, idx) => {
+        const rawProjName = extractRowField(row, ["project_name", "project", "site_name", "site"]);
+        const rawProjId = extractRowField(row, ["project_id", "site_id"]);
+        const rawMatName = extractRowField(row, ["material_name", "material", "item_name"]);
+        const rawMatId = extractRowField(row, ["material_id", "material_master_id", "item_id"]);
+        const physCount = extractRowField(row, ["physical_count", "physical_stock", "closing_stock", "count", "quantity", "qty"]);
+        const reconDate = extractRowField(row, ["reconciliation_date", "date", "stock_date"]);
+        const remarks = extractRowField(row, ["remarks", "notes", "remark", "comment"]);
+
+        // 1. Resolve Project ID & Project Name
+        let resolvedPid: any = rawProjId;
+        let resolvedProjName = String(rawProjName || "").trim();
+        if (resolvedProjName) {
+          const lowerProj = resolvedProjName.toLowerCase();
+          const projMatch =
+            projects.find((p) => (p.name || p.project_name || "").trim().toLowerCase() === lowerProj) ||
+            projects.find((p) => (p.name || p.project_name || "").trim().toLowerCase().includes(lowerProj));
+          if (projMatch) {
+            resolvedPid = projMatch.id;
+            resolvedProjName = projMatch.name || projMatch.project_name || resolvedProjName;
+          }
+        } else if (rawProjId !== "" && !Number.isNaN(Number(rawProjId))) {
+          resolvedPid = Number(rawProjId);
+          const projMatch = projects.find((p) => Number(p.id) === Number(rawProjId));
+          if (projMatch) resolvedProjName = projMatch.name || projMatch.project_name || "";
+        }
+
+        const pidNum = Number(resolvedPid || 0);
+        const scopedInventory = pidNum > 0 ? inventory.filter((m) => Number(m.project_id) === pidNum) : inventory;
+
+        // 2. Resolve Material ID & Name (Prioritizing Material Name or Master Material ID strictly!)
+        let resolvedMid: any = rawMatId;
+        let resolvedMatName = String(rawMatName || "").trim();
+
+        if (resolvedMatName) {
+          const lowerMat = resolvedMatName.toLowerCase();
+          const invByName =
+            scopedInventory.find((m) => (m.material_name || "").trim().toLowerCase() === lowerMat) ||
+            inventory.find((m) => (m.material_name || "").trim().toLowerCase() === lowerMat);
+          if (invByName) {
+            resolvedMid = invByName.id;
+            resolvedMatName = invByName.material_name;
+          } else {
+            const masterMatch = masterMaterials.find(
+              (mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase()) === lowerMat
+            );
+            if (masterMatch) {
+              const invByMaster =
+                scopedInventory.find((m) => Number(m.material_master_id) === Number(masterMatch.id)) ||
+                inventory.find((m) => Number(m.material_master_id) === Number(masterMatch.id));
+              if (invByMaster) {
+                resolvedMid = invByMaster.id;
+                resolvedMatName = invByMaster.material_name;
+              } else {
+                resolvedMid = Number(masterMatch.id);
+                resolvedMatName = masterMatch.title || masterMatch.name || masterMatch.material_name || resolvedMatName;
+              }
+            }
+          }
+        } else if (rawMatId !== "" && !Number.isNaN(Number(rawMatId))) {
+          const numId = Number(rawMatId);
+          const masterRec = masterMaterials.find((mm: any) => Number(mm.id) === numId);
+          const masterTitle = String(masterRec?.title || masterRec?.name || masterRec?.material_name || "").trim();
+
+          // Check master mapping first so e.g. Master Material ID 9 ("Portland Cement") resolves to "Portland Cement", NOT unrelated Inventory ID 9 ("Binding Wire")
+          const invByMaster =
+            scopedInventory.find((m) => Number(m.material_master_id) === numId) ||
+            (masterTitle
+              ? scopedInventory.find((m) => (m.material_name || "").trim().toLowerCase() === masterTitle.toLowerCase())
+              : undefined) ||
+            inventory.find((m) => Number(m.material_master_id) === numId) ||
+            (masterTitle
+              ? inventory.find((m) => (m.material_name || "").trim().toLowerCase() === masterTitle.toLowerCase())
+              : undefined);
+
+          if (invByMaster) {
+            resolvedMid = invByMaster.id;
+            resolvedMatName = invByMaster.material_name || masterTitle;
+          } else if (masterTitle) {
+            resolvedMid = numId;
+            resolvedMatName = masterTitle;
+          } else {
+            const invDirect = scopedInventory.find((m) => Number(m.id) === numId) || inventory.find((m) => Number(m.id) === numId);
+            if (invDirect) {
+              resolvedMid = invDirect.id;
+              resolvedMatName = invDirect.material_name;
+            }
+          }
+        }
+
+        const formattedDate =
+          typeof reconDate === "number"
+            ? (() => {
+                const parsed = XLSX.SSF.parse_date_code(reconDate);
+                return parsed
+                  ? `${parsed.y}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`
+                  : reconDate;
+              })()
+            : String(reconDate || "").trim();
+
+        metaByRow[idx + 1] = {
+          material_name: resolvedMatName || undefined,
+          project_name: resolvedProjName || undefined,
+          remarks: String(remarks || "").trim() || undefined,
+          resolved_material_id: !Number.isNaN(Number(resolvedMid)) ? Number(resolvedMid) : undefined,
+        };
+
+        return {
+          project_id: pidNum || resolvedPid,
+          material_id: !Number.isNaN(Number(resolvedMid)) ? Number(resolvedMid) : resolvedMid,
+          physical_count: physCount,
+          reconciliation_date: formattedDate,
+          remarks: String(remarks || ""),
+        };
+      });
+
+      const outWb = XLSX.utils.book_new();
+      const outSheet = XLSX.utils.json_to_sheet(normalizedRows);
+      XLSX.utils.book_append_sheet(outWb, outSheet, "Sheet1");
+      const wbArray = XLSX.write(outWb, { bookType: "xlsx", type: "array" });
+      const outName = rawFile.name.replace(/\.[^/.]+$/, "") + ".xlsx";
+      const normalizedFile = new File([wbArray], outName, {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      return { uploadFile: normalizedFile, metaByRow };
+    } catch {
+      return { uploadFile: rawFile, metaByRow };
+    }
+  };
+
   // POST /api/v1/daily-stock/bulk-upload/preview?company_id=... (file)
   const handlePreview = async (e?: React.FormEvent, fileOverride?: File) => {
     if (e) e.preventDefault();
@@ -76,11 +247,20 @@ const BulkDailyStockUploadModal: React.FC<BulkDailyStockUploadModalProps> = ({
     setIsPreviewing(true);
 
     try {
-      const preview = await materialService.previewDailyStockBulk(file, companyId || undefined);
+      const { uploadFile, metaByRow } = await prepareBulkUploadFile(file);
+      setResolvedRowMeta(metaByRow);
+      const preview = await materialService.previewDailyStockBulk(uploadFile, companyId || undefined);
       const token = preview.import_token || "";
       setImportToken(token);
       if (token && onImportTokenGenerated) onImportTokenGenerated(token);
-      setPreviewRows(Array.isArray(preview.preview_rows) ? preview.preview_rows : []);
+      const enrichedRows = (Array.isArray(preview.preview_rows) ? preview.preview_rows : []).map((row) => {
+        const meta = metaByRow[row.row_number];
+        return {
+          ...row,
+          material_name: meta?.material_name || row.material_name,
+        };
+      });
+      setPreviewRows(enrichedRows);
       setServerPreviewErrors(Array.isArray(preview.errors) ? preview.errors : []);
 
       if (preview.valid_rows > 0) {
@@ -238,20 +418,25 @@ const BulkDailyStockUploadModal: React.FC<BulkDailyStockUploadModalProps> = ({
                         <th className="px-3 py-2.5">Material</th>
                         <th className="px-3 py-2.5 text-right">Physical Count</th>
                         <th className="px-3 py-2.5">Date</th>
+                        <th className="px-3 py-2.5">Remarks</th>
                         <th className="px-3 py-2.5">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {previewRows.map((r) => {
-                        const mat = inventory.find((m) => m.id === r.material_id);
+                        const rowMeta = resolvedRowMeta[r.row_number];
+                        const mat = inventory.find((m) => m.id === (rowMeta?.resolved_material_id ?? r.material_id));
                         return (
                           <tr key={r.row_number} className={r.is_valid ? "bg-emerald-50/30" : "bg-rose-50/50"}>
                             <td className="px-3 py-2 font-bold">{r.row_number}</td>
                             <td className="px-3 py-2 font-bold text-slate-900">
-                              {r.material_name || mat?.material_name || `Material #${r.material_id}`}
+                              {rowMeta?.material_name || r.material_name || mat?.material_name || `Material #${r.material_id}`}
                             </td>
                             <td className="px-3 py-2 text-right font-black">{r.physical_count}</td>
                             <td className="px-3 py-2 text-slate-600">{r.reconciliation_date}</td>
+                            <td className="px-3 py-2 text-slate-500 max-w-[160px] truncate" title={rowMeta?.remarks || (r as any).remarks || ""}>
+                              {rowMeta?.remarks || (r as any).remarks || "—"}
+                            </td>
                             <td className="px-3 py-2">
                               {r.is_valid ? (
                                 <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">

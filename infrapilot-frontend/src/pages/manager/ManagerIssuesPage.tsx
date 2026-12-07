@@ -4,7 +4,9 @@ import PageTransition from "../../components/common/PageTransition";
 import Modal from "../../components/common/Modal";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import StatCard from "../../components/common/StatCard";
-import { Search, Filter, AlertCircle, Edit2, Trash2, RotateCcw, Eye, Mail, Briefcase, Activity, Download, Loader2, FileSpreadsheet, ChevronLeft, ChevronRight } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
+import { CustomSelect } from "../../components/common/CustomDropdown";
+import { Search, Filter, AlertCircle, Edit2, Trash2, RotateCcw, Eye, Mail, Briefcase, Activity, Download, Loader2, FileSpreadsheet } from "lucide-react";
 import toast from "react-hot-toast";
 import { useProject } from "../../context/ProjectContext";
 import { issueService } from "../../services/issueService";
@@ -26,7 +28,7 @@ const ManagerIssuesPage = () => {
 
     // Pagination
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const itemsPerPage = 10;
 
     // Modals
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -157,7 +159,6 @@ const ManagerIssuesPage = () => {
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentItems = filteredIssues.slice(indexOfFirstItem, indexOfLastItem);
-    const totalPages = Math.ceil(filteredIssues.length / itemsPerPage);
 
     const stats = useMemo(() => {
         const total = issues.length;
@@ -621,71 +622,14 @@ const ManagerIssuesPage = () => {
                         </table>
                     </div>
                     {/* Pagination Controls */}
-                    {filteredIssues.length > 0 && (
-                        <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white font-inter rounded-b-2xl mt-auto">
-                            <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                                <select
-                                    value={itemsPerPage}
-                                    onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                    className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                                >
-                                    <option value={10}>10</option>
-                                    <option value={20}>20</option>
-                                    <option value={50}>50</option>
-                                    <option value={100}>100</option>
-                                </select>
-                            </div>
-                            <div className="text-[11px] font-medium text-slate-500">
-                                Showing {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, filteredIssues.length)} of {filteredIssues.length} records
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                    disabled={currentPage === 1}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                    title="Previous Page"
-                                >
-                                    <ChevronLeft className="w-4 h-4" />
-                                </button>
-                                {(() => {
-                                    const pages = [];
-                                    if (totalPages <= 5) {
-                                        for (let i = 1; i <= totalPages; i++) pages.push(i);
-                                    } else {
-                                        if (currentPage <= 3) {
-                                            pages.push(1, 2, 3, 4, '...', totalPages);
-                                        } else if (currentPage >= totalPages - 2) {
-                                            pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                                        } else {
-                                            pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
-                                        }
-                                    }
-                                    return pages.map((page, index) => {
-                                        if (page === '...') return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                                        const pageNum = page as number;
-                                        const isActive = currentPage === pageNum;
-                                        return (
-                                            <button
-                                                key={`page-${pageNum}`}
-                                                onClick={() => setCurrentPage(pageNum)}
-                                                className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary' : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'}`}
-                                            >
-                                                {pageNum}
-                                            </button>
-                                        );
-                                    });
-                                })()}
-                                <button
-                                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                                    disabled={currentPage >= totalPages || filteredIssues.length === 0}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                    title="Next Page"
-                                >
-                                    <ChevronRight className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
+                    {!isLoading && (
+                        <Pagination
+                            currentPage={Math.max(0, currentPage - 1)}
+                            totalItems={filteredIssues.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={(page) => setCurrentPage(page + 1)}
+                            label="Issues"
+                        />
                     )}
                 </div>
             </PageTransition>
@@ -748,23 +692,31 @@ const ManagerIssuesPage = () => {
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Description</label>
                         <textarea name="description" value={formData.description} onChange={handleInputChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none" placeholder="Enter description (optional)" />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Priority <span className="text-rose-500">*</span></label>
-                            <select name="priority" value={formData.priority} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Priority <span className="text-rose-500">*</span></label>
+                            <select name="priority" value={formData.priority} onChange={handleInputChange} className="w-full h-[42px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
                                 <option value="Low">Low</option><option value="Medium">Medium</option><option value="High">High</option><option value="Critical">Critical</option>
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
-                            <select name="assigned_to" value={formData.assigned_to || 0} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
-                                <option value={0}>Unassigned</option>
-                                {availableAssignees.map(member => (
-                                    <option key={member.user_id || member.id} value={member.user_id || member.id}>
-                                        {member.full_name || member.name || member.username || `User ${member.user_id || member.id}`}
-                                    </option>
-                                ))}
-                            </select>
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
+                            <CustomSelect
+                                value={Number(formData.assigned_to || 0)}
+                                onChange={(val) => setFormData(prev => ({ ...prev, assigned_to: Number(val) || 0 }))}
+                                options={[
+                                    { id: 0, label: "Unassigned" },
+                                    ...availableAssignees.map(member => ({
+                                        id: Number(member.user_id || member.id),
+                                        label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
+                                    }))
+                                ]}
+                                searchable={availableAssignees.length > 6}
+                                placement="auto"
+                                maxHeight="max-h-44"
+                                portal
+                                triggerClassName="bg-slate-50 h-[42px]"
+                            />
                         </div>
                     </div>
                 </div>
@@ -817,21 +769,29 @@ const ManagerIssuesPage = () => {
                             </select>
                         </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
-                            <select name="assigned_to" value={formData.assigned_to || 0} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
-                                <option value={0}>Unassigned</option>
-                                {availableAssignees.map(member => (
-                                    <option key={member.user_id || member.id} value={member.user_id || member.id}>
-                                        {member.full_name || member.name || member.username || `User ${member.user_id || member.id}`}
-                                    </option>
-                                ))}
-                            </select>
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
+                            <CustomSelect
+                                value={Number(formData.assigned_to || 0)}
+                                onChange={(val) => setFormData(prev => ({ ...prev, assigned_to: Number(val) || 0 }))}
+                                options={[
+                                    { id: 0, label: "Unassigned" },
+                                    ...availableAssignees.map(member => ({
+                                        id: Number(member.user_id || member.id),
+                                        label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
+                                    }))
+                                ]}
+                                searchable={availableAssignees.length > 6}
+                                placement="auto"
+                                maxHeight="max-h-44"
+                                portal
+                                triggerClassName="bg-slate-50 h-[42px]"
+                            />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Reported Date <span className="text-rose-500">*</span></label>
-                            <input type="date" name="reported_date" value={formData.reported_date} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Reported Date <span className="text-rose-500">*</span></label>
+                            <input type="date" name="reported_date" value={formData.reported_date} onChange={handleInputChange} className="w-full h-[42px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary" />
                         </div>
                     </div>
                     <div>

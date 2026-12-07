@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Modal from "../../common/Modal";
+import Pagination from "../../common/Pagination";
 import { formatCurrency } from "../../../utils/currencyUtils";
 import { materialService } from "../../../services/materialService";
 import type { PriceHistory } from "../../../types/material";
@@ -15,6 +16,12 @@ export default function PriceHistoryModal({ isOpen, onClose, material }: PriceHi
     const [history, setHistory] = useState<PriceHistory[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [currentPage, setCurrentPage] = useState(0);
+    const PAGE_SIZE = 10;
+
+    useEffect(() => {
+        setCurrentPage(0);
+    }, [isOpen, material?.id]);
 
     useEffect(() => {
         if (!isOpen || !material) return;
@@ -39,6 +46,10 @@ export default function PriceHistoryModal({ isOpen, onClose, material }: PriceHi
     }, [isOpen, material]);
 
     if (!isOpen || !material) return null;
+
+    const totalPages = Math.max(1, Math.ceil(history.length / PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages - 1);
+    const pagedHistory = history.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Price History" maxWidth="max-w-2xl">
@@ -72,9 +83,9 @@ export default function PriceHistoryModal({ isOpen, onClose, material }: PriceHi
                                 ) : history.length === 0 ? (
                                     <tr><td colSpan={3} className="p-12 text-center text-slate-500 font-medium">No price fluctuation records found.</td></tr>
                                 ) : (
-                                    history.map((record, idx) => {
+                                    pagedHistory.map((record, idx) => {
                                         // Calculate trend relative to the previous record chronologically (which is the NEXT record in this desc array)
-                                        const previousRecord = history[idx + 1];
+                                        const previousRecord = history[safePage * PAGE_SIZE + idx + 1];
                                         let trendIcon = <Minus className="w-4 h-4 text-slate-300" />;
                                         let trendColor = "text-slate-400 bg-slate-50 border-slate-100";
                                         let trendText = "Stable";
@@ -120,6 +131,15 @@ export default function PriceHistoryModal({ isOpen, onClose, material }: PriceHi
                                 )}
                             </tbody>
                         </table>
+                        {!isLoading && (
+                            <Pagination
+                                currentPage={safePage}
+                                totalItems={history.length}
+                                pageSize={PAGE_SIZE}
+                                onPageChange={setCurrentPage}
+                                label="Records"
+                            />
+                        )}
                     </div>
                 </div>
             </div>

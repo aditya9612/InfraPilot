@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Search, Check, X, FileBarChart, CreditCard, BookOpen, AlertTriangle, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
+import { Search, Check, X, FileBarChart, CreditCard, BookOpen, AlertTriangle, Inbox } from 'lucide-react';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
-import { CustomSelect } from '../../components/common/CustomDropdown';
+import Pagination from '../../components/common/Pagination';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 
@@ -20,7 +20,7 @@ export default function ApprovalCenterPage() {
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
 
   // Confirmation Modal state for Payments
   const [paymentToApprove, setPaymentToApprove] = useState<any | null>(null);
@@ -29,7 +29,7 @@ export default function ApprovalCenterPage() {
   // Reset pagination when tab or search changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, search, itemsPerPage]);
+  }, [activeTab, search]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -147,7 +147,6 @@ export default function ApprovalCenterPage() {
   };
 
   const filteredData = getFilteredData();
-  const totalPages = Math.max(1, Math.ceil(filteredData.length / itemsPerPage));
   const paginatedData = filteredData.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const renderTableHead = () => {
@@ -374,85 +373,13 @@ export default function ApprovalCenterPage() {
                 </div>
                 
                 {/* Pagination for History Logs style */}
-                  <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 mt-auto rounded-b-2xl">
-                    {/* Left: Items per page */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                      <div className="w-[90px] relative z-[60]">
-                        <CustomSelect
-                            value={itemsPerPage.toString()}
-                            onChange={(val: string) => { setItemsPerPage(Number(val)); setCurrentPage(1); }}
-                            options={[
-                                { id: '10', label: '10' },
-                                { id: '20', label: '20' },
-                                { id: '50', label: '50' },
-                                { id: '100', label: '100' }
-                            ]}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Center: Showing info */}
-                    <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                      Showing {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, filteredData.length)} of {filteredData.length} records
-                    </div>
-
-                    {/* Right: Pagination */}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                        disabled={currentPage === 1}
-                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-
-                      {(() => {
-                        const totalItems = filteredData.length;
-                        const tPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-                        const pages = [];
-                        if (tPages <= 5) {
-                          for (let i = 1; i <= tPages; i++) pages.push(i);
-                        } else {
-                          if (currentPage <= 3) {
-                            pages.push(1, 2, 3, 4, '...', tPages);
-                          } else if (currentPage >= tPages - 2) {
-                            pages.push(1, '...', tPages - 3, tPages - 2, tPages - 1, tPages);
-                          } else {
-                            pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', tPages);
-                          }
-                        }
-
-                        return pages.map((page, index) => {
-                          if (page === '...') {
-                            return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                          }
-                          const pageNum = page;
-                          const isActive = currentPage === pageNum;
-                          return (
-                            <button
-                              key={`page-${pageNum}`}
-                              onClick={() => setCurrentPage(pageNum as number)}
-                              className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive
-                                ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary'
-                                : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'
-                                }`}
-                            >
-                              {pageNum}
-                            </button>
-                          );
-                        });
-                      })()}
-
-                      <button
-                        onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                        disabled={currentPage === Math.max(1, totalPages) || filteredData.length === 0}
-                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                <Pagination
+                  currentPage={Math.max(0, currentPage - 1)}
+                  totalItems={filteredData.length}
+                  pageSize={itemsPerPage}
+                  onPageChange={(page) => setCurrentPage(page + 1)}
+                  label="Records"
+                />
               </>
             ) : (
               <div className="flex flex-col items-center justify-center p-20 flex-1">

@@ -2,13 +2,13 @@ import React, { useState, useEffect } from 'react';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
 import Modal from '../../components/common/Modal';
+import Pagination from '../../components/common/Pagination';
 import {
     Clock,
     Calendar,
     MapPin,
     ArrowRight,
     Info,
-    ChevronRight,
     CheckCircle,
     Loader2,
     Eye,
@@ -441,18 +441,11 @@ const AttendancePage: React.FC = () => {
     };
 
     const filteredRecords = getFilteredRecords();
-    const totalPages = Math.ceil(filteredRecords.length / RECORDS_PER_PAGE) || 1;
     const paginatedRecords = filteredRecords.slice((currentPage - 1) * RECORDS_PER_PAGE, currentPage * RECORDS_PER_PAGE);
 
     useEffect(() => {
         setCurrentPage(1);
     }, [historyFilter, dateFrom, dateTo, activeProjectId]);
-
-    useEffect(() => {
-        if (currentPage > totalPages && totalPages > 0) {
-            setCurrentPage(totalPages);
-        }
-    }, [currentPage, totalPages]);
 
     const parseTimeToMs = (timeStr?: string | null, baseDate?: string) => {
         if (!timeStr) return 0;
@@ -908,98 +901,13 @@ const AttendancePage: React.FC = () => {
                                 </table>
                             </div>
 
-                            <div className="p-6 bg-slate-50/30 flex items-center justify-between border-t border-slate-50">
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                        disabled={currentPage === 1}
-                                        className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center bg-white text-slate-600 hover:text-blue-500 hover:border-blue-200 transition-colors disabled:opacity-40 disabled:hover:text-slate-400 disabled:hover:border-slate-200 disabled:cursor-not-allowed shadow-sm"
-                                        title="Previous Page"
-                                    >
-                                        <ChevronRight className="w-4 h-4 rotate-180" />
-                                    </button>
-
-                                    <div className="flex items-center gap-1">
-                                        {totalPages <= 5 ? (
-                                            Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => setCurrentPage(pageNum)}
-                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === pageNum
-                                                        ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            ))
-                                        ) : (
-                                            <>
-                                                <button
-                                                    onClick={() => setCurrentPage(1)}
-                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === 1
-                                                        ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                        }`}
-                                                >
-                                                    1
-                                                </button>
-
-                                                {currentPage > 3 && (
-                                                    <span className="w-6 text-center text-xs font-black text-slate-400">...</span>
-                                                )}
-
-                                                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                                                    .filter(p => p !== 1 && p !== totalPages && Math.abs(p - currentPage) <= 1)
-                                                    .map(pageNum => (
-                                                        <button
-                                                            key={pageNum}
-                                                            onClick={() => setCurrentPage(pageNum)}
-                                                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === pageNum
-                                                                ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                                }`}
-                                                        >
-                                                            {pageNum}
-                                                        </button>
-                                                    ))}
-
-                                                {currentPage < totalPages - 2 && (
-                                                    <span className="w-6 text-center text-xs font-black text-slate-400">...</span>
-                                                )}
-
-                                                <button
-                                                    onClick={() => setCurrentPage(totalPages)}
-                                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black transition-all ${currentPage === totalPages
-                                                        ? 'bg-[#0062ff] text-white shadow-md shadow-blue-200'
-                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600'
-                                                        }`}
-                                                >
-                                                    {totalPages}
-                                                </button>
-                                            </>
-                                        )}
-                                    </div>
-
-                                    <button
-                                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                                        disabled={currentPage === totalPages || filteredRecords.length === 0}
-                                        className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center bg-white text-slate-600 hover:text-blue-500 hover:border-blue-200 transition-colors disabled:opacity-40 disabled:hover:text-slate-400 disabled:hover:border-slate-200 disabled:cursor-not-allowed shadow-sm"
-                                        title="Next Page"
-                                    >
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                </div>
-                                {filteredRecords.length > 1 ? (
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
-                                        Page {currentPage} of {totalPages} • Sorted by Date (Latest First)
-                                    </p>
-                                ) : filteredRecords.length === 1 ? (
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
-                                        Page {currentPage} of {totalPages}
-                                    </p>
-                                ) : null}
-                            </div>
+                            <Pagination
+                                currentPage={Math.max(0, currentPage - 1)}
+                                totalItems={filteredRecords.length}
+                                pageSize={RECORDS_PER_PAGE}
+                                onPageChange={(page) => setCurrentPage(page + 1)}
+                                label="records"
+                            />
                         </div>
                     </div>
                 </div>

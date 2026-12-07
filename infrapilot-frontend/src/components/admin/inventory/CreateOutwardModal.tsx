@@ -253,11 +253,13 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
               <select
                 value={companyId || ""}
                 onChange={(e) => setCompanyId(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${
+                  companyId ? "font-bold text-slate-800" : "font-normal text-slate-400"
+                }`}
               >
-                <option value="">Select Company</option>
+                <option value="" className="text-slate-400 font-normal">Select Company</option>
                 {companyOptions.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
+                  <option key={c.id} value={c.id} className="text-slate-800 font-semibold">{c.name}</option>
                 ))}
               </select>
             </div>
@@ -277,11 +279,13 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                   setWorkOrderId(0);
                   setBoqItemId(0);
                 }}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${
+                  projectId ? "font-bold text-slate-800" : "font-normal text-slate-400"
+                }`}
               >
-                <option value="">Select Project</option>
+                <option value="" className="text-slate-400 font-normal">Select Project</option>
                 {projects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name || p.project_name}</option>
+                  <option key={p.id} value={p.id} className="text-slate-800 font-semibold">{p.name || p.project_name}</option>
                 ))}
               </select>
             </div>
@@ -295,11 +299,13 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                 required
                 value={materialId || ""}
                 onChange={(e) => setMaterialId(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${
+                  materialId ? "font-bold text-slate-800" : "font-normal text-slate-400"
+                }`}
               >
-                <option value="">Select Material...</option>
+                <option value="" className="text-slate-400 font-normal">Select Material...</option>
                 {siteMaterials.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <option key={m.id} value={m.id} className="text-slate-800 font-semibold">
                     {m.material_name} (Avail: {m.remaining_stock} {m.unit_name || m.unit})
                   </option>
                 ))}
@@ -366,11 +372,13 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                     setIssuedTo(found.name || "");
                   }
                 }}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${
+                  contractorId ? "font-bold text-slate-800" : "font-normal text-slate-400"
+                }`}
               >
-                <option value="">Select Contractor (Optional)</option>
+                <option value="" className="text-slate-400 font-normal">Select Contractor (Optional)</option>
                 {contractors.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <option key={c.id} value={c.id} className="text-slate-800 font-semibold">
                     {c.name}{c.specialization ? ` (${c.specialization})` : ""}
                   </option>
                 ))}
@@ -395,11 +403,13 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
                     }
                   }
                 }}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${
+                  workOrderId ? "font-bold text-slate-800" : "font-normal text-slate-400"
+                }`}
               >
-                <option value="">Select Work Order (Optional)</option>
+                <option value="" className="text-slate-400 font-normal">Select Work Order (Optional)</option>
                 {workOrders.map((wo) => (
-                  <option key={wo.id} value={wo.id}>
+                  <option key={wo.id} value={wo.id} className="text-slate-800 font-semibold">
                     {wo.work_order_number || `WO #${wo.id}`} — {wo.work_description}
                   </option>
                 ))}
@@ -412,11 +422,13 @@ const CreateOutwardModal: React.FC<CreateOutwardModalProps> = ({
               <select
                 value={boqItemId || ""}
                 onChange={(e) => setBoqItemId(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
+                className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${
+                  boqItemId ? "font-bold text-slate-800" : "font-normal text-slate-400"
+                }`}
               >
-                <option value="">Select BOQ Item (Optional)</option>
+                <option value="" className="text-slate-400 font-normal">Select BOQ Item (Optional)</option>
                 {boqItems.map((b: any) => (
-                  <option key={b.id} value={b.id}>
+                  <option key={b.id} value={b.id} className="text-slate-800 font-semibold">
                     {b.item_name || b.description || b.name}{b.unit ? ` (${b.unit})` : ""}
                   </option>
                 ))}

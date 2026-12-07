@@ -4,6 +4,8 @@ import PageTransition from "../../components/common/PageTransition";
 import Modal from "../../components/common/Modal";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
+import { CustomSelect } from "../../components/common/CustomDropdown";
 import { Search, Filter, AlertCircle, Edit2, Trash2, RotateCcw, Eye, Mail, Briefcase, Activity, Download, Loader2, FileSpreadsheet } from "lucide-react";
 import toast from "react-hot-toast";
 import { useProject } from "../../context/ProjectContext";
@@ -126,7 +128,6 @@ const AdminIssuesPage = () => {
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentItems = filteredIssues.slice(indexOfFirstItem, indexOfLastItem);
-    const totalPages = Math.ceil(filteredIssues.length / itemsPerPage);
 
     const stats = useMemo(() => {
         const total = issues.length;
@@ -569,31 +570,14 @@ const AdminIssuesPage = () => {
                         </table>
                     </div>
                     {/* Pagination Controls */}
-                    {filteredIssues.length > 0 && (
-                        <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-                            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                                Showing {indexOfFirstItem + 1}–{Math.min(indexOfLastItem, filteredIssues.length)} of {filteredIssues.length} Issues
-                            </p>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                    disabled={currentPage === 1}
-                                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                                >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                                </button>
-                                <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter bg-white shadow-sm shadow-slate-100">
-                                    {currentPage}
-                                </div>
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                    disabled={currentPage >= totalPages}
-                                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                                >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                                </button>
-                            </div>
-                        </div>
+                    {!isLoading && (
+                        <Pagination
+                            currentPage={Math.max(0, currentPage - 1)}
+                            totalItems={filteredIssues.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={(page) => setCurrentPage(page + 1)}
+                            label="Issues"
+                        />
                     )}
                 </div>
             </PageTransition>
@@ -656,23 +640,31 @@ const AdminIssuesPage = () => {
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Description</label>
                         <textarea name="description" value={formData.description} onChange={handleInputChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none" placeholder="Enter description (optional)" />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Priority <span className="text-rose-500">*</span></label>
-                            <select name="priority" value={formData.priority} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Priority <span className="text-rose-500">*</span></label>
+                            <select name="priority" value={formData.priority} onChange={handleInputChange} className="w-full h-[42px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
                                 <option value="Low">Low</option><option value="Medium">Medium</option><option value="High">High</option><option value="Critical">Critical</option>
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
-                            <select name="assigned_to" value={formData.assigned_to || 0} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
-                                <option value={0}>Unassigned</option>
-                                {projectMembers.map(member => (
-                                    <option key={member.user_id || member.id} value={member.user_id || member.id}>
-                                        {member.full_name || member.name || member.username || `User ${member.user_id || member.id}`}
-                                    </option>
-                                ))}
-                            </select>
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
+                            <CustomSelect
+                                value={Number(formData.assigned_to || 0)}
+                                onChange={(val) => setFormData(prev => ({ ...prev, assigned_to: Number(val) || 0 }))}
+                                options={[
+                                    { id: 0, label: "Unassigned" },
+                                    ...projectMembers.map(member => ({
+                                        id: Number(member.user_id || member.id),
+                                        label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
+                                    }))
+                                ]}
+                                searchable={projectMembers.length > 6}
+                                placement="auto"
+                                maxHeight="max-h-44"
+                                portal
+                                triggerClassName="bg-slate-50 h-[42px]"
+                            />
                         </div>
                     </div>
                 </div>
@@ -725,21 +717,29 @@ const AdminIssuesPage = () => {
                             </select>
                         </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
-                            <select name="assigned_to" value={formData.assigned_to || 0} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary">
-                                <option value={0}>Unassigned</option>
-                                {projectMembers.map(member => (
-                                    <option key={member.user_id || member.id} value={member.user_id || member.id}>
-                                        {member.full_name || member.name || member.username || `User ${member.user_id || member.id}`}
-                                    </option>
-                                ))}
-                            </select>
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Assigned To</label>
+                            <CustomSelect
+                                value={Number(formData.assigned_to || 0)}
+                                onChange={(val) => setFormData(prev => ({ ...prev, assigned_to: Number(val) || 0 }))}
+                                options={[
+                                    { id: 0, label: "Unassigned" },
+                                    ...projectMembers.map(member => ({
+                                        id: Number(member.user_id || member.id),
+                                        label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
+                                    }))
+                                ]}
+                                searchable={projectMembers.length > 6}
+                                placement="auto"
+                                maxHeight="max-h-44"
+                                portal
+                                triggerClassName="bg-slate-50 h-[42px]"
+                            />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Reported Date <span className="text-rose-500">*</span></label>
-                            <input type="date" name="reported_date" value={formData.reported_date} onChange={handleInputChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                            <label className="min-h-[16px] flex items-center gap-1 text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Reported Date <span className="text-rose-500">*</span></label>
+                            <input type="date" name="reported_date" value={formData.reported_date} onChange={handleInputChange} className="w-full h-[42px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary" />
                         </div>
                     </div>
                     <div>

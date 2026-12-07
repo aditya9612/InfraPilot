@@ -8,9 +8,10 @@ import { userService } from "../../services/userService";
 import { equipmentService } from "../../services/equipmentService";
 import { materialService } from "../../services/materialService";
 import ResourceTransferModal from "../../components/modals/ResourceTransferModal";
+import Pagination from "../../components/common/Pagination";
 import {
     Users, Truck, Package, ArrowRightLeft, TrendingUp, AlertCircle,
-    Wrench, Activity, MoveRight, LayoutGrid, List, ChevronLeft, ChevronRight
+    Wrench, Activity, MoveRight, LayoutGrid, List
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -363,35 +364,17 @@ const WorkforceView = ({ data, engineers, subTab, onSubTabChange, onMobilize, la
                         </tbody>
                     </table>
                 </div>
-                <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
-                        Showing {(subTab === "labour" ? labourPage : engineerPage) * pageSize + 1}–{Math.min(((subTab === "labour" ? labourPage : engineerPage) + 1) * pageSize, (subTab === "labour" ? data.labours.length : engineers.length))} of {(subTab === "labour" ? data.labours.length : engineers.length)} Registry
-                    </p>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => {
-                                if (subTab === "labour") onLabourPageChange(Math.max(0, labourPage - 1));
-                                else onEngineerPageChange(Math.max(0, engineerPage - 1));
-                            }}
-                            disabled={(subTab === "labour" ? labourPage === 0 : engineerPage === 0)}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <div className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-[10px] font-black text-slate-700">
-                            {(subTab === "labour" ? labourPage : engineerPage) + 1}
-                        </div>
-                        <button
-                            onClick={() => {
-                                if (subTab === "labour") onLabourPageChange(Math.min(Math.ceil(data.labours.length / pageSize) - 1, labourPage + 1));
-                                else onEngineerPageChange(Math.min(Math.ceil(engineers.length / pageSize) - 1, engineerPage + 1));
-                            }}
-                            disabled={(subTab === "labour" ? labourPage >= Math.ceil(data.labours.length / pageSize) - 1 : engineerPage >= Math.ceil(engineers.length / pageSize) - 1)}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
+                <div className="-mx-6 -mb-6 mt-2">
+                    <Pagination
+                        currentPage={subTab === "labour" ? labourPage : engineerPage}
+                        totalItems={subTab === "labour" ? data.labours.length : engineers.length}
+                        pageSize={pageSize}
+                        onPageChange={(page) => {
+                            if (subTab === "labour") onLabourPageChange(page);
+                            else onEngineerPageChange(page);
+                        }}
+                        label="Registry"
+                    />
                 </div>
             </div>
             <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white relative overflow-hidden shadow-2xl">
@@ -515,29 +498,14 @@ const AssetsView = ({ data, onMobilize, viewMode, onViewModeChange, currentPage,
                         </tbody>
                     </table>
                 </div>
-                <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
-                        Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, data.equipment.length)} of {data.equipment.length}
-                    </p>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => onPageChange(Math.max(0, currentPage - 1))}
-                            disabled={currentPage === 0}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <div className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-[10px] font-black text-slate-700">
-                            {currentPage + 1}
-                        </div>
-                        <button
-                            onClick={() => onPageChange(Math.min(Math.ceil(data.equipment.length / pageSize) - 1, currentPage + 1))}
-                            disabled={currentPage >= Math.ceil(data.equipment.length / pageSize) - 1}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
+                <div className="-mx-6 -mb-6 mt-2">
+                    <Pagination
+                        currentPage={currentPage}
+                        totalItems={data.equipment.length}
+                        pageSize={pageSize}
+                        onPageChange={onPageChange}
+                        label="Assets"
+                    />
                 </div>
             </div>
         )}
@@ -582,29 +550,14 @@ const SupplyChainView = ({ data, onMobilize, currentPage, onPageChange, pageSize
                         </tbody>
                     </table>
                 </div>
-                <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between mt-4">
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
-                        Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, data.stock.length)} of {data.stock.length}
-                    </p>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => onPageChange(Math.max(0, currentPage - 1))}
-                            disabled={currentPage === 0}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <div className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-[10px] font-black text-slate-700">
-                            {currentPage + 1}
-                        </div>
-                        <button
-                            onClick={() => onPageChange(Math.min(Math.ceil(data.stock.length / pageSize) - 1, currentPage + 1))}
-                            disabled={currentPage >= Math.ceil(data.stock.length / pageSize) - 1}
-                            className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
+                <div className="-mx-6 -mb-6 mt-4">
+                    <Pagination
+                        currentPage={currentPage}
+                        totalItems={data.stock.length}
+                        pageSize={pageSize}
+                        onPageChange={onPageChange}
+                        label="Records"
+                    />
                 </div>
             </div>
             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm overflow-hidden text-left">

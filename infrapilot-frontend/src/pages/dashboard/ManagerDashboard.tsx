@@ -1,4 +1,5 @@
 import Navbar from "../../components/common/Navbar";
+import Pagination from "../../components/common/Pagination";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -178,6 +179,8 @@ const ManagerDashboard = () => {
   const [pmSummary, setPmSummary] = useState<PMSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [projectPage, setProjectPage] = useState(0);
+  const PROJECT_PAGE_SIZE = 5;
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -219,6 +222,11 @@ const ManagerDashboard = () => {
 
   const kpis = commandCenter?.kpis;
   const projects = commandCenter?.project_performance ?? [];
+  const safeProjectPage = Math.min(projectPage, Math.max(0, Math.ceil(projects.length / PROJECT_PAGE_SIZE) - 1));
+  const paginatedProjects = projects.slice(
+    safeProjectPage * PROJECT_PAGE_SIZE,
+    (safeProjectPage + 1) * PROJECT_PAGE_SIZE
+  );
   const costData = commandCenter?.cost_tracking ?? [];
   const risks = commandCenter?.risk_analysis ?? [];
   const alerts = commandCenter?.critical_alerts ?? [];
@@ -302,49 +310,60 @@ const ManagerDashboard = () => {
 
           {/* ── Row A: Project Performance (2/3) + Quality/Safety + Alerts (1/3) ── */}
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-              <SectionHeader icon={<FolderCheck className="w-4 h-4" />} title="Project Performance" sub={`${projects.length} projects under management`} />
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                      <th className="pb-3 text-left pl-1">Project</th>
-                      <th className="pb-3 text-center">Progress</th>
-                      <th className="pb-3 text-center">Status</th>
-                      <th className="pb-3 text-right">Budget</th>
-                      <th className="pb-3 text-right">Timeline</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {projects.map((p) => {
-                      const budgetPct = p.budget_utilization_total > 0 ? Math.min(100, Math.round((p.budget_utilization_actual / p.budget_utilization_total) * 100)) : 0;
-                      return (
-                        <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-3 pl-1 font-semibold text-slate-700">{p.name}</td>
-                          <td className="py-3">
-                            <div className="flex items-center gap-2 justify-center">
-                              <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div className={`h-full rounded-full ${p.status === "DELAYED" ? "bg-rose-400" : "bg-emerald-400"}`} style={{ width: `${p.progress}%` }} />
+            <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm p-5 overflow-hidden flex flex-col justify-between">
+              <div>
+                <SectionHeader icon={<FolderCheck className="w-4 h-4" />} title="Project Performance" sub={`${projects.length} projects under management`} />
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                        <th className="pb-3 text-left pl-1">Project</th>
+                        <th className="pb-3 text-center">Progress</th>
+                        <th className="pb-3 text-center">Status</th>
+                        <th className="pb-3 text-right">Budget</th>
+                        <th className="pb-3 text-right">Timeline</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {paginatedProjects.map((p) => {
+                        const budgetPct = p.budget_utilization_total > 0 ? Math.min(100, Math.round((p.budget_utilization_actual / p.budget_utilization_total) * 100)) : 0;
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="py-3 pl-1 font-semibold text-slate-700">{p.name}</td>
+                            <td className="py-3">
+                              <div className="flex items-center gap-2 justify-center">
+                                <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                  <div className={`h-full rounded-full ${p.status === "DELAYED" ? "bg-rose-400" : "bg-emerald-400"}`} style={{ width: `${p.progress}%` }} />
+                                </div>
+                                <span className="text-xs font-bold text-slate-600 w-9 text-right">{p.progress}%</span>
                               </div>
-                              <span className="text-xs font-bold text-slate-600 w-9 text-right">{p.progress}%</span>
-                            </div>
-                          </td>
-                          <td className="py-3 text-center"><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge(p.status)}`}>{p.status}</span></td>
-                          <td className="py-3 text-right">
-                            <p className="text-xs font-bold text-slate-700">{fmt(p.budget_utilization_actual)} / {fmt(p.budget_utilization_total)}</p>
-                            <div className="w-full h-1 bg-slate-100 rounded-full mt-1 overflow-hidden">
-                              <div className={`h-full rounded-full ${budgetPct > 90 ? "bg-rose-400" : "bg-indigo-400"}`} style={{ width: `${budgetPct}%` }} />
-                            </div>
-                          </td>
-                          <td className="py-3 text-right">
-                            <p className="text-[10px] text-slate-400">{formatDateBySettings(p.start_date)}</p>
-                            <p className="text-[10px] text-slate-500 font-medium">→ {formatDateBySettings(p.end_date)}</p>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            </td>
+                            <td className="py-3 text-center"><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge(p.status)}`}>{p.status}</span></td>
+                            <td className="py-3 text-right">
+                              <p className="text-xs font-bold text-slate-700">{fmt(p.budget_utilization_actual)} / {fmt(p.budget_utilization_total)}</p>
+                              <div className="w-full h-1 bg-slate-100 rounded-full mt-1 overflow-hidden">
+                                <div className={`h-full rounded-full ${budgetPct > 90 ? "bg-rose-400" : "bg-indigo-400"}`} style={{ width: `${budgetPct}%` }} />
+                              </div>
+                            </td>
+                            <td className="py-3 text-right">
+                              <p className="text-[10px] text-slate-400">{formatDateBySettings(p.start_date)}</p>
+                              <p className="text-[10px] text-slate-500 font-medium">→ {formatDateBySettings(p.end_date)}</p>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className="-mx-5 -mb-5 mt-4">
+                <Pagination
+                  currentPage={safeProjectPage}
+                  totalItems={projects.length}
+                  pageSize={PROJECT_PAGE_SIZE}
+                  onPageChange={setProjectPage}
+                  label="projects"
+                />
               </div>
             </div>
             <div className="space-y-6">

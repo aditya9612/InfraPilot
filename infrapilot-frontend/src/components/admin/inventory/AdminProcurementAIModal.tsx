@@ -3,6 +3,7 @@ import { Sparkles, FileDown, X, AlertCircle, Truck, RefreshCw } from "lucide-rea
 import toast from "react-hot-toast";
 import { materialService } from "../../../services/materialService";
 import { formatValuationCurrency } from "../../../utils/stockValuationUtils";
+import Pagination from "../../common/Pagination";
 import type { AIMaterialRecommendationResponse } from "../../../types/material";
 
 interface ProjectOption {
@@ -31,6 +32,8 @@ const AdminProcurementAIModal: React.FC<AdminProcurementAIModalProps> = ({
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [aiResult, setAiResult] = useState<AIMaterialRecommendationResponse | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 10;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,6 +55,7 @@ const AdminProcurementAIModal: React.FC<AdminProcurementAIModalProps> = ({
     try {
       const res = await materialService.getAIMaterialRecommendations(pid, targetDays);
       setAiResult(res);
+      setCurrentPage(0);
     } catch (err: any) {
       const msg = err?.response?.data?.detail || err?.message || "Failed to generate AI recommendations.";
       setAiError(msg);
@@ -231,7 +235,7 @@ const AdminProcurementAIModal: React.FC<AdminProcurementAIModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {aiResult.recommendations.map((rec) => (
+                  {aiResult.recommendations.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map((rec) => (
                     <tr key={rec.material_id} className="hover:bg-slate-50/70 align-top">
                       <td className="px-4 py-3">
                         <p className="font-bold text-slate-900">{rec.material_name}</p>
@@ -278,6 +282,13 @@ const AdminProcurementAIModal: React.FC<AdminProcurementAIModalProps> = ({
                   ))}
                 </tbody>
               </table>
+              <Pagination
+                currentPage={Math.min(currentPage, Math.max(0, Math.ceil(aiResult.recommendations.length / PAGE_SIZE) - 1))}
+                totalItems={aiResult.recommendations.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                label="Recommendations"
+              />
             </div>
           )}
         </div>

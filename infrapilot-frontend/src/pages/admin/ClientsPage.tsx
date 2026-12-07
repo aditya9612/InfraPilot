@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import CreateClientModal from "../../components/forms/CreateClientModal";
 import toast from "react-hot-toast";
 import ConfirmModal from "../../components/common/ConfirmModal";
@@ -128,7 +129,6 @@ const ClientsPage = () => {
     });
   }, [filteredClients, sortOrder]);
 
-  const totalPages = Math.max(1, Math.ceil(sortedClients.length / PAGE_SIZE));
   const pagedClients = sortedClients.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   // Reset to page 0 on search
@@ -492,30 +492,15 @@ const ClientsPage = () => {
                   </tbody>
                 </table>
               </div>
-              <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                  Showing {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, sortedClients.length)} of {sortedClients.length} Clients
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                    disabled={currentPage === 0}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                  </button>
-                  <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter">
-                    {currentPage + 1}
-                  </div>
-                  <button
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                    disabled={currentPage >= totalPages - 1}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                  </button>
-                </div>
-              </div>
+              {!isLoading && (
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={sortedClients.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setCurrentPage}
+                  label="Clients"
+                />
+              )}
             </div>
           </>
         ) : (

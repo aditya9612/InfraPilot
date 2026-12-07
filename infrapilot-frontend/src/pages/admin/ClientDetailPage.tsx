@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import {
     User, Mail, Phone, Briefcase, FileText, MessageCircle,
     Send, Upload, Trash2, ArrowLeft,
@@ -75,9 +76,12 @@ function OverviewTab({ client, onSaveNotes }: any) {
 // ─── Financial Ledger Tab ─────────────────────────────────────────────────────
 function LedgerTab({ client }: { client: any }) {
     const [invoices, setInvoices] = useState(client.invoices ?? []);
+    const [currentPage, setCurrentPage] = useState(0);
+    const PAGE_SIZE = 10;
     const totalBilled = invoices.reduce((s: number, i: any) => s + i.amount, 0);
     const totalReceived = invoices.filter((i: any) => i.status === "Paid" || i.status === "Approved").reduce((s: number, i: any) => s + i.amount, 0);
     const outstanding = totalBilled - totalReceived;
+    const paginatedInvoices = invoices.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
     const handleMarkPaid = (id: string) => {
         setInvoices((prev: any[]) => prev.map(i => i.id === id ? { ...i, status: "Paid" } : i));
@@ -106,7 +110,7 @@ function LedgerTab({ client }: { client: any }) {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                        {invoices.map((inv: any) => (
+                        {paginatedInvoices.map((inv: any) => (
                             <tr key={inv.id} className="hover:bg-slate-50/50 transition-colors">
                                 <td className="px-6 py-3 font-bold text-slate-700">
                                     {inv.id} <span className="ml-1 text-[9px] font-medium text-slate-400 capitalize">({inv.type || "Invoice"})</span>
@@ -132,8 +136,16 @@ function LedgerTab({ client }: { client: any }) {
                         ))}
                     </tbody>
                 </table>
-                {invoices.length === 0 && (
+                {invoices.length === 0 ? (
                     <div className="p-12 text-center text-slate-400 text-sm">No invoices yet.</div>
+                ) : (
+                    <Pagination
+                        currentPage={currentPage}
+                        totalItems={invoices.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setCurrentPage}
+                        label="invoices"
+                    />
                 )}
             </div>
         </div>
@@ -148,7 +160,18 @@ function DocumentsTab({ client }: { client: any }) {
     const [category, setCategory] = useState("Contract");
     const [isLoading, setIsLoading] = useState(true);
     const [folderId, setFolderId] = useState<number | null>(null);
+    const [currentPage, setCurrentPage] = useState(0);
+    const PAGE_SIZE = 10;
     const syncLock = useRef(false);
+
+    useEffect(() => {
+        const maxPage = Math.max(0, Math.ceil(docs.length / PAGE_SIZE) - 1);
+        if (currentPage > maxPage) {
+            setCurrentPage(maxPage);
+        }
+    }, [docs.length, currentPage]);
+
+    const paginatedDocs = docs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
     const fetchFolderAndDocs = async (clientId: number) => {
         if (syncLock.current) return;
@@ -353,7 +376,7 @@ function DocumentsTab({ client }: { client: any }) {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
-                            {docs.map((d: Document) => (
+                            {paginatedDocs.map((d: Document) => (
                                 <tr key={d.id} className="hover:bg-slate-50/50 transition-colors">
                                     <td className="px-6 py-3 font-semibold text-slate-700 flex items-center gap-2">
                                         <FileText className="w-4 h-4 text-primary" /> {d.title}
@@ -386,6 +409,15 @@ function DocumentsTab({ client }: { client: any }) {
                             ))}
                         </tbody>
                     </table>
+                )}
+                {!isLoading && docs.length > 0 && (
+                    <Pagination
+                        currentPage={currentPage}
+                        totalItems={docs.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setCurrentPage}
+                        label="documents"
+                    />
                 )}
             </div>
         </div>

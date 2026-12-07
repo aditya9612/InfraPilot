@@ -15,14 +15,13 @@ import {
     Eye,
     Filter,
     Building2,
-    ChevronLeft,
-    ChevronRight,
     FileSpreadsheet,
     FileDown,
     X,
     QrCode,
     Download
 } from "lucide-react";
+import Pagination from "../../../components/common/Pagination";
 
 import { labourService } from "../../../services/labourService";
 import { projectService } from "../../../services/projectService";
@@ -105,7 +104,7 @@ const LaborDetailsPage = () => {
     const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Active" | "Skilled">("All");
     const [projects, setProjects] = useState<any[]>([]);
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
     const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
     const [labourTypes, setLabourTypes] = useState<any[]>([]);
 
@@ -1099,84 +1098,14 @@ const LaborDetailsPage = () => {
                     </div>
 
                     {/* ── Pagination Controls ── */}
-                    {!isLoading && filteredLaborers.length > 0 && (
-                        <div className="px-4 sm:px-6 py-3.5 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-3 bg-white font-inter rounded-b-2xl">
-                            {/* Left: Items per page & Total count statement */}
-                            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-4 w-full md:w-auto">
-                                <div className="flex items-center gap-2 shrink-0">
-                                    <span className="text-[11px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap">Records per page:</span>
-                                    <select
-                                        value={itemsPerPage}
-                                        onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                        className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                                    >
-                                        <option value={10}>10</option>
-                                        <option value={20}>20</option>
-                                        <option value={50}>50</option>
-                                        <option value={100}>100</option>
-                                    </select>
-                                </div>
-                                <div className="text-[11px] sm:text-xs font-medium text-slate-600 whitespace-nowrap">
-                                    Showing <span className="font-bold text-slate-800">{(currentPage - 1) * itemsPerPage + 1}</span> - <span className="font-bold text-slate-800">{Math.min(currentPage * itemsPerPage, filteredLaborers.length)}</span> of <span className="font-bold text-slate-800">{filteredLaborers.length}</span> records
-                                </div>
-                            </div>
-
-                            {/* Right: Pagination */}
-                            <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                    disabled={currentPage === 1}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                >
-                                    <ChevronLeft className="w-4 h-4" />
-                                </button>
-
-                                {(() => {
-                                    const totalItems = filteredLaborers.length;
-                                    const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-                                    const pages = [];
-                                    if (totalPages <= 5) {
-                                        for (let i = 1; i <= totalPages; i++) pages.push(i);
-                                    } else {
-                                        if (currentPage <= 3) {
-                                            pages.push(1, 2, 3, 4, '...', totalPages);
-                                        } else if (currentPage >= totalPages - 2) {
-                                            pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                                        } else {
-                                            pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
-                                        }
-                                    }
-
-                                    return pages.map((page, index) => {
-                                        if (page === '...') {
-                                            return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                                        }
-                                        const pageNum = page as number;
-                                        const isActive = currentPage === pageNum;
-                                        return (
-                                            <button
-                                                key={`page-${pageNum}`}
-                                                onClick={() => setCurrentPage(pageNum)}
-                                                className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive
-                                                    ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary'
-                                                    : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'
-                                                    }`}
-                                            >
-                                                {pageNum}
-                                            </button>
-                                        );
-                                    });
-                                })()}
-
-                                <button
-                                    onClick={() => setCurrentPage(prev => Math.min(Math.ceil(filteredLaborers.length / itemsPerPage), prev + 1))}
-                                    disabled={currentPage === Math.max(1, Math.ceil(filteredLaborers.length / itemsPerPage)) || filteredLaborers.length === 0}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                >
-                                    <ChevronRight className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
+                    {!isLoading && (
+                        <Pagination
+                            currentPage={Math.max(0, currentPage - 1)}
+                            totalItems={filteredLaborers.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={(page) => setCurrentPage(page + 1)}
+                            label="Labourers"
+                        />
                     )}
                 </div>
             </PageTransition>

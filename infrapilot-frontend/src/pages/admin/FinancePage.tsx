@@ -7,6 +7,7 @@ import StatCard from "../../components/common/StatCard";
 import CreateInvoiceModal from "../../components/forms/CreateInvoiceModal";
 import InvoiceDetailsModal from "../../components/dashboard/InvoiceDetailsModal";
 import ConfirmModal from "../../components/common/ConfirmModal";
+import Pagination from "../../components/common/Pagination";
 import type { Invoice, InvoiceSummary } from "../../types/invoice";
 import { projectService } from "../../services/projectService";
 import { financeService } from "../../services/financeService";
@@ -594,7 +595,6 @@ const FinancePage = () => {
       ? filteredProjectsForProfit.length
       : filteredInvoices.length;
 
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const paginatedInvoices = filteredInvoices.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const paginatedExpenses = filteredExpenses.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const paginatedProjects = filteredProjectsForProfit.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
@@ -1070,32 +1070,13 @@ const FinancePage = () => {
             </table>
           </div>
           {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                Showing {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, totalItems)} of {totalItems} {subPage === "expenses" ? "Records" : subPage === "profit" ? "Projects" : "Invoices"}
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                  disabled={currentPage === 0}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                </button>
-                <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700">
-                  {currentPage + 1}
-                </div>
-                <button
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                  disabled={currentPage >= totalPages - 1}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                </button>
-              </div>
-            </div>
-          )}
+          <Pagination
+            currentPage={currentPage}
+            totalItems={totalItems}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            label={subPage === "expenses" ? "Records" : subPage === "profit" ? "Projects" : "Invoices"}
+          />
         </div>
       </PageTransition>
 

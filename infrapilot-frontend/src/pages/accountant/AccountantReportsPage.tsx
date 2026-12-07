@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import api from "../../services/api";
 import { projectService } from "../../services/projectService";
 import { accountingService } from "../../services/accountingService";
@@ -44,34 +45,51 @@ const REPORT_CONFIG: Record<string, any> = {
 };
 
 const GenericTable = ({ data }: { data: any[] }) => {
+    const [page, setPage] = useState(0);
+    const pageSize = 10;
+
+    useEffect(() => {
+        setPage(0);
+    }, [data]);
+
     if (!data || data.length === 0) return <div className="p-4 text-xs text-slate-500">No records found.</div>;
     
     const headers = Object.keys(data[0]).filter(k => typeof data[0][k] !== "object");
+    const paginatedData = data.slice(page * pageSize, (page + 1) * pageSize);
 
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-50 border-b border-slate-100">
-                    <tr>
-                        {headers.map(h => (
-                            <th key={h} className="px-4 py-3 text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">
-                                {h.replace(/_/g, ' ')}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                    {data.map((row, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50 transition-colors">
+        <div>
+            <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-100">
+                        <tr>
                             {headers.map(h => (
-                                <td key={h} className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                                    {row[h] !== null && row[h] !== undefined ? String(row[h]) : "-"}
-                                </td>
+                                <th key={h} className="px-4 py-3 text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                    {h.replace(/_/g, ' ')}
+                                </th>
                             ))}
                         </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                        {paginatedData.map((row, i) => (
+                            <tr key={i} className="hover:bg-slate-50/50 transition-colors">
+                                {headers.map(h => (
+                                    <td key={h} className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                                        {row[h] !== null && row[h] !== undefined ? String(row[h]) : "-"}
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <Pagination
+                currentPage={page}
+                totalItems={data.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                label="Records"
+            />
         </div>
     );
 };

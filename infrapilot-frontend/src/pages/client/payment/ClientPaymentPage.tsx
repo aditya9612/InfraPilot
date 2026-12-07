@@ -5,6 +5,7 @@ import {
 } from "recharts";
 import Navbar from "../../../components/common/Navbar";
 import Modal from "../../../components/common/Modal";
+import Pagination from "../../../components/common/Pagination";
 import { useAuth } from "../../../context/AuthContext";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
 import { projectService } from "../../../services/projectService";
@@ -19,7 +20,7 @@ import toast from "react-hot-toast";
 import * as XLSX from "xlsx";
 import {
   Search, Calendar, RotateCcw, Plus, FileSpreadsheet, FileText, ChevronLeft,
-  ChevronRight, Eye, Download, IndianRupee, Clock,
+  Eye, Download, IndianRupee, Clock,
   TrendingUp, BarChart3, Sparkles, CheckCircle2, AlertTriangle,
   Pencil, Trash2, CreditCard, Info, Banknote, Building2,
   Smartphone, Save, X, Upload, ChevronDown, Table as TableIcon
@@ -258,6 +259,14 @@ const ClientPaymentPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [sortOrder, setSortOrder] = useState("Latest First");
+  const [quotationPage, setQuotationPage] = useState(0);
+  const QUOTATION_PAGE_SIZE = 10;
+  const [pendingPage, setPendingPage] = useState(0);
+  const PENDING_PAGE_SIZE = 5;
+
+  useEffect(() => {
+    setQuotationPage(0);
+  }, [searchTerm, statusFilter, sortOrder]);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -274,7 +283,7 @@ const ClientPaymentPage = () => {
   const [paymentEndDate, setPaymentEndDate] = useState("");
   const [paymentTab, setPaymentTab] = useState("All Payments");
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(5);
+  const [itemsPerPage] = useState(5);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -1266,6 +1275,12 @@ const ClientPaymentPage = () => {
       return sortOrder === "Latest First" ? dB - dA : dA - dB;
     });
 
+  const safeQuotationPage = Math.min(quotationPage, Math.max(0, Math.ceil(filteredQuotations.length / QUOTATION_PAGE_SIZE) - 1));
+  const paginatedQuotations = filteredQuotations.slice(
+    safeQuotationPage * QUOTATION_PAGE_SIZE,
+    (safeQuotationPage + 1) * QUOTATION_PAGE_SIZE
+  );
+
   // ── Payment History computed ──
   const totalBudget = invoiceSummaryMetrics?.totalAmount ?? 0;
   const totalPaid = invoiceSummaryMetrics?.paidAmount ?? 0;
@@ -1309,7 +1324,6 @@ const ClientPaymentPage = () => {
     return matchesSearch && matchesTab && matchesDate;
   });
 
-  const totalPages = Math.ceil(filteredClientPayments.length / itemsPerPage);
   const paginatedPayments = filteredClientPayments.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const statusBadge = (status: ClientPayment["status"]) => {
@@ -1931,7 +1945,12 @@ const ClientPaymentPage = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-50">
-                        {pendingInvoices.map((inv: any, i: number) => {
+                        {pendingInvoices
+                          .slice(
+                            Math.min(pendingPage, Math.max(0, Math.ceil(pendingInvoices.length / PENDING_PAGE_SIZE) - 1)) * PENDING_PAGE_SIZE,
+                            (Math.min(pendingPage, Math.max(0, Math.ceil(pendingInvoices.length / PENDING_PAGE_SIZE) - 1)) + 1) * PENDING_PAGE_SIZE
+                          )
+                          .map((inv: any, i: number) => {
                           const invId = Number(inv.id ?? inv.invoice_id ?? (inv.invoice_no ? parseInt(String(inv.invoice_no).replace(/\D/g, ''), 10) : i + 1));
                           const invNoDisplay = inv.invoice_no || inv.invoiceNo || inv.invoice_number || (invId ? `INV-${String(invId).padStart(6, '0')}` : String(invId));
                           return (
@@ -1976,6 +1995,13 @@ const ClientPaymentPage = () => {
                   </div>
                 )}
               </div>
+              <Pagination
+                currentPage={pendingPage}
+                totalItems={pendingInvoices.length}
+                pageSize={PENDING_PAGE_SIZE}
+                onPageChange={setPendingPage}
+                label="invoices"
+              />
             </div>
 
             {/* Payment Analytics Panel */}
@@ -2257,25 +2283,13 @@ const ClientPaymentPage = () => {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-white">
-              <div className="flex items-center gap-3">
-                <span className="text-[11px] font-bold text-slate-400">Rows per page:</span>
-                <select value={itemsPerPage} onChange={e => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 outline-none">
-                  {[5, 10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-                <span className="text-[11px] font-bold text-slate-400">
-                  {filteredClientPayments.length === 0 ? "0 of 0" : `${currentPage} of ${totalPages}`}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"><ChevronLeft className="w-4 h-4" /></button>
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => i + 1).map(page => (
-                  <button key={page} onClick={() => setCurrentPage(page)} className={`w-8 h-8 rounded-lg text-xs font-black transition-all ${currentPage === page ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-50"}`}>{page}</button>
-                ))}
-                {totalPages > 5 && <span className="text-slate-400 text-xs">&#8230;</span>}
-                <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || totalPages === 0} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"><ChevronRight className="w-4 h-4" /></button>
-              </div>
-            </div>
+            <Pagination
+              currentPage={Math.max(0, currentPage - 1)}
+              totalItems={filteredClientPayments.length}
+              pageSize={itemsPerPage}
+              onPageChange={(page) => setCurrentPage(page + 1)}
+              label="payments"
+            />
           </div>
 
 
@@ -2924,7 +2938,7 @@ const ClientPaymentPage = () => {
                   <tbody className="divide-y divide-slate-50">
                     {filteredQuotations.length === 0 ? (
                       <tr><td colSpan={7} className="py-24 text-center"><div className="flex flex-col items-center opacity-40"><p className="font-bold uppercase tracking-widest text-xs">No records matching your search</p></div></td></tr>
-                    ) : filteredQuotations.map((q, i) => (
+                    ) : paginatedQuotations.map((q, i) => (
                       <tr key={i} className="hover:bg-slate-50/30 transition-all group">
                         <td className="px-6 py-6"><p className="text-xs font-black text-slate-800 tracking-tight">{q.entity_id_display || q.id}</p></td>
                         <td className="px-6 py-6 font-bold text-[12px] text-slate-700">{q.company_name || q.client_name || q.requested_by_name || "-"}</td>
@@ -2960,6 +2974,13 @@ const ClientPaymentPage = () => {
                 </table>
               </div>
             )}
+            <Pagination
+              currentPage={safeQuotationPage}
+              totalItems={filteredQuotations.length}
+              pageSize={QUOTATION_PAGE_SIZE}
+              onPageChange={setQuotationPage}
+              label="quotations"
+            />
           </div>
           <Modal isOpen={isViewModalOpen} onClose={closeModal} title={pdfUrl ? "Quotation PDF Preview" : "Request Detailed Summary"} maxWidth={pdfUrl ? "max-w-4xl" : "max-w-lg"}>
             {pdfLoading ? (

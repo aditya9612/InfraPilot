@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../../components/common/Navbar";
+import Pagination from "../../../components/common/Pagination";
 import { reportService } from "../../../services/reportService";
 import { projectService } from "../../../services/projectService";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
@@ -20,6 +21,8 @@ const ClientMaterialReportPage = () => {
   const [projectData, setProjectData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 10;
   const navigate = useNavigate();
   const { projectId } = useClientProjectId();
 
@@ -84,6 +87,8 @@ const ClientMaterialReportPage = () => {
       setExportingExcel(false);
     }
   };
+
+  const pagedMaterials = materialData.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   return (
     <>
@@ -157,7 +162,7 @@ const ClientMaterialReportPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {materialData?.map((item, idx) => (
+                    {pagedMaterials.map((item, idx) => (
                       <tr key={idx} className="border-b border-slate-50 group hover:bg-slate-50/30 transition-all">
                         <td className="py-6 px-6">
                           <div className="flex items-center gap-3">
@@ -195,6 +200,15 @@ const ClientMaterialReportPage = () => {
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="mt-6 -mx-10 -mb-10">
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={materialData.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setCurrentPage}
+                  label="materials"
+                />
               </div>
             </div>
           </div>

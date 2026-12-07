@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import Navbar from "../../../components/common/Navbar";
+import Pagination from "../../../components/common/Pagination";
 import { dsrService } from "../../../services/dsrService";
 import { reportService } from "../../../services/reportService";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
-import { Search, MapPin, ChevronDown, ChevronUp, Download, ImageIcon, Trash2, X, Maximize2, RefreshCw, FileDown, Eye, ChevronLeft, ChevronRight, Calendar, FileText, FileSpreadsheet, Package, AlertCircle } from "lucide-react";
+import { Search, MapPin, ChevronDown, ChevronUp, Download, ImageIcon, Trash2, X, Maximize2, RefreshCw, FileDown, Eye, Calendar, FileText, FileSpreadsheet, Package, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
 const ClientDSRSummaryPage = () => {
@@ -17,7 +18,7 @@ const ClientDSRSummaryPage = () => {
   const [statusFilter, setStatusFilter] = useState("ALL STATUS");
   const [dateFilter, setDateFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
   // Export Modals State
   const [isDownloadDropdownOpen, setIsDownloadDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -133,7 +134,6 @@ const ClientDSRSummaryPage = () => {
   };
 
   const paginatedReports = filteredReports.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-  const totalPages = Math.ceil(filteredReports.length / itemsPerPage);
 
   const handleDeletePhoto = async () => {
     if (!selectedPhoto) return;
@@ -579,59 +579,13 @@ const ClientDSRSummaryPage = () => {
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-10 py-8 border-t border-slate-50 bg-white mt-auto flex items-center justify-between font-inter mt-auto">
-             <div className="flex items-center gap-3">
-                <span className="text-sm font-medium text-slate-500 font-inter font-inter">Records per page:</span>
-                <div className="relative">
-                  <select 
-                    value={itemsPerPage} 
-                    onChange={(e) => setItemsPerPage(Number(e.target.value))}
-                    className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 outline-none appearance-none cursor-pointer pr-10 shadow-sm hover:border-slate-300 transition-all font-inter"
-                  >
-                    <option value={5}>5</option>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                  </select>
-                  <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none font-inter" />
-                </div>
-             </div>
-
-             <div className="text-sm font-semibold text-slate-400 tracking-tight font-inter">
-                Showing {filteredReports.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0} - {Math.min(currentPage * itemsPerPage, filteredReports.length)} of {filteredReports.length} records
-             </div>
-
-             <div className="flex items-center gap-2">
-                <button 
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="w-10 h-10 flex items-center justify-center bg-white border border-slate-200 rounded-xl text-slate-400 hover:bg-slate-50 transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-sm font-inter"
-                >
-                  <ChevronLeft className="w-5 h-5 font-inter" />
-                </button>
-                
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                  <button 
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
-                    className={`w-10 h-10 flex items-center justify-center rounded-xl text-sm font-black transition-all font-inter ${
-                      currentPage === page 
-                      ? "bg-blue-600 text-white shadow-xl shadow-blue-500/20" 
-                      : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm"
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ))}
-
-                <button 
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages || totalPages === 0}
-                  className="w-10 h-10 flex items-center justify-center bg-white border border-slate-200 rounded-xl text-slate-400 hover:bg-slate-50 transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-sm"
-                >
-                  <ChevronRight className="w-5 h-5 font-inter font-inter" />
-                </button>
-             </div>
-          </div>
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={filteredReports.length}
+            pageSize={itemsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="records"
+          />
         </div>
       </div>
 

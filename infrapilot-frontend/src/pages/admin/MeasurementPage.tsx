@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import Modal from "../../components/common/Modal";
 import { measurementService } from "../../services/measurementService";
@@ -334,7 +335,6 @@ const MeasurementPage = () => {
     });
   }, [measurements, sortOrder]);
 
-  const totalPages = Math.max(1, Math.ceil(sortedMeasurements.length / PAGE_SIZE));
   const pagedMeasurements = sortedMeasurements.slice(
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE
@@ -649,35 +649,14 @@ const MeasurementPage = () => {
           </div>
 
           {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="px-8 py-6 border-t border-slate-50 bg-[#fcfdfe] flex items-center justify-between">
-              <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
-                Showing {(currentPage * PAGE_SIZE) + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, sortedMeasurements.length)} of {sortedMeasurements.length} Measurements
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                  disabled={currentPage === 0}
-                  className="w-10 h-10 flex items-center justify-center rounded-2xl border-2 border-slate-100 text-slate-400 hover:text-primary hover:border-primary/20 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <div className="w-10 h-10 flex items-center justify-center rounded-2xl bg-slate-50 border-2 border-slate-100 text-xs font-black text-slate-800">
-                  {currentPage + 1}
-                </div>
-                <button
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                  disabled={currentPage >= totalPages - 1}
-                  className="w-10 h-10 flex items-center justify-center rounded-2xl border-2 border-slate-100 text-slate-400 hover:text-primary hover:border-primary/20 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+          {!isLoading && (
+            <Pagination
+              currentPage={currentPage}
+              totalItems={sortedMeasurements.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              label="Measurements"
+            />
           )}
         </div>
       </PageTransition>

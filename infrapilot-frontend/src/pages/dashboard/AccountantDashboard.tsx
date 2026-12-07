@@ -5,6 +5,7 @@ import {
 } from 'recharts';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
+import Pagination from '../../components/common/Pagination';
 import { dashboardService } from '../../services/dashboardService';
 import toast from 'react-hot-toast';
 
@@ -13,7 +14,8 @@ import toast from 'react-hot-toast';
 export default function AccountantDashboard() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [dashboardData, setDashboardData] = useState<any>(null);
-  const [showAllProjects, setShowAllProjects] = useState(false);
+  const [projectPage, setProjectPage] = useState(0);
+  const PROJECT_PAGE_SIZE = 5;
 
   const fetchDashboardData = async () => {
     try {
@@ -84,6 +86,11 @@ export default function AccountantDashboard() {
   const receivableAging = dashboardData?.receivable_aging || [];
   const payableAging = dashboardData?.payable_aging || [];
   const projectCostSummary = dashboardData?.project_cost_summary || [];
+  const safeProjectPage = Math.min(projectPage, Math.max(0, Math.ceil(projectCostSummary.length / PROJECT_PAGE_SIZE) - 1));
+  const paginatedProjectCostSummary = projectCostSummary.slice(
+    safeProjectPage * PROJECT_PAGE_SIZE,
+    (safeProjectPage + 1) * PROJECT_PAGE_SIZE
+  );
   const upcomingPayments = dashboardData?.upcoming_payments || [];
   const upcomingCollections = dashboardData?.upcoming_collections || [];
   const recentActivities = dashboardData?.recent_activities || [];
@@ -242,14 +249,6 @@ export default function AccountantDashboard() {
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
           <div className="p-4 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
             <h3 className="font-bold text-slate-800 text-sm">Project Cost Summary</h3>
-            {projectCostSummary.length > 3 && (
-              <button 
-                onClick={() => setShowAllProjects(!showAllProjects)} 
-                className="text-xs font-bold text-primary hover:underline"
-              >
-                {showAllProjects ? 'View Less' : 'View All'}
-              </button>
-            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap">
@@ -262,7 +261,7 @@ export default function AccountantDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(showAllProjects ? projectCostSummary : projectCostSummary.slice(0, 3)).map((p: any, idx: number) => (
+                {paginatedProjectCostSummary.map((p: any, idx: number) => (
                   <tr key={idx} onClick={() => handleAction(`View Cost Details for ${p.project_name}`)} className="hover:bg-slate-50 transition-colors cursor-pointer">
                     <td className="px-4 py-4 text-sm font-bold text-slate-800">{p.project_name}</td>
                     <td className="px-4 py-4 text-sm font-semibold text-slate-600 text-right">₹{p.budgeted}</td>
@@ -273,6 +272,13 @@ export default function AccountantDashboard() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={safeProjectPage}
+            totalItems={projectCostSummary.length}
+            pageSize={PROJECT_PAGE_SIZE}
+            onPageChange={setProjectPage}
+            label="projects"
+          />
         </div>
 
         {/* LISTS ROW */}

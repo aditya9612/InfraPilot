@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import CreateMaterialModal from "../../components/forms/CreateMaterialModal";
 import CreateLabourModal from "../../components/forms/CreateLabourModal";
 import CreateActivityModal from "../../components/forms/CreateActivityModal";
@@ -85,10 +86,11 @@ const MasterDataPage = () => {
         "Unit": "units"
       };
 
+      const statsPromise = masterService.getMasterStats().catch(() => null);
       let data: MasterEntity[] = [];
 
       if (activeTab !== "All" && endpointMap[activeTab]) {
-        // Fetch from specific endpoint for full details
+        // Fetch specific entity list & stats in parallel
         const rawData = await masterService.getEntities(endpointMap[activeTab], searchTerm);
         // Ensure system_tag is present as modal logic depends on it
         data = rawData.map(item => ({
@@ -120,14 +122,9 @@ const MasterDataPage = () => {
 
       setItems(data);
 
-      // Always fetch stats to keep counters fresh
-      try {
-        const sysStats = await masterService.getMasterStats();
-        if (requestId === activeRequestRef.current) {
-          setStats(sysStats);
-        }
-      } catch (e) {
-        // Keep current stats if /stats fails
+      const sysStats = await statsPromise;
+      if (sysStats && requestId === activeRequestRef.current) {
+        setStats(sysStats);
       }
     } catch (error) {
       if (requestId === activeRequestRef.current) {
@@ -169,7 +166,7 @@ const MasterDataPage = () => {
 
     // Client-side search
     if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase();
+      const term = searchTerm.trim().toLowerCase();
       result = result.filter(item =>
         (item.name || "").toLowerCase().includes(term) ||
         (item.unique_code || "").toLowerCase().includes(term) ||
@@ -188,9 +185,10 @@ const MasterDataPage = () => {
   }, [items, sortOrder, activeFilter, activeTab, searchTerm]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedItems.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages - 1);
   const pagedItems = filteredAndSortedItems.slice(
-    currentPage * PAGE_SIZE,
-    (currentPage + 1) * PAGE_SIZE
+    safePage * PAGE_SIZE,
+    (safePage + 1) * PAGE_SIZE
   );
 
   useEffect(() => {
@@ -480,35 +478,14 @@ const MasterDataPage = () => {
           </div>
 
           {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="px-6 py-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                Showing {(currentPage * PAGE_SIZE) + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, filteredAndSortedItems.length)} of {filteredAndSortedItems.length} Records
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                  disabled={currentPage === 0}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter">
-                  {currentPage + 1}
-                </div>
-                <button
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                  disabled={currentPage >= totalPages - 1}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+          {!isLoading && (
+            <Pagination
+              currentPage={safePage}
+              totalItems={filteredAndSortedItems.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              label="Records"
+            />
           )}
 
           {items.length === 0 && !isLoading && (

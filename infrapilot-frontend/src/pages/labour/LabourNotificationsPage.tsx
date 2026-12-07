@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
+import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import {
   Bell, CheckCheck, Eye,
@@ -332,7 +333,6 @@ const LabourNotificationsPage = () => {
 
   /* ─── Pagination ─── */
   const PAGE_SIZE = 8;
-  const totalPages = Math.ceil(filteredNotifs.length / PAGE_SIZE);
   const pagedNotifs = useMemo(() => {
     return filteredNotifs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   }, [filteredNotifs, currentPage]);
@@ -581,30 +581,13 @@ const LabourNotificationsPage = () => {
           </div>
 
           {/* Pagination */}
-          <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-              Showing {filteredNotifs.length === 0 ? 0 : currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, filteredNotifs.length)} of {filteredNotifs.length} Notifications
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(0, p - 1))}
-                disabled={currentPage === 0}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-              </button>
-              <div className="h-8 px-2.5 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter whitespace-nowrap">
-                {currentPage + 1} / {totalPages}
-              </div>
-              <button
-                onClick={() => setCurrentPage(p => p + 1)}
-                disabled={currentPage + 1 >= totalPages}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredNotifs.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            label="notifications"
+          />
         </div>
       </div>
 

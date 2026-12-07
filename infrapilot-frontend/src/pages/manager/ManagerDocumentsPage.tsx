@@ -13,8 +13,9 @@ import { resolveApprovalStatus, type Document, type DocumentUpdateParams, type D
 import {
     Download, Folder,
     Upload, Trash2, X, FileImage, FileSpreadsheet,
-    Edit2, History, FileText, RefreshCcw, Eye, Loader2, Search, ChevronsLeft, ChevronsRight, ChevronLeft, ChevronRight
+    Edit2, History, FileText, RefreshCcw, Eye, Loader2, Search
 } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 import SortDropdown from "../../components/common/SortDropdown";
 import { drawingService } from "../../services/drawingService";
 import ProjectSelector from "../../components/common/ProjectSelector";
@@ -107,7 +108,7 @@ const ManagerDocumentsPage = () => {
 
     // Pagination
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
 
     // Modals
     const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -600,8 +601,6 @@ const ManagerDocumentsPage = () => {
         return filtered.slice(start, start + itemsPerPage);
     }, [filtered, currentPage]);
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
-
     // ─── Styles ──────────────────────────────────────────────────────
     const inputCls = "w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-medium text-slate-800";
     const labelCls = "block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5 ml-1";
@@ -874,103 +873,14 @@ const ManagerDocumentsPage = () => {
                             </div >
 
                             {/* Pagination Controls */}
-                            {!isLoading && filtered.length > 0 && (
-                                <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/40 gap-4">
-                                    {/* Left: Items per page selector */}
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Rows per page:</span>
-                                        <select
-                                            value={itemsPerPage}
-                                            onChange={(e) => {
-                                                setItemsPerPage(Number(e.target.value));
-                                                setCurrentPage(1);
-                                            }}
-                                            className="px-2.5 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary shadow-xs transition-all cursor-pointer"
-                                        >
-                                            <option value={5}>5</option>
-                                            <option value={10}>10</option>
-                                            <option value={20}>20</option>
-                                            <option value={50}>50</option>
-                                        </select>
-                                    </div>
-
-                                    {/* Center: Showing range */}
-                                    <div className="text-[11px] font-bold text-slate-500 tracking-wider uppercase">
-                                        Showing <span className="text-slate-800 font-extrabold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> – <span className="text-slate-800 font-extrabold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of <span className="text-slate-800 font-extrabold">{filtered.length}</span> {mainTab === "Drawings" ? "drawings" : "documents"}
-                                    </div>
-
-                                    {/* Right: Page navigation */}
-                                    <div className="flex items-center gap-1.5">
-                                        <button
-                                            onClick={() => setCurrentPage(1)}
-                                            disabled={currentPage === 1}
-                                            title="First Page"
-                                            className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-500 bg-white hover:bg-slate-50 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-xs cursor-pointer"
-                                        >
-                                            <ChevronsLeft className="w-4 h-4" />
-                                        </button>
-                                        <button
-                                            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                            disabled={currentPage === 1}
-                                            title="Previous Page"
-                                            className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-500 bg-white hover:bg-slate-50 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-xs cursor-pointer"
-                                        >
-                                            <ChevronLeft className="w-4 h-4" />
-                                        </button>
-
-                                        {/* Page number buttons */}
-                                        {(() => {
-                                            const pages = [];
-                                            if (totalPages <= 5) {
-                                                for (let i = 1; i <= totalPages; i++) pages.push(i);
-                                            } else {
-                                                pages.push(1);
-                                                if (currentPage > 3) pages.push("...");
-                                                const start = Math.max(2, currentPage - 1);
-                                                const end = Math.min(totalPages - 1, currentPage + 1);
-                                                for (let i = start; i <= end; i++) pages.push(i);
-                                                if (currentPage < totalPages - 2) pages.push("...");
-                                                pages.push(totalPages);
-                                            }
-                                            return pages.map((page, idx) => {
-                                                if (typeof page === "string") {
-                                                    return <span key={`ellipsis-${idx}`} className="px-1 text-slate-400 font-bold text-xs select-none">...</span>;
-                                                }
-                                                const isActive = currentPage === page;
-                                                return (
-                                                    <button
-                                                        key={page}
-                                                        onClick={() => setCurrentPage(page)}
-                                                        className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold transition-all shadow-xs cursor-pointer ${
-                                                            isActive
-                                                                ? "bg-primary text-white shadow-primary/20 font-black"
-                                                                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                                                        }`}
-                                                    >
-                                                        {page}
-                                                    </button>
-                                                );
-                                            });
-                                        })()}
-
-                                        <button
-                                            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                                            disabled={currentPage >= totalPages}
-                                            title="Next Page"
-                                            className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-500 bg-white hover:bg-slate-50 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-xs cursor-pointer"
-                                        >
-                                            <ChevronRight className="w-4 h-4" />
-                                        </button>
-                                        <button
-                                            onClick={() => setCurrentPage(totalPages)}
-                                            disabled={currentPage >= totalPages}
-                                            title="Last Page"
-                                            className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-500 bg-white hover:bg-slate-50 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-xs cursor-pointer"
-                                        >
-                                            <ChevronsRight className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                </div>
+                            {!isLoading && (
+                                <Pagination
+                                    currentPage={Math.max(0, currentPage - 1)}
+                                    totalItems={filtered.length}
+                                    pageSize={itemsPerPage}
+                                    onPageChange={(page) => setCurrentPage(page + 1)}
+                                    label={mainTab === "Drawings" ? "Drawings" : "Documents"}
+                                />
                             )}
                         </div >
                     </>

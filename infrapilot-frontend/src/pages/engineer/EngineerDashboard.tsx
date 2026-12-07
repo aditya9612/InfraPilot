@@ -3,7 +3,8 @@ import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
 
-import { Sun, Cloud, CloudRain, CloudSun, CloudDrizzle, CloudFog, CloudSnow, CloudLightning, ChevronLeft, ChevronRight } from "lucide-react";
+import { Sun, Cloud, CloudRain, CloudSun, CloudDrizzle, CloudFog, CloudSnow, CloudLightning } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 import { dashboardService } from "../../services/dashboardService";
 import { useProject } from "../../context/ProjectContext";
 const expenseCategoryColors: Record<string, string> = {
@@ -64,11 +65,11 @@ const EngineerDashboard = () => {
 
     // Pagination for Expense Register
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
 
     // Pagination for Timeline Tracking
     const [timelinePage, setTimelinePage] = useState(1);
-    const [timelineItemsPerPage, setTimelineItemsPerPage] = useState(5);
+    const [timelineItemsPerPage] = useState(5);
 
     // Live weather state
     const [liveWeather, setLiveWeather] = useState({
@@ -248,83 +249,6 @@ const EngineerDashboard = () => {
     const totalExpenses = siteExpenses.reduce((sum: number, e: any) => sum + e.amount, 0);
 
     const paginatedExpenses = siteExpenses.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-    const renderPagination = (total: number) => {
-        const totalPages = Math.max(1, Math.ceil(total / itemsPerPage));
-        let startPage = Math.max(1, currentPage - 2);
-        let endPage = Math.min(totalPages, startPage + 4);
-        if (endPage - startPage < 4) {
-            startPage = Math.max(1, endPage - 4);
-        }
-        const pages = [];
-        for (let i = startPage; i <= endPage; i++) {
-            pages.push(i);
-        }
-
-        return (
-            <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                    <select value={itemsPerPage} onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="border border-slate-200 rounded-lg text-[11px] font-medium px-2 py-1 outline-none bg-white">
-                        <option value={5}>5</option>
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={50}>50</option>
-                    </select>
-                </div>
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                    Showing {total === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, total)} of {total} records
-                </div>
-                <div className="flex flex-wrap justify-center items-center gap-1.5">
-                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"><ChevronLeft className="w-4 h-4" /></button>
-                    {pages.map(page => (
-                        <button
-                            key={page}
-                            onClick={() => setCurrentPage(page)}
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold transition-colors ${currentPage === page ? 'bg-blue-600 text-white border border-blue-600 shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'}`}
-                        >
-                            {page}
-                        </button>
-                    ))}
-                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || total === 0} className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"><ChevronRight className="w-4 h-4" /></button>
-                </div>
-            </div>
-        );
-    };
-
-    const renderTimelinePagination = (total: number) => {
-        const totalPages = Math.ceil(total / timelineItemsPerPage) || 1;
-        const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
-
-        return (
-            <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 mt-4 rounded-b-2xl -mx-6 -mb-6">
-                <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                    <select value={timelineItemsPerPage} onChange={(e) => { setTimelineItemsPerPage(Number(e.target.value)); setTimelinePage(1); }} className="border border-slate-200 rounded-lg text-[11px] font-medium px-2 py-1 outline-none bg-white">
-                        <option value={5}>5</option>
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                    </select>
-                </div>
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                    Showing {total === 0 ? 0 : (timelinePage - 1) * timelineItemsPerPage + 1} - {Math.min(timelinePage * timelineItemsPerPage, total)} of {total} records
-                </div>
-                <div className="flex flex-wrap justify-center items-center gap-1.5">
-                    <button onClick={() => setTimelinePage(p => Math.max(1, p - 1))} disabled={timelinePage === 1} className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"><ChevronLeft className="w-4 h-4" /></button>
-                    {pages.map(page => (
-                        <button
-                            key={page}
-                            onClick={() => setTimelinePage(page)}
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold transition-colors ${timelinePage === page ? 'bg-emerald-500 text-white border border-emerald-500 shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'}`}
-                        >
-                            {page}
-                        </button>
-                    ))}
-                    <button onClick={() => setTimelinePage(p => Math.min(totalPages, p + 1))} disabled={timelinePage === totalPages || total === 0} className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"><ChevronRight className="w-4 h-4" /></button>
-                </div>
-            </div>
-        );
-    };
 
     return (
         <>
@@ -552,7 +476,15 @@ const EngineerDashboard = () => {
                                     );
                                 })}
                             </div>
-                            {renderTimelinePagination(timelinePhases.length)}
+                            <div className="-mx-6 -mb-6 mt-4">
+                                <Pagination
+                                    currentPage={Math.max(0, timelinePage - 1)}
+                                    totalItems={timelinePhases.length}
+                                    pageSize={timelineItemsPerPage}
+                                    onPageChange={(page) => setTimelinePage(page + 1)}
+                                    label="Phases"
+                                />
+                            </div>
                         </div>
                     </div>
 
@@ -625,7 +557,13 @@ const EngineerDashboard = () => {
                                     </tfoot>
                                 </table>
                             </div>
-                            {renderPagination(siteExpenses.length)}
+                            <Pagination
+                                currentPage={Math.max(0, currentPage - 1)}
+                                totalItems={siteExpenses.length}
+                                pageSize={itemsPerPage}
+                                onPageChange={(page) => setCurrentPage(page + 1)}
+                                label="Expenses"
+                            />
                         </div>
                     </div>
 

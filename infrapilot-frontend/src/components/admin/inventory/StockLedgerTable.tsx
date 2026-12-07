@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { ChevronDown, ChevronRight, Layers, History, RotateCcw } from "lucide-react";
 import type { Material, StockLedgerEntry, InwardReceipt, ValuationMethod } from "../../../types/material";
 import { computeMaterialValuation, formatValuationCurrency } from "../../../utils/stockValuationUtils";
@@ -11,6 +11,12 @@ interface StockLedgerTableProps {
   valuationMethod?: ValuationMethod;
   maskPrices?: boolean;
   onSelectSite?: (projectId: number) => void;
+  searchTerm?: string;
+  viewMode?: "consolidated" | "chronological";
+  onViewModeChange?: (mode: "consolidated" | "chronological") => void;
+  consolidatedPage?: number;
+  consolidatedPageSize?: number;
+  onConsolidatedCountChange?: (count: number) => void;
 }
 
 const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
@@ -21,8 +27,22 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
   valuationMethod = "WAC",
   maskPrices = false,
   onSelectSite,
+  searchTerm = "",
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  consolidatedPage,
+  consolidatedPageSize,
+  onConsolidatedCountChange,
 }) => {
-  const [viewMode, setViewMode] = useState<"consolidated" | "chronological">("chronological");
+  const [internalViewMode, setInternalViewMode] = useState<"consolidated" | "chronological">("chronological");
+  const viewMode = controlledViewMode ?? internalViewMode;
+  const setViewMode = (mode: "consolidated" | "chronological") => {
+    if (onViewModeChange) {
+      onViewModeChange(mode);
+    } else {
+      setInternalViewMode(mode);
+    }
+  };
   const [expandedMaterial, setExpandedMaterial] = useState<string | null>(null);
 
   const formatIST = (dateStr: string) => {
@@ -88,8 +108,28 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
       });
     });
 
-    return Object.values(groups);
-  }, [materials, inwards, valuationMethod, projectMap]);
+    const allRows = Object.values(groups);
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return allRows;
+    return allRows.filter(
+      (r) =>
+        (r.material_name || "").toLowerCase().includes(q) ||
+        (r.material_code || "").toLowerCase().includes(q) ||
+        r.sites.some((s) => (s.siteName || "").toLowerCase().includes(q))
+    );
+  }, [materials, inwards, valuationMethod, projectMap, searchTerm]);
+
+  useEffect(() => {
+    onConsolidatedCountChange?.(consolidatedRows.length);
+  }, [consolidatedRows.length, onConsolidatedCountChange]);
+
+  const displayedConsolidatedRows = useMemo(() => {
+    if (consolidatedPage === undefined || consolidatedPageSize === undefined) {
+      return consolidatedRows;
+    }
+    const start = Math.max(0, consolidatedPage * consolidatedPageSize);
+    return consolidatedRows.slice(start, start + consolidatedPageSize);
+  }, [consolidatedRows, consolidatedPage, consolidatedPageSize]);
 
   const getTxBadge = (type: StockLedgerEntry["tx_type"]) => {
     switch (type) {
@@ -187,19 +227,19 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
         </div>
       ) : (
         <div className="overflow-x-auto min-h-[300px]">
-          <table className="w-full table-fixed min-w-[760px] text-left whitespace-nowrap">
+          <table className="w-full min-w-[760px] text-left whitespace-nowrap">
             <thead>
               <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                 <th className="px-4 py-4 w-12"></th>
-                <th className="px-5 py-4 w-[14%] font-bold text-slate-800">Code</th>
-                <th className="px-5 py-4 w-[32%] font-bold text-slate-800">Material</th>
-                <th className="px-5 py-4 w-[16%] text-center font-bold text-slate-800">Sites Count</th>
-                <th className="px-5 py-4 w-[19%] text-right font-bold text-slate-800">Consolidated Stock</th>
-                <th className="px-6 py-4 pr-8 w-[19%] text-right font-bold text-slate-800">Total Valuation ({valuationMethod})</th>
+                <th className="px-5 py-4 font-bold text-slate-800">Code</th>
+                <th className="px-5 py-4 font-bold text-slate-800">Material</th>
+                <th className="px-5 py-4 text-center font-bold text-slate-800">Sites Count</th>
+                <th className="px-5 py-4 text-right font-bold text-slate-800">Consolidated Stock</th>
+                <th className="px-5 py-4 text-right font-bold text-slate-800">Total Valuation ({valuationMethod})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {consolidatedRows.map((row) => {
+              {displayedConsolidatedRows.map((row) => {
                 const isExpanded = expandedMaterial === row.key;
                 return (
                   <React.Fragment key={row.key}>
@@ -207,7 +247,7 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                       onClick={() => setExpandedMaterial(isExpanded ? null : row.key)}
                       className="hover:bg-slate-50/70 cursor-pointer transition-colors"
                     >
-                      <td className="px-4 py-4 text-slate-400 text-center">
+                      <td className="px-4 py-4 text-slate-400 text-center w-12">
                         {isExpanded ? <ChevronDown className="w-4 h-4 mx-auto" /> : <ChevronRight className="w-4 h-4 mx-auto" />}
                       </td>
                       <td className="px-5 py-4">
@@ -215,7 +255,7 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                           {row.material_code}
                         </span>
                       </td>
-                      <td className="px-5 py-4 font-bold text-slate-900 truncate" title={row.material_name}>
+                      <td className="px-5 py-4 font-bold text-slate-900 max-w-[260px] truncate" title={row.material_name}>
                         {row.material_name}
                       </td>
                       <td className="px-5 py-4 text-center">
@@ -223,10 +263,10 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                           {row.sites.length} {row.sites.length === 1 ? "Site" : "Sites"}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-right font-black text-slate-900">
+                      <td className="px-5 py-4 text-right font-black text-slate-900 tabular-nums">
                         {row.totalStock.toLocaleString()} <span className="text-xs font-normal text-slate-400">{row.unit}</span>
                       </td>
-                      <td className="px-6 py-4 pr-8 text-right font-black text-primary">
+                      <td className="px-5 py-4 text-right font-black text-primary tabular-nums">
                         {formatValuationCurrency(row.totalValue, maskPrices)}
                       </td>
                     </tr>

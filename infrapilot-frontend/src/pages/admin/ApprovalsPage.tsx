@@ -4,6 +4,7 @@ import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
 import ApprovalDetailsModal from "../../components/dashboard/ApprovalDetailsModal";
 import Modal from "../../components/common/Modal";
+import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import { Eye, Check, X, Loader2, Plus, Download } from "lucide-react";
 import SortDropdown from "../../components/common/SortDropdown";
@@ -209,7 +210,6 @@ const ApprovalsPage = () => {
     });
   }, [filteredApprovals, sortOrder]);
 
-  const totalPages = Math.max(1, Math.ceil(sortedApprovals.length / PAGE_SIZE));
   const pagedApprovals = sortedApprovals.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   const handleApprove = async (id: number) => {
@@ -470,30 +470,15 @@ const ApprovalsPage = () => {
           </div>
 
           {/* Pagination */}
-          <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-              Showing {sortedApprovals.length > 0 ? currentPage * PAGE_SIZE + 1 : 0}–{Math.min((currentPage + 1) * PAGE_SIZE, sortedApprovals.length)} of {sortedApprovals.length} Requests
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                disabled={currentPage === 0}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-              </button>
-              <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter">
-                {currentPage + 1}
-              </div>
-              <button
-                onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                disabled={currentPage >= totalPages - 1}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </button>
-            </div>
-          </div>
+          {!isLoading && (
+            <Pagination
+              currentPage={currentPage}
+              totalItems={sortedApprovals.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              label="Requests"
+            />
+          )}
         </div>
       </PageTransition>
 

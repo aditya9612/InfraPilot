@@ -17,6 +17,7 @@ import {
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import InvoiceDetailsModal from "../../components/dashboard/InvoiceDetailsModal";
 import { financeService } from "../../services/financeService";
 import { projectService } from "../../services/projectService";
@@ -223,7 +224,6 @@ const ClientInvoicesPage = () => {
     });
   }, [selectedProjectInvoices, projects, searchTerm, statusFilter]);
 
-  const totalPages = Math.ceil(filteredInvoices.length / PAGE_SIZE) || 1;
   const pagedInvoices = filteredInvoices.slice(
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE
@@ -587,76 +587,13 @@ const ClientInvoicesPage = () => {
             </div>
 
             {/* Pagination Footer */}
-            <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs font-bold text-slate-400">
-                Showing{" "}
-                <span className="text-slate-600">
-                  {filteredInvoices.length === 0
-                    ? "0"
-                    : `${currentPage * PAGE_SIZE + 1}–${Math.min((currentPage + 1) * PAGE_SIZE, filteredInvoices.length)}`}
-                </span>{" "}
-                of <span className="text-slate-600">{filteredInvoices.length}</span> invoice
-                {filteredInvoices.length !== 1 ? "s" : ""}
-              </p>
-
-              <div className="flex items-center gap-1.5">
-                {/* Prev */}
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                  disabled={currentPage === 0}
-                  className="w-8 h-8 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-sm text-xs font-bold cursor-pointer"
-                >
-                  ‹
-                </button>
-
-                {/* Page number buttons */}
-                {Array.from({ length: totalPages }, (_, i) => i).map((page) => {
-                  const show =
-                    totalPages <= 7 ||
-                    page === 0 ||
-                    page === totalPages - 1 ||
-                    Math.abs(page - currentPage) <= 1;
-                  const isEllipsisBefore =
-                    page === 1 && currentPage > 3 && totalPages > 7;
-                  const isEllipsisAfter =
-                    page === totalPages - 2 &&
-                    currentPage < totalPages - 4 &&
-                    totalPages > 7;
-
-                  if (isEllipsisBefore || isEllipsisAfter) {
-                    return (
-                      <span key={`ellipsis-${page}`} className="w-8 h-8 flex items-center justify-center text-slate-400 text-xs font-bold">
-                        …
-                      </span>
-                    );
-                  }
-                  if (!show) return null;
-
-                  return (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`w-8 h-8 flex items-center justify-center rounded-xl border text-xs font-black transition-all shadow-sm cursor-pointer ${
-                        page === currentPage
-                          ? "bg-primary border-primary text-white shadow-primary/20"
-                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      {page + 1}
-                    </button>
-                  );
-                })}
-
-                {/* Next */}
-                <button
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                  disabled={currentPage >= totalPages - 1}
-                  className="w-8 h-8 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-sm text-xs font-bold cursor-pointer"
-                >
-                  ›
-                </button>
-              </div>
-            </div>
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredInvoices.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              label="invoices"
+            />
           </div>
         </div>
 

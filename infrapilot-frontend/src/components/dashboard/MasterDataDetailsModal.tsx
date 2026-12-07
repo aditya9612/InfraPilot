@@ -38,7 +38,15 @@ const MasterDataDetailsModal: React.FC<MasterDataDetailsModalProps> = ({
         ? "units"
         : null;
 
-    if (entityEndpoint) {
+    const hasExtendedDetails =
+      item.system_tag === "UNIT" ||
+      "specification" in item ||
+      "default_rate" in item ||
+      "hsn_code" in item ||
+      "skill_category" in item ||
+      "minimum_stock_level" in item;
+
+    if (entityEndpoint && !hasExtendedDetails) {
       masterService.getEntities(entityEndpoint)
         .then((list) => {
           const found = list.find((m) => m.id === item.id);

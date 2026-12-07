@@ -3,6 +3,7 @@ import type { Task, ProjectMember } from "../../types/project";
 import { ChevronDown, Forward, Eye, Edit2, Trash2 } from "lucide-react";
 import { getFullImageUrl } from "../../utils/imageUtils";
 import { formatDisplayDate } from "../../utils/dateUtils";
+import Pagination from "../common/Pagination";
 
 interface TaskListViewProps {
   tasks: Task[];
@@ -23,7 +24,6 @@ const TaskListView = ({ tasks, members, projectName, onEdit, onView, onDelete, o
     setCurrentPage(0);
   }, [tasks.length]);
 
-  const totalPages = Math.ceil(tasks.length / PAGE_SIZE);
   const pagedTasks = useMemo(() => {
     return tasks.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   }, [tasks, currentPage]);
@@ -185,32 +185,13 @@ const TaskListView = ({ tasks, members, projectName, onEdit, onView, onDelete, o
           </tbody>
         </table>
       </div>
-      {tasks.length > PAGE_SIZE && (
-        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-white">
-          <span className="text-xs text-slate-400 font-medium">
-            {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, tasks.length)} of {tasks.length} activities
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-              disabled={currentPage === 0}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-            </button>
-            <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700">
-              {currentPage + 1}
-            </div>
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={currentPage >= totalPages - 1}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        currentPage={currentPage}
+        totalItems={tasks.length}
+        pageSize={PAGE_SIZE}
+        onPageChange={setCurrentPage}
+        label="activities"
+      />
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Edit2, Trash2, Calendar, FileText, Loader2, ChevronLeft, ChevronRight, Paperclip, Tag } from "lucide-react";
+import { Edit2, Trash2, Calendar, FileText, Loader2, Paperclip, Tag } from "lucide-react";
+import Pagination from "../common/Pagination";
 
 interface TaskRequestListViewProps {
     taskRequests: any[];
@@ -29,7 +30,6 @@ const TaskRequestListView = ({ taskRequests, isLoading, onEdit, onDelete, member
     });
 
     const paginatedRequests = sortedRequests.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-    const totalPages = Math.ceil(taskRequests.length / itemsPerPage);
 
     if (isLoading) {
         return (
@@ -149,32 +149,13 @@ const TaskRequestListView = ({ taskRequests, isLoading, onEdit, onDelete, member
                 </div>
             </div>
 
-            {totalPages > 0 && (
-                <div className="p-3.5 sm:p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
-                    <span className="text-xs font-bold text-slate-500 text-center sm:text-left">
-                        Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, taskRequests.length)} of {taskRequests.length} requests
-                    </span>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                            disabled={currentPage === 1}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-white hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm bg-slate-50"
-                        >
-                            <ChevronLeft className="w-4 h-4" />
-                        </button>
-                        <span className="text-xs font-bold text-slate-600 px-2">
-                            Page {currentPage} of {totalPages}
-                        </span>
-                        <button
-                            onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                            disabled={currentPage === totalPages}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-white hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm bg-slate-50"
-                        >
-                            <ChevronRight className="w-4 h-4" />
-                        </button>
-                    </div>
-                </div>
-            )}
+            <Pagination
+                currentPage={Math.max(0, currentPage - 1)}
+                totalItems={taskRequests.length}
+                pageSize={itemsPerPage}
+                onPageChange={(page) => setCurrentPage(page + 1)}
+                label="requests"
+            />
         </div>
     );
 };

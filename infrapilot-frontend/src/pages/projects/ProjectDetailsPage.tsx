@@ -2,6 +2,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import { projectService, normalizeProjectStatus } from "../../services/projectService";
 import { boqService } from "../../services/boqService";
 import { sitePhotoService } from "../../services/sitePhotoService";
@@ -1336,7 +1337,7 @@ const ProjectDetailsPage = () => {
           )}
 
           {activeTab === "Logs" && (
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 overflow-hidden">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="font-bold text-slate-800 uppercase tracking-widest text-xs">Project Activity Logs</h3>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{logs.length} {logs.length === 1 ? "Entry" : "Entries"}</span>
@@ -1397,28 +1398,15 @@ const ProjectDetailsPage = () => {
                           </div>
                         );
                       })}
-                      {logs.length > logsPerPage && (
-                        <div className="flex items-center justify-between mt-6 p-4 border-t border-slate-100 bg-slate-50/50 rounded-xl">
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                            Showing {(logPage - 1) * logsPerPage + 1} to {Math.min(logPage * logsPerPage, logs.length)} of {logs.length}
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => setLogPage((p) => Math.max(1, p - 1))}
-                              disabled={logPage === 1}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                            </button>
-                            <span className="text-xs font-bold text-slate-600 w-8 text-center">{logPage}</span>
-                            <button
-                              onClick={() => setLogPage((p) => Math.min(Math.ceil(logs.length / logsPerPage), p + 1))}
-                              disabled={logPage === Math.ceil(logs.length / logsPerPage)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                            </button>
-                          </div>
+                      {logs.length > 0 && (
+                        <div className="-mx-6 -mb-6 mt-6">
+                          <Pagination
+                            currentPage={Math.max(0, logPage - 1)}
+                            totalItems={logs.length}
+                            pageSize={logsPerPage}
+                            onPageChange={(page) => setLogPage(page + 1)}
+                            label="entries"
+                          />
                         </div>
                       )}
                     </>

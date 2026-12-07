@@ -4,6 +4,7 @@ import { formatDateBySettings } from "../../utils/dateUtils";
 import { useAuth } from "../../context/AuthContext";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import NewProjectModal from "../../components/dashboard/NewProjectModal";
 import EditProjectModal from "../../components/dashboard/EditProjectModal";
 import ConfirmModal from "../../components/common/ConfirmModal";
@@ -586,36 +587,15 @@ const ProjectsPage = () => {
                   </div>
 
                   {/* Progress Pagination */}
-                  {filtered.length > PROGRESS_PER_PAGE && (
-                    <div className="flex items-center justify-between mt-6 pt-4 border-t border-slate-50">
-                      <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                        Page {progressPage + 1} of {Math.ceil(filtered.length / PROGRESS_PER_PAGE)}
-                      </span>
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() => setProgressPage(p => Math.max(0, p - 1))}
-                          disabled={progressPage === 0}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
-                          </svg>
-                        </button>
-                        <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center text-xs font-bold shadow-sm shadow-primary/20">
-                          {progressPage + 1}
-                        </div>
-                        <button
-                          onClick={() => setProgressPage(p => Math.min(Math.ceil(filtered.length / PROGRESS_PER_PAGE) - 1, p + 1))}
-                          disabled={progressPage >= Math.ceil(filtered.length / PROGRESS_PER_PAGE) - 1}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <div className="mt-6 -mx-6 -mb-6">
+                    <Pagination
+                      currentPage={progressPage}
+                      totalItems={filtered.length}
+                      pageSize={PROGRESS_PER_PAGE}
+                      onPageChange={setProgressPage}
+                      label="Projects"
+                    />
+                  </div>
                 </>
               )}
             </div>
@@ -750,35 +730,14 @@ const ProjectsPage = () => {
             </table>
           </div>
           {/* Table Pagination */}
-          {filtered.length > TABLE_PER_PAGE && (
-            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50">
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                Showing {tablePage * TABLE_PER_PAGE + 1}–{Math.min((tablePage + 1) * TABLE_PER_PAGE, filtered.length)} of {filtered.length} projects
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setTablePage(p => Math.max(0, p - 1))}
-                  disabled={tablePage === 0}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center text-sm font-bold shadow-sm shadow-primary/20">
-                  {tablePage + 1}
-                </div>
-                <button
-                  onClick={() => setTablePage(p => Math.min(Math.ceil(filtered.length / TABLE_PER_PAGE) - 1, p + 1))}
-                  disabled={tablePage >= Math.ceil(filtered.length / TABLE_PER_PAGE) - 1}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+          {!isLoading && (
+            <Pagination
+              currentPage={tablePage}
+              totalItems={filtered.length}
+              pageSize={TABLE_PER_PAGE}
+              onPageChange={setTablePage}
+              label="Projects"
+            />
           )}
         </div>
 

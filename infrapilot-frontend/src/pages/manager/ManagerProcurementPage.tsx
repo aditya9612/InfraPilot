@@ -2,11 +2,12 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import PageTransition from "../../components/common/PageTransition";
 import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
+import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import { useProject } from "../../context/ProjectContext";
 import {
     Search, AlertTriangle,
-    FileText, Eye, Check, X, ChevronLeft, ChevronRight, RotateCcw, ShoppingCart
+    FileText, Eye, Check, X, RotateCcw, ShoppingCart
 } from "lucide-react";
 import { siteRequestService } from "../../services/siteRequestService";
 import type { CreateSiteRequest, SiteRequestResponse, SiteRequestItemPayload } from "../../services/siteRequestService";
@@ -16,6 +17,7 @@ import { masterService } from "../../services/masterService";
 import { boqService } from "../../services/boqService";
 import { workOrderService } from "../../services/workOrderService";
 import ProjectSelector from "../../components/common/ProjectSelector";
+import { CustomSelect } from "../../components/common/CustomDropdown";
 import CreatePurchaseModal from "../../components/forms/CreatePurchaseModal";
 import ViewPurchaseModal from "../../components/forms/ViewPurchaseModal";
 import EditPurchaseModal from "../../components/forms/EditPurchaseModal";
@@ -40,7 +42,7 @@ const ManagerProcurementPage = () => {
     const [filterStatus, setFilterStatus] = useState("All");
     const [requestTypeFilter, setRequestTypeFilter] = useState("All");
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
     const [totalItems, setTotalItems] = useState(0);
     const [activeStatFilter, setActiveStatFilter] = useState("All");
 
@@ -213,6 +215,34 @@ const ManagerProcurementPage = () => {
     const selectedPurchaseItem = useMemo(() => {
         return purchaseOrders.find(po => po.id === selectedPurchaseId);
     }, [purchaseOrders, selectedPurchaseId]);
+
+    const masterMaterialMap = useMemo(() => {
+        const map: Record<number, string> = {};
+        masterMaterials.forEach((m: any) => {
+            const id = Number(m?.id);
+            const name = m?.name || m?.material_name || m?.title || "";
+            if (id > 0 && name) map[id] = name;
+        });
+        return map;
+    }, [masterMaterials]);
+
+    const getMaterialMasterName = useCallback((item: any): string => {
+        if (!item) return "—";
+        if (item.material_master_name) return String(item.material_master_name);
+        if (item.material_master?.name || item.material_master?.material_name) {
+            return String(item.material_master.name || item.material_master.material_name);
+        }
+        if (item.material_master_id && masterMaterialMap[Number(item.material_master_id)]) {
+            return masterMaterialMap[Number(item.material_master_id)];
+        }
+        if (Array.isArray(item.items) && item.items.length > 0) {
+            const names = item.items
+                .map((it: any) => it.material_master_name || masterMaterialMap[Number(it.material_master_id || 0)] || "")
+                .filter(Boolean);
+            if (names.length > 0) return Array.from(new Set(names)).join(", ");
+        }
+        return item.material_master_id ? `Material #${item.material_master_id}` : "—";
+    }, [masterMaterialMap]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -492,12 +522,17 @@ const ManagerProcurementPage = () => {
     const activeTabData = useMemo(() => {
         if (activeTab === "material") {
             let data = materialRequests;
-            if (activeStatFilter === "Pending") data = data.filter(r => r.status === "Pending");
-            if (filterStatus !== "All") data = data.filter(r => r.status === filterStatus);
-            if (requestTypeFilter !== "All") data = data.filter(r => r.request_type === requestTypeFilter);
+            if (activeStatFilter === "Pending") data = data.filter(r => String(r.status || "").toLowerCase() === "pending");
+            if (filterStatus !== "All") data = data.filter(r => String(r.status || "").toLowerCase() === filterStatus.toLowerCase());
+            if (requestTypeFilter !== "All") data = data.filter(r => String(r.request_type || "").toLowerCase() === requestTypeFilter.toLowerCase());
             if (searchTerm) {
                 const s = searchTerm.toLowerCase();
-                data = data.filter(r => r.description.toLowerCase().includes(s) || r.request_type.toLowerCase().includes(s) || String(r.id).includes(s));
+                data = data.filter(r =>
+                    (r.description || "").toLowerCase().includes(s) ||
+                    (r.request_type || "").toLowerCase().includes(s) ||
+                    getMaterialMasterName(r).toLowerCase().includes(s) ||
+                    String(r.id).includes(s)
+                );
             }
             return data.sort((a, b) => b.id - a.id);
         } else {
@@ -635,6 +670,7 @@ const ManagerProcurementPage = () => {
                                     <option value="All">All Status</option>
                                     <option value="Pending">Pending</option>
                                     <option value="Approved">Approved</option>
+                                    <option value="Fulfilled">Fulfilled</option>
                                     <option value="Rejected">Rejected</option>
                                 </select>
                             )}
@@ -678,6 +714,7 @@ const ManagerProcurementPage = () => {
                                         <th className="px-6 py-4">Project Name</th>
                                         <th className="px-6 py-4">Request Type</th>
                                         <th className="px-6 py-4">Description</th>
+                                        <th className="px-6 py-4">Material Master Name</th>
                                         <th className="px-6 py-4">Quantity</th>
                                         <th className="px-6 py-4">Requested By</th>
                                         <th className="px-6 py-4">Approved By</th>
@@ -701,7 +738,7 @@ const ManagerProcurementPage = () => {
                             <tbody className="divide-y divide-slate-50">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={activeTab === "material" ? 8 : 9} className="px-6 py-20 text-center">
+                                        <td colSpan={9} className="px-6 py-20 text-center">
                                             <div className="inline-block w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
                                             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Syncing ledger...</p>
                                         </td>
@@ -712,6 +749,7 @@ const ManagerProcurementPage = () => {
                                             <td className="px-6 py-4 text-sm font-bold text-slate-800">{getProjectName(item.project_id)}</td>
                                             <td className="px-6 py-4 text-sm font-bold text-slate-800">{item.request_type}</td>
                                             <td className="px-6 py-4 text-sm text-slate-600 truncate max-w-[200px]" title={item.description}>{item.description}</td>
+                                            <td className="px-6 py-4 text-sm font-semibold text-slate-700 whitespace-nowrap">{getMaterialMasterName(item)}</td>
                                             <td className="px-6 py-4 text-sm font-bold text-slate-800">{item.quantity}</td>
                                             <td className="px-6 py-4 text-sm font-medium text-slate-700 whitespace-nowrap">
                                                 {usersMap[item.requested_by] || (item.requested_by ? `User #${item.requested_by}` : "—")}
@@ -873,7 +911,7 @@ const ManagerProcurementPage = () => {
                                     )
                                 )) : (
                                     <tr>
-                                        <td colSpan={activeTab === "material" ? 8 : 9} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
+                                        <td colSpan={9} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
                                             No {activeTab === "material" ? "requisitions" : "purchase orders"} archived for this project.
                                         </td>
                                     </tr>
@@ -909,6 +947,7 @@ const ManagerProcurementPage = () => {
 
                                         <div>
                                             <p className="text-sm font-semibold text-slate-800 break-words">{item.description}</p>
+                                            <p className="text-xs text-slate-600 font-semibold mt-0.5">Material Master: <span className="text-slate-800">{getMaterialMasterName(item)}</span></p>
                                             <p className="text-xs text-slate-500 font-bold mt-1">Quantity: <span className="text-slate-800">{item.quantity}</span></p>
                                         </div>
 
@@ -1031,38 +1070,14 @@ const ManagerProcurementPage = () => {
                     </div>
 
                     {/* Pagination */}
-                    {!isLoading && activeTabData.length > 0 && (
-                        <div className="px-4 sm:px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/30">
-                            <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-medium text-slate-500">Page size:</span>
-                                <select value={itemsPerPage} onChange={e => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                    className="border border-slate-200 rounded-lg text-[11px] px-2 py-1 outline-none bg-white shadow-sm font-bold text-slate-700">
-                                    {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                                </select>
-                            </div>
-                            <p className="text-[11px] text-slate-500 font-bold tabular-nums">
-                                {(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, activeTab === "purchase-order" ? totalItems : activeTabData.length)} of {activeTab === "purchase-order" ? totalItems : activeTabData.length}
-                            </p>
-                            <div className="flex flex-wrap items-center justify-center gap-1.5">
-                                <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-primary disabled:opacity-50 bg-white shadow-sm active:scale-95 transition-all">
-                                    <ChevronLeft className="w-4 h-4" />
-                                </button>
-                                {Array.from({ length: Math.ceil((activeTab === "purchase-order" ? totalItems : activeTabData.length) / itemsPerPage) }, (_, i) => i + 1).slice(
-                                    Math.max(0, currentPage - 3), Math.min(Math.ceil((activeTab === "purchase-order" ? totalItems : activeTabData.length) / itemsPerPage), currentPage + 2)
-                                ).map(p => (
-                                    <button key={p} onClick={() => setCurrentPage(p)}
-                                        className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-all ${currentPage === p ? "bg-primary text-white border border-primary shadow-md shadow-primary/20 scale-110" : "bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm hover:border-primary/50"}`}>
-                                        {p}
-                                    </button>
-                                ))}
-                                <button onClick={() => setCurrentPage(p => Math.min(Math.ceil((activeTab === "purchase-order" ? totalItems : activeTabData.length) / itemsPerPage), p + 1))}
-                                    disabled={currentPage === Math.ceil((activeTab === "purchase-order" ? totalItems : activeTabData.length) / itemsPerPage)}
-                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-primary disabled:opacity-50 bg-white shadow-sm active:scale-95 transition-all">
-                                    <ChevronRight className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
+                    {!isLoading && (
+                        <Pagination
+                            currentPage={Math.max(0, currentPage - 1)}
+                            totalItems={activeTab === "purchase-order" ? totalItems : activeTabData.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={(page) => setCurrentPage(page + 1)}
+                            label={activeTab === "purchase-order" ? "Purchase Orders" : "Requisitions"}
+                        />
                     )}
                 </div>
             </PageTransition>
@@ -1179,7 +1194,7 @@ const ManagerProcurementPage = () => {
                         </button>
                         <button type="button" onClick={handleSaveEditRequest} disabled={isSubmitting}
                             className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all disabled:opacity-50">
-                            {isSubmitting ? "Saving..." : "Update Request"}
+                            {isSubmitting ? "Saving..." : "Save Changes"}
                         </button>
                     </div>
                 </div>
@@ -1302,15 +1317,26 @@ const ManagerProcurementPage = () => {
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1">
                                     <label className="text-[10px] font-bold uppercase text-slate-600 block">Material Master</label>
-                                    <select value={requestMaterialMasterId} onChange={e => {
-                                        const mid = e.target.value ? Number(e.target.value) : "";
-                                        const mat = masterMaterials.find((m: any) => m.id === mid);
-                                        setRequestMaterialMasterId(mid);
-                                        if (mat) setRequestUnit(mat.unit || mat.unit_name || "");
-                                    }} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
-                                        <option value="">-- Select Material --</option>
-                                        {masterMaterials.map((m: any) => <option key={m.id} value={m.id}>{m.name || m.material_name}</option>)}
-                                    </select>
+                                    <CustomSelect
+                                        value={requestMaterialMasterId ? String(requestMaterialMasterId) : ""}
+                                        onChange={(val) => {
+                                            const mid = val ? Number(val) : "";
+                                            const mat = masterMaterials.find((m: any) => m.id === mid);
+                                            setRequestMaterialMasterId(mid);
+                                            if (mat) setRequestUnit(mat.unit || mat.unit_name || "");
+                                        }}
+                                        options={[
+                                            { id: "", label: "-- Select Material --" },
+                                            ...masterMaterials.map((m: any) => ({
+                                                id: String(m.id),
+                                                label: m.name || m.material_name,
+                                            })),
+                                        ]}
+                                        placeholder="-- Select Material --"
+                                        searchable
+                                        placement="bottom"
+                                        maxHeight="max-h-44"
+                                    />
                                 </div>
                                 <div className="space-y-1">
                                     <label className="text-[10px] font-bold uppercase text-slate-600 block">BOQ Item</label>

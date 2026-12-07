@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect } from "react";
 import Navbar from "../../../components/common/Navbar";
 import PageTransition from "../../../components/common/PageTransition";
 import toast from "react-hot-toast";
-import { Search, RotateCcw, ChevronLeft, ChevronRight, ClipboardList, Eye } from "lucide-react";
+import { Search, RotateCcw, ClipboardList, Eye } from "lucide-react";
+import Pagination from "../../../components/common/Pagination";
 import Modal from "../../../components/common/Modal";
 import { workOrderService } from "../../../services/workOrderService";
 import type { WorkOrder } from "../../../services/workOrderService";
@@ -33,7 +34,7 @@ const WorkOrdersPage = () => {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
 
   const fetchWorkOrders = async () => {
     setIsLoading(true);
@@ -100,68 +101,10 @@ const WorkOrdersPage = () => {
 
   // Pagination logic
   const totalItems = filteredOrders.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
   const paginatedOrders = filteredOrders.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
-
-  const renderPagination = () => {
-    const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
-    return (
-      <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 rounded-b-2xl">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-          <select
-            value={itemsPerPage}
-            onChange={(e) => {
-              setItemsPerPage(Number(e.target.value));
-              setCurrentPage(1);
-            }}
-            className="border border-slate-200 rounded-lg text-[11px] font-medium px-2 py-1 outline-none bg-white"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={20}>20</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-        <div className="text-[11px] font-medium text-slate-500 hidden sm:block">
-          Showing {totalItems === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} -{" "}
-          {Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems} records
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          {pages.map((page) => (
-            <button
-              key={page}
-              onClick={() => setCurrentPage(page)}
-              className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold transition-colors ${
-                currentPage === page
-                  ? "bg-blue-600 text-white border border-blue-600 shadow-sm"
-                  : "border border-slate-200 text-slate-600 hover:bg-slate-50 bg-white"
-              }`}
-            >
-              {page}
-            </button>
-          ))}
-          <button
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages || totalItems === 0}
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    );
-  };
 
   return (
     <>
@@ -332,7 +275,15 @@ const WorkOrdersPage = () => {
             </div>
 
             {/* Pagination Controls */}
-            {!isLoading && paginatedOrders.length > 0 && renderPagination()}
+            {!isLoading && (
+              <Pagination
+                currentPage={Math.max(0, currentPage - 1)}
+                totalItems={totalItems}
+                pageSize={itemsPerPage}
+                onPageChange={(page) => setCurrentPage(page + 1)}
+                label="Work Orders"
+              />
+            )}
           </div>
         </div>
       </PageTransition>

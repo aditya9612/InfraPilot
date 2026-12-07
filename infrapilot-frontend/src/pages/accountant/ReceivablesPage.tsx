@@ -11,7 +11,8 @@ import { projectService } from "../../services/projectService";
 import { measurementService } from "../../services/measurementService";
 import { financeService } from "../../services/financeService";
 import { ownerService } from "../../services/ownerService";
-import { Zap, Eye, Download, Trash, Pencil, CheckCircle, XCircle, ChevronLeft, ChevronRight, FileText, Send, Banknote, Check, X, User, Briefcase, AlertCircle, Plus, ChevronDown, Search, Layers, Clock, Trash2 } from "lucide-react";
+import { Zap, Eye, Download, Trash, Pencil, CheckCircle, XCircle, FileText, Send, Banknote, Check, X, User, Briefcase, AlertCircle, Plus, ChevronDown, Search, Layers, Clock, Trash2 } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 import SortDropdown from "../../components/common/SortDropdown";
 import StatCard from "../../components/common/StatCard";
 import RejectReasonModal from "../../components/common/RejectReasonModal";
@@ -150,7 +151,7 @@ const QuotationsSection = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState("all");
     const [currentPage, setCurrentPage] = useState(1);
-    const [recordsPerPage, setRecordsPerPage] = useState(10);
+    const [recordsPerPage] = useState(10);
     const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
 
     // Modal state
@@ -252,7 +253,6 @@ const QuotationsSection = () => {
     }, [quotations, dummyQuotations, activeTab, searchQuery, statusFilter, sortOrder]);
 
     const displayData = filteredQuotations;
-    const totalPages = Math.ceil(displayData.length / recordsPerPage);
     const pagedQuotations = displayData.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
     useEffect(() => {
@@ -719,46 +719,13 @@ const QuotationsSection = () => {
                     </table>
                 </div>
 
-                <div className="p-4 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                    <div className="flex items-center gap-3">
-                        <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-                        <select
-                            value={recordsPerPage}
-                            onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                            className="text-sm border-slate-200 rounded-lg focus:ring-primary focus:border-primary font-medium"
-                        >
-                            <option value={10}>10</option>
-                            <option value={20}>20</option>
-                            <option value={50}>50</option>
-                            <option value={100}>100</option>
-                        </select>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                        <span className="text-sm text-slate-600 font-medium">
-                            Showing {displayData.length === 0 ? 0 : (currentPage - 1) * recordsPerPage + 1} - {Math.min(currentPage * recordsPerPage, displayData.length)} of {displayData.length} records
-                        </span>
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                disabled={currentPage === 1}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                            </button>
-                            <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700">
-                                {currentPage}
-                            </div>
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                disabled={currentPage === totalPages || totalPages === 0}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <Pagination
+                    currentPage={Math.max(0, currentPage - 1)}
+                    totalItems={displayData.length}
+                    pageSize={recordsPerPage}
+                    onPageChange={(page) => setCurrentPage(page + 1)}
+                    label="Quotations"
+                />
             </div>
 
             {/* Modals */}
@@ -804,7 +771,7 @@ const ClientInvoicesSection = ({ initialSubTab }: { initialSubTab?: string; }) =
   const [deleteInvoiceId, setDeleteInvoiceId] = useState<number | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -915,7 +882,6 @@ const ClientInvoicesSection = ({ initialSubTab }: { initialSubTab?: string; }) =
     return matchType && matchProject && matchSearch && matchStatus;
   });
 
-  const totalPages = Math.ceil(filtered.length / recordsPerPage);
   const paginatedInvoices = filtered.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   const portfolioValue = filtered.reduce((s, i) => s + (Number(i.total_amount) || 0), 0);
@@ -1122,40 +1088,13 @@ const ClientInvoicesSection = ({ initialSubTab }: { initialSubTab?: string; }) =
               </tbody>
             </table>
           </div>
-          <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select
-                value={recordsPerPage}
-                onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white"
-              >
-                {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">
-              Showing {filtered.length === 0 ? 0 : (currentPage - 1) * recordsPerPage + 1} - {Math.min(currentPage * recordsPerPage, filtered.length)} of {filtered.length} records
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">
-                {currentPage}
-              </span>
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages || totalPages === 0}
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={filtered.length}
+            pageSize={recordsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="Invoices"
+          />
         </div>
       )}
 
@@ -1366,7 +1305,7 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const [raCurrentPage, setRaCurrentPage] = useState(1);
-  const [raRecordsPerPage, setRaRecordsPerPage] = useState(10);
+  const [raRecordsPerPage] = useState(10);
 
   useEffect(() => {
     setRaCurrentPage(1);
@@ -1734,7 +1673,6 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
         (rb.work_description?.toLowerCase() || "").includes(search.toLowerCase()));
   });
 
-  const raTotalPages = Math.ceil(filtered.length / raRecordsPerPage);
   const paginatedRABills = filtered.slice((raCurrentPage - 1) * raRecordsPerPage, raCurrentPage * raRecordsPerPage);
 
 
@@ -1905,40 +1843,13 @@ const RABillsSection = ({ initialSubTab }: { initialSubTab?: string; }) => {
               </tbody>
             </table>
           </div>
-          <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select
-                value={raRecordsPerPage}
-                onChange={(e) => { setRaRecordsPerPage(Number(e.target.value)); setRaCurrentPage(1); }}
-                className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white"
-              >
-                {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">
-              Showing {filtered.length === 0 ? 0 : (raCurrentPage - 1) * raRecordsPerPage + 1} - {Math.min(raCurrentPage * raRecordsPerPage, filtered.length)} of {filtered.length} records
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setRaCurrentPage(p => Math.max(1, p - 1))}
-                disabled={raCurrentPage === 1}
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">
-                {raCurrentPage}
-              </span>
-              <button
-                onClick={() => setRaCurrentPage(p => Math.min(raTotalPages, p + 1))}
-                disabled={raCurrentPage === raTotalPages || raTotalPages === 0}
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={Math.max(0, raCurrentPage - 1)}
+            totalItems={filtered.length}
+            pageSize={raRecordsPerPage}
+            onPageChange={(page) => setRaCurrentPage(page + 1)}
+            label="RA Bills"
+          />
         </div>
       )}
 
@@ -2716,7 +2627,7 @@ const CollectionsSection = () => {
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   const fetchCollectionsData = async () => {
     setIsLoading(true);
@@ -2766,7 +2677,6 @@ const CollectionsSection = () => {
     { label: "Overdue Amount", value: fmtExact(summary?.overdue_amount || 0), icon: "🚨", color: "bg-rose-50 text-rose-600" },
   ];
 
-  const totalPages = Math.ceil(collections.length / recordsPerPage);
   const paginatedCollections = collections.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   return (
@@ -2865,40 +2775,13 @@ const CollectionsSection = () => {
             </tbody>
           </table>
         </div>
-        <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-            <select
-              value={recordsPerPage}
-              onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-              className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white"
-            >
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">
-            Showing {collections.length === 0 ? 0 : (currentPage - 1) * recordsPerPage + 1} - {Math.min(currentPage * recordsPerPage, collections.length)} of {collections.length} records
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">
-              {currentPage}
-            </span>
-            <button
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages || totalPages === 0}
-              className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <Pagination
+          currentPage={Math.max(0, currentPage - 1)}
+          totalItems={collections.length}
+          pageSize={recordsPerPage}
+          onPageChange={(page) => setCurrentPage(page + 1)}
+          label="Collections"
+        />
       </div>
       {isManualModalOpen && (
         <CreateManualReceivableModal
@@ -2921,7 +2804,7 @@ const ClientLedgerSection = () => {
   const [isLoadingClients, setIsLoadingClients] = useState(true);
   const [isLoadingLedger, setIsLoadingLedger] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     const fetchClients = async () => {
@@ -3072,42 +2955,13 @@ const ClientLedgerSection = () => {
             </tbody>
           </table>
         </div>
-        {transactions.length > 0 && (
-          <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select
-                value={recordsPerPage}
-                onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white"
-              >
-                {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">
-              Showing {transactions.length === 0 ? 0 : (currentPage - 1) * recordsPerPage + 1} - {Math.min(currentPage * recordsPerPage, transactions.length)} of {transactions.length} records
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">
-                {currentPage}
-              </span>
-              <button
-                onClick={() => setCurrentPage(p => Math.min(Math.ceil(transactions.length / recordsPerPage), p + 1))}
-                disabled={currentPage === Math.ceil(transactions.length / recordsPerPage) || Math.ceil(transactions.length / recordsPerPage) === 0}
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          currentPage={Math.max(0, currentPage - 1)}
+          totalItems={transactions.length}
+          pageSize={recordsPerPage}
+          onPageChange={(page) => setCurrentPage(page + 1)}
+          label="Transactions"
+        />
       </div>
     </div>
   );

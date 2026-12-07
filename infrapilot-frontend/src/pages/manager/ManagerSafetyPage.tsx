@@ -4,12 +4,13 @@ import PageTransition from "../../components/common/PageTransition";
 import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
 import ConfirmModal from "../../components/common/ConfirmModal";
+import Pagination from "../../components/common/Pagination";
 import { CustomSelect } from "../../components/common/CustomDropdown";
 import toast from "react-hot-toast";
 import { useProject } from "../../context/ProjectContext";
 import {
   Plus, Search, Eye, Edit2, RotateCcw, Trash2,
-  ChevronLeft, ChevronRight, HeartPulse,
+  HeartPulse,
   AlertOctagon, ShieldCheck, Mail, Briefcase, Activity
 } from "lucide-react";
 import { safetyService } from "../../services/safetyService";
@@ -43,7 +44,8 @@ const ManagerSafetyPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Compliance" | "HighRisk" | "Critical" | "Month">("All");
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [itemsPerPage] = useState(20);
+  const [breakdownPage, setBreakdownPage] = useState(0);
   const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
   const [filterViolationType, setFilterViolationType] = useState("");
   const [filterProjectId, setFilterProjectId] = useState<number | "">("");
@@ -103,9 +105,14 @@ const ManagerSafetyPage = () => {
         } catch (e) { }
       }
       try {
-        const res = await projectService.getAssignedProjects(currentUserId);
-        const apiProjects = Array.isArray(res) ? res : ((res as any).items || (res as any).data || []);
-        setProjects(apiProjects.length > 0 ? apiProjects : localProjects);
+        const [assignedRes, allProjRes] = await Promise.all([
+          projectService.getAssignedProjects(currentUserId).catch(() => []),
+          projectService.getProjects(100).catch(() => []),
+        ]);
+        const apiAssigned = Array.isArray(assignedRes) ? assignedRes : ((assignedRes as any).items || (assignedRes as any).data || []);
+        const apiAll = Array.isArray(allProjRes) ? allProjRes : ((allProjRes as any).items || (allProjRes as any).data || []);
+        const combined = apiAssigned.length > 0 ? apiAssigned : (localProjects.length > 0 ? localProjects : apiAll);
+        setProjects(combined.length > 0 ? combined : apiAll);
       } catch (err) {
         console.error("Failed to fetch projects", err);
         setProjects(localProjects);
@@ -173,7 +180,8 @@ const ManagerSafetyPage = () => {
   const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const projectId = filterProjectId !== "" ? (filterProjectId as number) : (selectedProjectId || undefined);
+      // When "All Projects" (filterProjectId === "") is selected, omit project_id so all projects' safety records are returned
+      const projectId = filterProjectId !== "" ? Number(filterProjectId) : undefined;
       const res = await safetyService.listIncidents(projectId, filterViolationType || undefined);
       const items = (res.items || []).sort((a: SafetyItem, b: SafetyItem) => Number(b.id) - Number(a.id));
       setIncidentList(items);
@@ -182,7 +190,7 @@ const ManagerSafetyPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedProjectId, filterViolationType, filterProjectId]);
+  }, [filterViolationType, filterProjectId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
   useEffect(() => { setCurrentPage(1); }, [searchTerm, filterViolationType, filterProjectId, filterChecklistStatus, activeStatFilter, sortOrder]);
@@ -225,11 +233,13 @@ const ManagerSafetyPage = () => {
 
   // ── FILTERED LIST ─────────────────────────────────────────────
   const filteredList = useMemo(() => {
-    const term = searchTerm.toLowerCase();
+    const term = searchTerm.trim().toLowerCase();
     let data = incidentList.filter(i =>
+      (filterProjectId === "" || Number(i.project_id) === Number(filterProjectId)) &&
       (!term || i.description.toLowerCase().includes(term) ||
         (i.responsible_person || (i as any).supervised_person || "").toLowerCase().includes(term) ||
-        i.violation_type.toLowerCase().includes(term)) &&
+        i.violation_type.toLowerCase().includes(term) ||
+        getProjectName(Number(i.project_id)).toLowerCase().includes(term)) &&
       (!filterViolationType || i.violation_type === filterViolationType) &&
       (!filterChecklistStatus || (i.safety_checklist_status || "pending") === filterChecklistStatus)
     );
@@ -247,7 +257,7 @@ const ManagerSafetyPage = () => {
     }
 
     return data.sort((a, b) => sortOrder === "latest" ? Number(b.id) - Number(a.id) : Number(a.id) - Number(b.id));
-  }, [incidentList, searchTerm, filterViolationType, filterChecklistStatus, activeStatFilter, sortOrder]);
+  }, [incidentList, searchTerm, filterProjectId, filterViolationType, filterChecklistStatus, activeStatFilter, sortOrder, projects]);
 
   const breakdown = useMemo(() => {
     const groups: Record<string, { total: number; resolved: number; unresolved: number }> = {};
@@ -358,7 +368,6 @@ const ManagerSafetyPage = () => {
     } catch { toast.error("Failed to delete incident"); }
   };
 
-  const inputCls = "w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-medium text-slate-800";
   const labelCls = "block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5 ml-1";
   const getFieldCls = (isFilled: boolean) =>
     `w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all ${
@@ -396,6 +405,13 @@ const ManagerSafetyPage = () => {
                 {isActions ? "Verified logs of safety inspections and site compliance." : "Detailed archive of site accidents and response protocols."}
               </p>
             </div>
+            <Pagination
+              currentPage={breakdownPage}
+              totalItems={breakdown.length}
+              pageSize={itemsPerPage}
+              onPageChange={setBreakdownPage}
+              label="Profiles"
+            />
           </div>
           {!isActions && (
             <div className="flex flex-wrap gap-2">
@@ -575,38 +591,14 @@ const ManagerSafetyPage = () => {
             </div>
 
             {/* Pagination */}
-            {!isLoading && filteredList.length > 0 && (
-              <div className="px-6 py-4 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">Per page:</span>
-                  <select value={itemsPerPage} onChange={e => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                    className="border border-slate-200 rounded-lg text-[11px] px-2 py-1 outline-none bg-white shadow-sm">
-                    {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  {(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredList.length)} of {filteredList.length}
-                </p>
-                <div className="flex gap-1.5">
-                  <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-primary disabled:opacity-50 bg-white shadow-sm">
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  {Array.from({ length: Math.ceil(filteredList.length / itemsPerPage) }, (_, i) => i + 1)
-                    .slice(Math.max(0, currentPage - 3), Math.min(Math.ceil(filteredList.length / itemsPerPage), currentPage + 2))
-                    .map(p => (
-                      <button key={p} onClick={() => setCurrentPage(p)}
-                        className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${currentPage === p ? "bg-primary text-white border border-primary" : "bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm"}`}>
-                        {p}
-                      </button>
-                    ))}
-                  <button onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredList.length / itemsPerPage), p + 1))}
-                    disabled={currentPage === Math.ceil(filteredList.length / itemsPerPage)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-primary disabled:opacity-50 bg-white shadow-sm">
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+            {!isLoading && (
+              <Pagination
+                currentPage={Math.max(0, currentPage - 1)}
+                totalItems={filteredList.length}
+                pageSize={itemsPerPage}
+                onPageChange={(page) => setCurrentPage(page + 1)}
+                label="Records"
+              />
             )}
           </div>
         )}
@@ -630,7 +622,7 @@ const ManagerSafetyPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {breakdown.map((row, idx) => (
+                  {breakdown.slice(breakdownPage * itemsPerPage, (breakdownPage + 1) * itemsPerPage).map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4 text-sm font-bold text-slate-800">{row.type}</td>
                       <td className="px-6 py-4 text-center text-sm text-slate-600">{row.total}</td>
@@ -645,6 +637,13 @@ const ManagerSafetyPage = () => {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={breakdownPage}
+              totalItems={breakdown.length}
+              pageSize={itemsPerPage}
+              onPageChange={setBreakdownPage}
+              label="Profiles"
+            />
           </div>
         )}
       </PageTransition>
@@ -740,6 +739,13 @@ const ManagerSafetyPage = () => {
                 onChange={handleInputChange} className="w-4 h-4 accent-primary" />
               <label htmlFor="ppe_compliance" className="text-sm font-bold text-slate-700">PPE Compliant <span className="text-rose-500">*</span></label>
             </div>
+            <Pagination
+              currentPage={breakdownPage}
+              totalItems={breakdown.length}
+              pageSize={itemsPerPage}
+              onPageChange={setBreakdownPage}
+              label="Profiles"
+            />
           </div>
         </form>
       </Modal>

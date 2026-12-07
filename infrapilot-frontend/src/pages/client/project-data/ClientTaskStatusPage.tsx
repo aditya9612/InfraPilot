@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../../components/common/Navbar";
+import Pagination from "../../../components/common/Pagination";
 import { reportService } from "../../../services/reportService";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface WorkSummaryItem {
   task_id: number;
@@ -40,7 +40,7 @@ const ClientTaskStatusPage = () => {
   const [data, setData] = useState<WorkSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
   const { projectId } = useClientProjectId();
   const navigate = useNavigate();
 
@@ -67,31 +67,10 @@ const ClientTaskStatusPage = () => {
 
   const items: WorkSummaryItem[] = data?.work_summary ?? [];
   const totalItems = items.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage);
   const paginatedItems = items.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
-
-  // Helper to generate page numbers
-  const getPageNumbers = () => {
-    const pages = [];
-    const maxVisible = 5;
-    if (totalPages <= maxVisible) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (currentPage > 3) pages.push("...");
-      const start = Math.max(2, currentPage - 1);
-      const end = Math.min(totalPages - 1, currentPage + 1);
-      for (let i = start; i <= end; i++) {
-        if (!pages.includes(i)) pages.push(i);
-      }
-      if (currentPage < totalPages - 2) pages.push("...");
-      pages.push(totalPages);
-    }
-    return pages;
-  };
 
   return (
     <>
@@ -205,93 +184,14 @@ const ClientTaskStatusPage = () => {
           </div>
 
           {/* Pagination Section */}
-          {!loading && totalItems > 0 && (
-            <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 font-inter rounded-b-2xl">
-              {/* Left: Items per page */}
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                <select
-                  value={itemsPerPage}
-                  onChange={(e) => {
-                    setItemsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm cursor-pointer"
-                >
-                  {[5, 10, 20, 50].map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Center: Showing info */}
-              <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                Showing {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems} records
-              </div>
-
-              {/* Right: Pagination buttons */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                  className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  title="Previous page"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-
-                {(() => {
-                  const pages = [];
-                  if (totalPages <= 5) {
-                    for (let i = 1; i <= totalPages; i++) pages.push(i);
-                  } else {
-                    if (currentPage <= 3) {
-                      pages.push(1, 2, 3, 4, '...', totalPages);
-                    } else if (currentPage >= totalPages - 2) {
-                      pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                    } else {
-                      pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
-                    }
-                  }
-
-                  return pages.map((page, index) => {
-                    if (page === '...') {
-                      return (
-                        <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">
-                          ...
-                        </span>
-                      );
-                    }
-                    const pageNum = page as number;
-                    const isActive = currentPage === pageNum;
-                    return (
-                      <button
-                        key={`page-${pageNum}`}
-                        onClick={() => setCurrentPage(pageNum)}
-                        className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${
-                          isActive
-                            ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary'
-                            : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'
-                        }`}
-                      >
-                        {pageNum}
-                      </button>
-                    );
-                  });
-                })()}
-
-                <button
-                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages || totalItems === 0}
-                  className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  title="Next page"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+          {!loading && (
+            <Pagination
+              currentPage={Math.max(0, currentPage - 1)}
+              totalItems={totalItems}
+              pageSize={itemsPerPage}
+              onPageChange={(page) => setCurrentPage(page + 1)}
+              label="records"
+            />
           )}
         </div>
       </div>

@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
+import * as XLSX from "xlsx";
 import { ownerService } from "../../../services/ownerService";
 import type { Owner, OwnerLedgerResponse } from "../../../types/owner";
 import toast from "react-hot-toast";
 import { formatCurrency } from "../../../utils/currencyUtils";
 import { useProject } from "../../../context/ProjectContext";
+import Pagination from "../../common/Pagination";
 
 export default function OwnerLedger() {
   const [owners, setOwners] = useState<Owner[]>([]);
@@ -101,7 +103,59 @@ export default function OwnerLedger() {
         return;
       }
 
-      const url = window.URL.createObjectURL(blob);
+      let downloadBlob = blob;
+      if (format === "Excel" && (isSpreadsheet || isCsv)) {
+        try {
+          const wb = isCsv
+            ? XLSX.read(await blob.text(), { type: "string" })
+            : XLSX.read(await blob.arrayBuffer(), { type: "array" });
+
+          let modified = false;
+          wb.SheetNames.forEach((sheetName) => {
+            const sheet = wb.Sheets[sheetName];
+            if (!sheet) return;
+            const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+            const headerRowIdx = rows.findIndex(
+              (r) =>
+                Array.isArray(r) &&
+                r.some((cell) => /^reference[\s_]*id$/i.test(String(cell ?? "").trim()))
+            );
+            if (headerRowIdx !== -1) {
+              const refColIdx = rows[headerRowIdx].findIndex((cell) =>
+                /^reference[\s_]*id$/i.test(String(cell ?? "").trim())
+              );
+              if (refColIdx !== -1) {
+                const cleanedRows = rows.map((r) =>
+                  Array.isArray(r) ? r.filter((_, cIdx) => cIdx !== refColIdx) : r
+                );
+                const prevCols = sheet["!cols"];
+                const nextSheet = XLSX.utils.aoa_to_sheet(cleanedRows);
+                if (Array.isArray(prevCols)) {
+                  nextSheet["!cols"] = prevCols.filter((_, cIdx) => cIdx !== refColIdx);
+                }
+                wb.Sheets[sheetName] = nextSheet;
+                modified = true;
+              }
+            }
+          });
+
+          if (modified) {
+            const outData = XLSX.write(wb, {
+              bookType: isCsv ? "csv" : "xlsx",
+              type: "array",
+            });
+            downloadBlob = new Blob([outData], {
+              type: isCsv
+                ? "text/csv;charset=utf-8;"
+                : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            });
+          }
+        } catch (stripErr) {
+          console.warn("[OwnerLedger] Failed to strip Reference ID column:", stripErr);
+        }
+      }
+
+      const url = window.URL.createObjectURL(downloadBlob);
       const link = document.createElement("a");
       link.href = url;
 
@@ -143,7 +197,10 @@ export default function OwnerLedger() {
             <select
               id="projectSelect"
               value={selectedFilterProjectId}
-              onChange={(e) => setSelectedFilterProjectId(e.target.value === "ALL" ? "ALL" : Number(e.target.value))}
+              onChange={(e) => {
+                setSelectedFilterProjectId(e.target.value === "ALL" ? "ALL" : Number(e.target.value));
+                setCurrentPage(1);
+              }}
               className="bg-transparent text-sm font-bold text-slate-700 focus:outline-none pr-4 min-w-[140px] cursor-pointer"
             >
               <option value="ALL">All Projects</option>
@@ -281,32 +338,13 @@ export default function OwnerLedger() {
               </table>
             </div>
 
-            {filteredTransactions.length > itemsPerPage && (
-              <div className="p-4 border-t border-slate-100 bg-slate-50/30 flex items-center justify-between mt-auto">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                  Showing {(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredTransactions.length)} of {filteredTransactions.length}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                  </button>
-                  <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter">
-                    {currentPage}
-                  </div>
-                  <button
-                    onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredTransactions.length / itemsPerPage), p + 1))}
-                    disabled={currentPage === Math.ceil(filteredTransactions.length / itemsPerPage)}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                  </button>
-                </div>
-              </div>
-            )}
+            <Pagination
+              currentPage={Math.max(0, currentPage - 1)}
+              totalItems={filteredTransactions.length}
+              pageSize={itemsPerPage}
+              onPageChange={(page) => setCurrentPage(page + 1)}
+              label="entries"
+            />
           </>
         );
       })()}

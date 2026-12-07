@@ -1316,146 +1316,151 @@ const ReportsPage = () => {
 
                 {/* ── Filter Tabs + Report Cards ───────────────────────────── */}
                 {/* ── Filter Bar (DSR Style) ───────────────────────────────────────────── */}
-                <div className="bg-white rounded-xl shadow-sm border border-slate-100 px-5 py-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 font-inter">
-
-                    {/* Left: Blue Icon + Title */}
-                    <div className="flex items-center gap-3 shrink-0">
-                        <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-md shadow-primary/30">
-                            <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                            </svg>
-                        </div>
-                        <span className="text-base font-bold text-slate-800 whitespace-nowrap">Report Catalog Filter</span>
-                    </div>
-
-                    <div className="hidden md:block w-px h-8 bg-slate-100 shrink-0" />
-
-                    {/* Search */}
-                    <div className="flex flex-col gap-0.5 w-full lg:w-auto min-w-[200px]">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Search</label>
-                        <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 px-5 py-4 mb-8 font-inter">
+                    {/* Top Header Row: Title + Actions */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-md shadow-primary/30 shrink-0">
+                                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                                 </svg>
-                            </span>
-                            <input
-                                type="text"
-                                placeholder="Search reports..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:outline-none transition-all"
-                            />
+                            </div>
+                            <div>
+                                <span className="text-base font-bold text-slate-800 block leading-tight">Report Catalog Filter</span>
+                                <span className="text-[11px] font-medium text-slate-400">Filter reports by keyword, date window, and frequency</span>
+                            </div>
+                            {activeStatFilter !== "All" && (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveStatFilter("All")}
+                                    className="ml-2 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold flex items-center gap-1 transition-colors"
+                                    title="Reset quick filter"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Export Buttons */}
+                        <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                                onClick={handleExportPDF}
+                                disabled={isTopPdfExporting}
+                                className="flex items-center gap-2 px-4 py-2 bg-primary text-white text-xs font-bold rounded-lg shadow-md shadow-primary/20 hover:bg-blue-600 transition-all font-inter disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {isTopPdfExporting ? (
+                                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                ) : (
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                )}
+                                PDF
+                            </button>
+                            <button
+                                onClick={handleExportCSV}
+                                disabled={isTopCsvExporting}
+                                className="flex items-center gap-2 px-4 py-2 bg-white text-slate-700 text-xs font-bold rounded-lg border border-slate-200 hover:bg-slate-50 transition-all shadow-sm font-inter disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {isTopCsvExporting ? (
+                                    <span className="w-3.5 h-3.5 border-2 border-slate-600/30 border-t-slate-600 rounded-full animate-spin" />
+                                ) : (
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                )}
+                                Export
+                            </button>
                         </div>
                     </div>
 
-                    {/* Date Pickers */}
-                    <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto min-w-[250px]">
-                        <div className="flex flex-col gap-0.5 w-full sm:w-1/2">
+                    {/* Bottom Controls Row: Search, Start Date, End Date, Frequency */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3.5">
+                        {/* Search */}
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Search</label>
+                            <div className="relative">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                    </svg>
+                                </span>
+                                <input
+                                    type="text"
+                                    placeholder="Search reports..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    className="w-full h-[38px] pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:outline-none focus:border-primary transition-all"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Start Date */}
+                        <div className="flex flex-col gap-1">
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
                                 Start Date <span className="text-rose-500 font-bold">*</span>
                             </label>
-                            <div className="relative">
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    max={todayStr}
-                                    onChange={(e) => {
-                                        setStartDate(e.target.value);
-                                        if (dateErrors.startDate) {
-                                            setDateErrors(prev => ({ ...prev, startDate: undefined }));
-                                        }
-                                    }}
-                                    className={`w-full px-3 py-2 bg-slate-50 border ${dateErrors.startDate ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/20' : 'border-slate-200'} rounded-lg text-sm font-medium text-slate-700 focus:outline-none transition-all cursor-pointer`}
-                                />
-                            </div>
+                            <input
+                                type="date"
+                                value={startDate}
+                                max={todayStr}
+                                onChange={(e) => {
+                                    setStartDate(e.target.value);
+                                    if (dateErrors.startDate) {
+                                        setDateErrors(prev => ({ ...prev, startDate: undefined }));
+                                    }
+                                }}
+                                className={`w-full h-[38px] px-3 bg-slate-50 border ${dateErrors.startDate ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/20' : 'border-slate-200 focus:border-primary'} rounded-lg text-sm font-medium text-slate-700 focus:outline-none transition-all cursor-pointer`}
+                            />
                             {dateErrors.startDate && (
-                                <p className="text-[11px] font-semibold text-rose-500 mt-0.5">{dateErrors.startDate}</p>
+                                <p className="text-[11px] font-semibold text-rose-500">{dateErrors.startDate}</p>
                             )}
                         </div>
-                        <div className="flex flex-col gap-0.5 w-full sm:w-1/2">
+
+                        {/* End Date */}
+                        <div className="flex flex-col gap-1">
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
                                 End Date <span className="text-rose-500 font-bold">*</span>
                             </label>
-                            <div className="relative">
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    min={startDate || undefined}
-                                    max={todayStr}
-                                    onChange={(e) => {
-                                        setEndDate(e.target.value);
-                                        if (dateErrors.endDate) {
-                                            setDateErrors(prev => ({ ...prev, endDate: undefined }));
-                                        }
-                                    }}
-                                    className={`w-full px-3 py-2 bg-slate-50 border ${dateErrors.endDate ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/20' : 'border-slate-200'} rounded-lg text-sm font-medium text-slate-700 focus:outline-none transition-all cursor-pointer`}
-                                />
-                            </div>
+                            <input
+                                type="date"
+                                value={endDate}
+                                min={startDate || undefined}
+                                max={todayStr}
+                                onChange={(e) => {
+                                    setEndDate(e.target.value);
+                                    if (dateErrors.endDate) {
+                                        setDateErrors(prev => ({ ...prev, endDate: undefined }));
+                                    }
+                                }}
+                                className={`w-full h-[38px] px-3 bg-slate-50 border ${dateErrors.endDate ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/20' : 'border-slate-200 focus:border-primary'} rounded-lg text-sm font-medium text-slate-700 focus:outline-none transition-all cursor-pointer`}
+                            />
                             {dateErrors.endDate && (
-                                <p className="text-[11px] font-semibold text-rose-500 mt-0.5">{dateErrors.endDate}</p>
+                                <p className="text-[11px] font-semibold text-rose-500">{dateErrors.endDate}</p>
                             )}
                         </div>
-                    </div>
 
-                    {/* Filter Dropdown */}
-                    <div className="flex flex-col gap-0.5 w-full lg:w-auto min-w-[150px]">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Frequency</label>
-                        <div className="relative">
-                            <select
-                                value={activeFilter}
-                                onChange={(e) => setActiveFilter(e.target.value)}
-                                className="w-full appearance-none px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:outline-none transition-all cursor-pointer pr-8"
-                            >
-                                <option value="daily">daily</option>
-                                <option value="weekly">weekly</option>
-                                <option value="monthly">monthly</option>
-                                <option value="quarterly">quarterly</option>
-                            </select>
-                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
-                                </svg>
-                            </span>
+                        {/* Frequency Dropdown */}
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Frequency</label>
+                            <div className="relative">
+                                <select
+                                    value={activeFilter}
+                                    onChange={(e) => setActiveFilter(e.target.value)}
+                                    className="w-full h-[38px] appearance-none px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:outline-none focus:border-primary transition-all cursor-pointer pr-8 capitalize"
+                                >
+                                    <option value="daily">Daily</option>
+                                    <option value="weekly">Weekly</option>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="quarterly">Quarterly</option>
+                                </select>
+                                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </span>
+                            </div>
                         </div>
-                    </div>
-
-                    {activeStatFilter !== "All" && (
-                        <button onClick={() => setActiveStatFilter("All")} className="p-2 text-slate-400 hover:text-rose-500 transition-colors">
-                            <RotateCcw className="w-4 h-4" />
-                        </button>
-                    )}
-
-                    {/* Export Buttons */}
-                    <div className="lg:ml-auto flex items-end gap-2 w-full lg:w-auto pb-0.5 justify-end">
-                        <button
-                            onClick={handleExportPDF}
-                            disabled={isTopPdfExporting}
-                            className="flex items-center gap-2 px-4 py-2 bg-primary text-white text-xs font-bold rounded-lg shadow-md shadow-primary/20 hover:bg-blue-600 transition-all font-inter disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                            {isTopPdfExporting ? (
-                                <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            ) : (
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                </svg>
-                            )}
-                            PDF
-                        </button>
-                        <button
-                            onClick={handleExportCSV}
-                            disabled={isTopCsvExporting}
-                            className="flex items-center gap-2 px-4 py-2 bg-white text-slate-600 text-xs font-bold rounded-lg border border-slate-200 hover:bg-slate-50 transition-all shadow-sm font-inter disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                            {isTopCsvExporting ? (
-                                <span className="w-3.5 h-3.5 border-2 border-slate-600/30 border-t-slate-600 rounded-full animate-spin" />
-                            ) : (
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                </svg>
-                            )}
-                            Export
-                        </button>
                     </div>
                 </div>
 

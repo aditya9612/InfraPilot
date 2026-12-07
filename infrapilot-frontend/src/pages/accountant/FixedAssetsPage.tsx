@@ -6,15 +6,15 @@ import Modal from "../../components/common/Modal";
 import toast from "react-hot-toast";
 import { accountingService } from "../../services/accountingService";
 import { projectService } from "../../services/projectService";
-import { ChevronLeft, ChevronRight, Eye, QrCode } from "lucide-react";
+import { Eye, QrCode } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 
 // --- GENERIC COMPONENTS ---
 
 
 const PaginatedTableSection = ({ title, columns, data }: { title: string; columns: string[]; data: any[][] }) => {
   const [currentPage, setCurrentPage] = React.useState(1);
-  const [recordsPerPage, setRecordsPerPage] = React.useState(10);
-  const totalPages = Math.ceil(data.length / recordsPerPage);
+  const [recordsPerPage] = React.useState(10);
   const paginatedData = data.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   return (
@@ -36,22 +36,13 @@ const PaginatedTableSection = ({ title, columns, data }: { title: string; column
           </tbody>
         </table>
       </div>
-      {data.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-            <select value={recordsPerPage} onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">Showing {(currentPage - 1) * recordsPerPage + 1} – {Math.min(currentPage * recordsPerPage, data.length)} of {data.length} records</span>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{currentPage}</span>
-            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || totalPages === 0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        currentPage={Math.max(0, currentPage - 1)}
+        totalItems={data.length}
+        pageSize={recordsPerPage}
+        onPageChange={(page) => setCurrentPage(page + 1)}
+        label="Records"
+      />
     </div>
   );
 };

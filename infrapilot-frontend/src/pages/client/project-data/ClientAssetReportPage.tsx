@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../../components/common/Navbar";
+import Pagination from "../../../components/common/Pagination";
 import { reportService } from "../../../services/reportService";
 import { projectService } from "../../../services/projectService";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
@@ -19,6 +20,8 @@ const ClientAssetReportPage = () => {
   const [projectData, setProjectData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 10;
   const navigate = useNavigate();
   const { projectId } = useClientProjectId();
 
@@ -62,6 +65,8 @@ const ClientAssetReportPage = () => {
     }
   };
 
+  const pagedAssets = assets.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+
   return (
     <>
       <Navbar title="Fixed Assets & Machinery Audit" breadcrumb={["InfraPilot", "Client", "Reports", "Asset Report"]} />
@@ -100,7 +105,7 @@ const ClientAssetReportPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {assets.length > 0 ? assets.map((asset) => (
+                    {pagedAssets.length > 0 ? pagedAssets.map((asset) => (
                       <tr key={asset.id} className="border-b border-slate-50 hover:bg-slate-50/30 transition-colors">
                         <td className="px-8 py-5">
                           <div className="flex items-center gap-4">
@@ -125,6 +130,13 @@ const ClientAssetReportPage = () => {
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={currentPage}
+                totalItems={assets.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                label="assets"
+              />
             </div>
 
             <div className="bg-slate-50 rounded-3xl p-12 text-center border border-slate-100">

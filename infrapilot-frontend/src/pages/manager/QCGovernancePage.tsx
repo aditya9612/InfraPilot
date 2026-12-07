@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import { qcService } from "../../services/qcService";
 import type { QcItem } from "../../services/qcService";
 import { projectService } from "../../services/projectService";
@@ -14,6 +15,12 @@ const QCGovernancePage = () => {
     const [loading, setLoading] = useState(true);
     const [filterProject, setFilterProject] = useState<string>("all");
     const [filterStatus, setFilterStatus] = useState<string>("all");
+    const [currentPage, setCurrentPage] = useState(0);
+    const PAGE_SIZE = 10;
+
+    useEffect(() => {
+        setCurrentPage(0);
+    }, [filterProject, filterStatus]);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -124,7 +131,7 @@ const QCGovernancePage = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">
-                                    {filteredItems.map((qc) => (
+                                    {filteredItems.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map((qc) => (
                                         <tr key={qc.id} className="hover:bg-slate-50/50 transition-colors group">
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-col">
@@ -152,6 +159,13 @@ const QCGovernancePage = () => {
                                 </tbody>
                             </table>
                         </div>
+                        <Pagination
+                            currentPage={currentPage}
+                            totalItems={filteredItems.length}
+                            pageSize={PAGE_SIZE}
+                            onPageChange={setCurrentPage}
+                            label="Compliance Records"
+                        />
                     </div>
                 </div>
             </PageTransition>

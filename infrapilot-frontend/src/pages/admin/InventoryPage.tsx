@@ -181,6 +181,8 @@ const InventoryPage = () => {
   const [inwardPage, setInwardPage] = useState(0);
   const [outwardPage, setOutwardPage] = useState(0);
   const [ledgerPage, setLedgerPage] = useState(0);
+  const [ledgerViewMode, setLedgerViewMode] = useState<"chronological" | "consolidated">("chronological");
+  const [ledgerConsolidatedCount, setLedgerConsolidatedCount] = useState(0);
   const [transferPage, setTransferPage] = useState(0);
   const [selectedUpdateTransfer, setSelectedUpdateTransfer] = useState<Transfer | null>(null);
   const [isUpdateTransferModalOpen, setIsUpdateTransferModalOpen] = useState(false);
@@ -539,14 +541,18 @@ const InventoryPage = () => {
   }, [inventoryProjectId, projectList]);
 
   // Filters & Derived Sets
-  const filteredInventory = inventory.filter(
-    (i) =>
+  const filteredInventory = inventory.filter((i) => {
+    const q = searchTerm.trim().toLowerCase();
+    return (
       (inventoryProjectId === "all" || Number(i.project_id) === Number(inventoryProjectId)) &&
-      ((i.material_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (i.material_code || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (i.category || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (i.supplier_name || "").toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+      (!q ||
+        (i.material_name || "").toLowerCase().includes(q) ||
+        (i.material_code || "").toLowerCase().includes(q) ||
+        (i.category || "").toLowerCase().includes(q) ||
+        (i.supplier_name || "").toLowerCase().includes(q) ||
+        (projectMap[i.project_id] || "").toLowerCase().includes(q))
+    );
+  });
 
   const projectLinkedSupplierIds = useMemo(() => {
     if (inventoryProjectId === "all") return null;
@@ -570,7 +576,7 @@ const InventoryPage = () => {
       inventoryProjectId === "all" ||
       Number(s.project_id || 0) === Number(inventoryProjectId) ||
       Boolean(projectLinkedSupplierIds?.has(sId));
-    const q = searchTerm.toLowerCase();
+    const q = searchTerm.trim().toLowerCase();
     const matchesSearch =
       !q ||
       (s.name || "").toLowerCase().includes(q) ||
@@ -600,24 +606,58 @@ const InventoryPage = () => {
     return map;
   }, [suppliers]);
 
+  const materialMap = useMemo(() => {
+    const map: Record<number, string> = {};
+    masterMaterials.forEach((mm: any) => {
+      const mid = Number(mm?.id);
+      const name = mm?.title || mm?.name || mm?.material_name;
+      if (mid > 0 && name) map[mid] = name;
+    });
+    inventory.forEach((m) => {
+      if (m.id && m.material_name) map[Number(m.id)] = m.material_name;
+    });
+    return map;
+  }, [inventory, masterMaterials]);
+
+  const filteredApiSupplierStock = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return apiSupplierStock.filter((row: any) => {
+      const rowPid = Number(row.project_id ?? row.site_id ?? 0);
+      const matchesProj =
+        inventoryProjectId === "all" || !rowPid || rowPid === Number(inventoryProjectId);
+      const sName = String(
+        row.supplier_name || row.vendor_name || supplierMap[Number(row.supplier_id || 0)] || ""
+      ).toLowerCase();
+      const mName = String(row.material_name || "").toLowerCase();
+      const mCode = String(row.material_code || "").toLowerCase();
+      const matchesQ = !q || sName.includes(q) || mName.includes(q) || mCode.includes(q);
+      return matchesProj && matchesQ;
+    });
+  }, [apiSupplierStock, inventoryProjectId, searchTerm, supplierMap]);
+
   const sortedPOs = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
     const filtered = pos.filter((p) => {
       const matchesSearch =
-        (p.material_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (p.po_number || "").toLowerCase().includes(searchTerm.toLowerCase());
+        !q ||
+        (p.material_name || "").toLowerCase().includes(q) ||
+        (p.po_number || "").toLowerCase().includes(q) ||
+        (p.supplier_name || supplierMap[p.supplier_id] || "").toLowerCase().includes(q);
       const matchesProject =
         inventoryProjectId === "all" || Number(p.project_id) === Number(inventoryProjectId);
       return matchesSearch && matchesProject;
     });
     return [...filtered].sort((a, b) => (sortOrder === "latest" ? b.id - a.id : a.id - b.id));
-  }, [pos, searchTerm, inventoryProjectId, sortOrder]);
+  }, [pos, searchTerm, inventoryProjectId, sortOrder, supplierMap]);
 
   const sortedTransfers = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
     const filtered = transfers.filter((t) => {
       const matchesSearch =
-        t.material?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.from_project?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.to_project?.name?.toLowerCase().includes(searchTerm.toLowerCase());
+        !q ||
+        (t.material?.name || "").toLowerCase().includes(q) ||
+        (t.from_project?.name || "").toLowerCase().includes(q) ||
+        (t.to_project?.name || "").toLowerCase().includes(q);
       const fromPid = Number(t.from_project?.id ?? (t as any).from_project_id ?? 0);
       const toPid = Number(t.to_project?.id ?? (t as any).to_project_id ?? 0);
       const matchesProject = inventoryProjectId === "all" || fromPid === Number(inventoryProjectId) || toPid === Number(inventoryProjectId);
@@ -627,15 +667,33 @@ const InventoryPage = () => {
   }, [transfers, searchTerm, inventoryProjectId, sortOrder]);
 
   const sortedLogs = useMemo(() => {
-    return [...logs].sort((a, b) => {
+    const q = searchTerm.trim().toLowerCase();
+    const filtered = !q
+      ? logs
+      : logs.filter((l) => {
+          const matName =
+            (l as any).material_name ||
+            (l as any).material?.material_name ||
+            (l as any).material?.name ||
+            (l.material_id ? materialMap[Number(l.material_id)] : "") ||
+            "";
+          const projName = l.project_id ? projectMap[l.project_id] || "" : "";
+          return (
+            String(matName).toLowerCase().includes(q) ||
+            String(projName).toLowerCase().includes(q) ||
+            String(l.type || "").toLowerCase().includes(q) ||
+            String(l.issue_type || "").toLowerCase().includes(q)
+          );
+        });
+    return [...filtered].sort((a, b) => {
       const aTime = new Date(a.created_at || 0).getTime();
       const bTime = new Date(b.created_at || 0).getTime();
       return sortOrder === "latest" ? bTime - aTime : aTime - bTime;
     });
-  }, [logs, sortOrder]);
+  }, [logs, sortOrder, searchTerm, materialMap, projectMap]);
 
   const filteredInwards = useMemo(() => {
-    const q = searchTerm.toLowerCase();
+    const q = searchTerm.trim().toLowerCase();
     return inwards
       .map((r) => ({
         ...r,
@@ -664,7 +722,7 @@ const InventoryPage = () => {
   }, [inwards, inventory, searchTerm, inventoryProjectId]);
 
   const filteredOutwards = useMemo(() => {
-    const q = searchTerm.toLowerCase();
+    const q = searchTerm.trim().toLowerCase();
     return outwards
       .map((o) => {
         const enrichedItems = (o.items || []).map((it) => {
@@ -700,7 +758,7 @@ const InventoryPage = () => {
   }, [outwards, inventory, searchTerm, outwardWorkOrderId, inventoryProjectId]);
 
   const filteredDailyStocks = useMemo(() => {
-    const q = searchTerm.toLowerCase();
+    const q = searchTerm.trim().toLowerCase();
     return dailyStocks
       .map((d) => {
         const matchedMat = inventory.find((m) => m.id === d.material_id);
@@ -722,9 +780,13 @@ const InventoryPage = () => {
         const matchesProject = inventoryProjectId === "all" || Number(d.project_id) === Number(inventoryProjectId);
         const recordDate = d.date || d.reconciliation_date || "";
         const matchesDate = !dailyDateFilter || recordDate === dailyDateFilter;
+        const normalizeDsrStatus = (val: any) =>
+          String(val || "").trim().toUpperCase().replace(/\s+/g, "_");
+        const targetStatus = normalizeDsrStatus(dailyStatusFilter);
         const matchesStatus =
           dailyStatusFilter === "all" ||
-          String(d.status || "").toUpperCase() === dailyStatusFilter.toUpperCase();
+          normalizeDsrStatus(d.status) === targetStatus ||
+          normalizeDsrStatus(d.review_outcome) === targetStatus;
         const matchesSearch =
           !q ||
           (d.material_name || "").toLowerCase().includes(q) ||
@@ -733,12 +795,38 @@ const InventoryPage = () => {
       });
   }, [dailyStocks, inventory, dailyDateFilter, dailyStatusFilter, searchTerm, inventoryProjectId]);
 
+  const filteredDailyVarianceCount = useMemo(() => {
+    const tableVariance = filteredDailyStocks.filter(
+      (d) => Math.abs(Number(d.variance ?? d.adjustment_qty ?? 0)) > 0
+    ).length;
+    if (dailyStocks.length > 0 || searchTerm || inventoryProjectId !== "all" || dailyDateFilter || dailyStatusFilter !== "all") {
+      return tableVariance;
+    }
+    return apiDailyVariance.length;
+  }, [filteredDailyStocks, dailyStocks.length, apiDailyVariance.length, searchTerm, inventoryProjectId, dailyDateFilter, dailyStatusFilter]);
+
   const filteredLedgerEntries = useMemo(() => {
-    const entries = inventoryProjectId === "all"
-      ? ledgerEntries
-      : ledgerEntries.filter((l) => Number(l.project_id) === Number(inventoryProjectId));
-    return [...entries].sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-  }, [ledgerEntries, inventoryProjectId]);
+    const q = searchTerm.trim().toLowerCase();
+    const entries = ledgerEntries.filter((l) => {
+      const matchesProject = inventoryProjectId === "all" || Number(l.project_id) === Number(inventoryProjectId);
+      if (!matchesProject) return false;
+      if (!q) return true;
+      const siteName = projectMap[l.project_id] || l.project_name || "";
+      return (
+        (l.material_name || "").toLowerCase().includes(q) ||
+        (l.material_code || "").toLowerCase().includes(q) ||
+        (l.ref_no || "").toLowerCase().includes(q) ||
+        (l.tx_type || "").toLowerCase().includes(q) ||
+        (l.user_name || "").toLowerCase().includes(q) ||
+        (l.notes || "").toLowerCase().includes(q) ||
+        siteName.toLowerCase().includes(q)
+      );
+    });
+    return [...entries].sort((a, b) => {
+      const diff = new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      return sortOrder === "latest" ? diff : -diff;
+    });
+  }, [ledgerEntries, inventoryProjectId, searchTerm, projectMap, sortOrder]);
 
   const filteredOtpRequests = useMemo(() => {
     if (inventoryProjectId === "all") return otpRequests;
@@ -841,7 +929,10 @@ const InventoryPage = () => {
         toast.success("Supplier updated successfully!");
       } else {
         const newSupplier = await materialService.createSupplier(payload);
-        setSuppliers((prev) => [...prev, newSupplier]);
+        setSuppliers((prev) => [newSupplier, ...prev]);
+        setActiveTab("suppliers");
+        setSupplierPage(0);
+        setSearchTerm("");
         toast.success("Supplier added successfully!");
       }
       setSupplierModalOpen(false);
@@ -868,6 +959,10 @@ const InventoryPage = () => {
     try {
       const newPO = await materialService.createExtendedPurchaseOrder(data);
       setPos((prev) => [newPO, ...prev]);
+      setActiveTab("pos");
+      setPoPage(0);
+      setSortOrder("latest");
+      setSearchTerm("");
       toast.success("Purchase Order created successfully!");
     } catch (error: any) {
       console.error("Failed to create PO:", error);
@@ -910,6 +1005,9 @@ const InventoryPage = () => {
     try {
       const receipt = await materialService.createInwardReceipt(enrichedPayload, actorName);
       setInwards((prev) => [receipt, ...prev]);
+      setActiveTab("inward");
+      setInwardPage(0);
+      setSearchTerm("");
       toast.success(`Inward GRN ${receipt.receipt_no} created (${receipt.status})!`);
       const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
       await Promise.all([
@@ -937,6 +1035,9 @@ const InventoryPage = () => {
   const handleReturnSubmit = async (payload: OutwardReturnPayload) => {
     const mrn = await materialService.createOutwardReturn(payload);
     setOutwards((prev) => [mrn, ...prev]);
+    setActiveTab("outward");
+    setOutwardPage(0);
+    setSearchTerm("");
     toast.success("Material Return (MRN) recorded & stock restored!");
     await fetchData();
     const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
@@ -946,8 +1047,15 @@ const InventoryPage = () => {
   const handleCreateOutward = async (payload: CreateOutwardPayload) => {
     const issue = await materialService.createOutwardIssue(payload, actorName);
     setOutwards((prev) => [issue, ...prev]);
+    setActiveTab("outward");
+    setOutwardPage(0);
+    setSearchTerm("");
     toast.success(`Outward Issue ${issue.issue_slip_no} posted & stock updated!`);
-    await fetchData();
+    const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+    await Promise.all([
+      fetchData(),
+      fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
+    ]);
   };
 
   const handleBulkMaterialImport = async (
@@ -958,6 +1066,10 @@ const InventoryPage = () => {
     importToken?: string | null
   ) => {
     const res = await materialService.bulkUploadMaterials(rows, fileName, projectId, supplierId, importToken);
+    setActiveTab("inventory");
+    setMaterialPage(0);
+    setSortOrder("latest");
+    setSearchTerm("");
     toast.success(`Bulk import complete (${res.logId}): ${res.created} added, ${res.updated} updated.`);
     await fetchData();
   };
@@ -999,7 +1111,11 @@ const InventoryPage = () => {
           supplier_name: data.supplier_name,
           alert_type: (createdMaterial as any).alert_type || "IN_STOCK",
         };
-        setInventory((prev) => [...prev, newMaterial]);
+        setInventory((prev) => [newMaterial, ...prev]);
+        setActiveTab("inventory");
+        setMaterialPage(0);
+        setSortOrder("latest");
+        setSearchTerm("");
         toast.success("Material created successfully!");
       }
       setMaterialFormOpen(false);
@@ -1087,6 +1203,9 @@ const InventoryPage = () => {
       });
       setTransfers((prev) => [newTransfer, ...prev]);
       setTransferModalOpen(false);
+      setActiveTab("transfers");
+      setTransferPage(0);
+      setSearchTerm("");
       toast.success("Material transfer recorded!");
     } catch {
       toast.error("Failed to transfer material");
@@ -1143,7 +1262,7 @@ const InventoryPage = () => {
         breadcrumb={[roleLabel, "Materials", isMaster ? "Master Data" : "Inventory Registry"]}
       />
 
-      <PageTransition key={location.pathname} className="p-6 bg-slate-50 min-h-screen pb-24 font-inter">
+      <PageTransition key={location.pathname} className="p-6 bg-slate-50 min-h-screen pb-28 font-inter">
         {isMaster ? (
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8 mt-2">
             <div className="flex items-start gap-3.5">
@@ -1333,7 +1452,7 @@ const InventoryPage = () => {
                       setInitialAdminReport("overall_stock");
                       setIsAdminReportsModalOpen(true);
                     }}
-                    className="px-3.5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900 flex items-center gap-1.5"
+                    className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 flex items-center gap-1.5 transition-all"
                   >
                     <BarChart3 className="w-4 h-4" /> Export Reports
                   </button>
@@ -1352,6 +1471,110 @@ const InventoryPage = () => {
                       return;
                     }
                     setActiveTab(tab.id);
+                    const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                    if (tab.id === "overview" || tab.id === "inventory") {
+                      Promise.all([
+                        materialService.listMaterials().catch(() => null),
+                        materialService.getMaterialSummary(projFilter).catch(() => null),
+                        materialService
+                          .getInventoryLowStockAlertsReport(projFilter ? { project_id: projFilter } : { project_id: "all" })
+                          .catch(() => null),
+                      ]).then(([matList, sumRes, alertRes]) => {
+                        if (Array.isArray(matList)) setInventory(matList);
+                        if (sumRes) setSummary(sumRes);
+                        if (alertRes) setApiLowStockAlerts(extractListPayload(alertRes));
+                      });
+                    }
+                    if (tab.id === "inward") {
+                      Promise.all([
+                        materialService.listInwards(projFilter).catch(() => []),
+                        materialService.listPurchaseOrders(projFilter).catch(() => []),
+                      ]).then(([inwList, poList]) => {
+                        setInwards(Array.isArray(inwList) ? inwList : []);
+                        if (Array.isArray(poList)) {
+                          const extPOs = materialService.getExtendedPOs();
+                          const scopedExt = projFilter
+                            ? extPOs.filter((ep) => Number(ep.project_id) === Number(projFilter))
+                            : extPOs;
+                          const merged = [...scopedExt, ...poList.filter((bp) => !extPOs.some((ep) => ep.id === bp.id))];
+                          merged.sort((a, b) => (b.id || 0) - (a.id || 0));
+                          setPos(merged);
+                        }
+                      });
+                    }
+                    if (tab.id === "outward") {
+                      const effectiveWoId = outwardWorkOrderId === "all" ? undefined : Number(outwardWorkOrderId);
+                      const effectiveMatId = outwardMaterialId === "all" ? undefined : Number(outwardMaterialId);
+                      const effectiveType = outwardIssueType === "all" ? undefined : outwardIssueType;
+                      Promise.all([
+                        materialService.listOutwards(projFilter, effectiveMatId, effectiveType, effectiveWoId).catch(() => []),
+                        workOrderService.getWorkOrders(projFilter ? { project_id: projFilter } : {}).catch(() => []),
+                      ]).then(([outList, woList]) => {
+                        setOutwards(Array.isArray(outList) ? outList : []);
+                        if (Array.isArray(woList)) setOutwardWorkOrders(woList);
+                      });
+                    }
+                    if (tab.id === "pos") {
+                      materialService
+                        .listPurchaseOrders(projFilter)
+                        .then((poList) => {
+                          if (!Array.isArray(poList)) return;
+                          const extPOs = materialService.getExtendedPOs();
+                          const scopedExt = projFilter
+                            ? extPOs.filter((ep) => Number(ep.project_id) === Number(projFilter))
+                            : extPOs;
+                          const merged = [...scopedExt, ...poList.filter((bp) => !extPOs.some((ep) => ep.id === bp.id))];
+                          merged.sort((a, b) => (b.id || 0) - (a.id || 0));
+                          setPos(merged);
+                        })
+                        .catch(() => {});
+                    }
+                    if (tab.id === "ledger") {
+                      Promise.all([
+                        projFilter
+                          ? materialService.getStockLedger(projFilter).catch(() => [])
+                          : projectList.length > 0
+                            ? Promise.all(projectList.map((p) => materialService.getStockLedger(p.id).catch(() => []))).then((res) => res.flat())
+                            : Promise.resolve([]),
+                        materialService.listMaterials().catch(() => null),
+                      ]).then(([ledgList, matList]) => {
+                        setLedgerEntries(Array.isArray(ledgList) ? ledgList : []);
+                        if (Array.isArray(matList)) setInventory(matList);
+                      });
+                    }
+                    if (tab.id === "transfers") {
+                      materialService
+                        .listTransfers()
+                        .then((transferData) => {
+                          const transferItems = Array.isArray(transferData) ? transferData : (transferData as any)?.data || [];
+                          setTransfers(transferItems);
+                        })
+                        .catch(() => {});
+                    }
+                    if (tab.id === "daily_stock") {
+                      const dsrDate = dailyDateFilter || undefined;
+                      const dsrStatus = dailyStatusFilter === "all" ? undefined : dailyStatusFilter;
+                      Promise.all([
+                        materialService.listDailyStocks(projFilter, dsrDate, dsrStatus).catch(() => []),
+                        materialService
+                          .getInventoryDailyStockVarianceReport(projFilter ? { project_id: projFilter } : { project_id: "all" })
+                          .catch(() => null),
+                      ]).then(([dsrList, varRes]) => {
+                        setDailyStocks(dsrList);
+                        setApiDailyVariance(extractListPayload(varRes));
+                      });
+                    }
+                    if (tab.id === "suppliers") {
+                      Promise.all([
+                        materialService.getSuppliers().catch(() => []),
+                        materialService
+                          .getInventorySupplierStockReport(projFilter ? { project_id: projFilter } : { project_id: "all" })
+                          .catch(() => null),
+                      ]).then(([supList, supStockRes]) => {
+                        if (Array.isArray(supList)) setSuppliers(supList);
+                        setApiSupplierStock(extractListPayload(supStockRes));
+                      });
+                    }
                     if (tab.id === "inward" || tab.id === "outward" || tab.id === "pos" || tab.id === "daily_stock" || tab.id === "logs") {
                       Promise.all([
                         materialService.listCancellationRequests().catch(() => []),
@@ -1488,9 +1711,9 @@ const InventoryPage = () => {
           <div className="p-4 border-b border-slate-100">
             {activeTab === "daily_stock" ? (
               <div className="flex flex-col gap-3">
-                {/* Row 1: Responsive Search & Filters */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2.5">
-                  <div className="relative sm:col-span-2 lg:flex-1 lg:min-w-[220px] lg:max-w-xs">
+                {/* Row 1: Balanced Full-Width Search & Filters */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+                  <div className={`relative sm:col-span-2 ${isMaster ? "lg:col-span-6" : "lg:col-span-4"}`}>
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1500,74 +1723,106 @@ const InventoryPage = () => {
                       type="text"
                       placeholder="Search daily stock, material or DSR #..."
                       value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        setDailyStockPage(0);
+                      }}
+                      className="w-full h-[38px] pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                     />
                   </div>
-                  <div className="w-full sm:w-auto">
+                  <div className="lg:col-span-2">
                     <SortDropdown value={sortOrder} onChange={setSortOrder} />
                   </div>
                   {!isMaster && (
-                    <select
-                      value={inventoryProjectId}
+                    <div className="lg:col-span-2">
+                      <select
+                        value={inventoryProjectId}
+                        onChange={(e) => {
+                          setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
+                          setMaterialPage(0);
+                          setPoPage(0);
+                          setSupplierPage(0);
+                          setTransferPage(0);
+                          setLogsPage(0);
+                          setDailyStockPage(0);
+                          setTransactionsPage(0);
+                        }}
+                        className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer outline-none focus:border-primary"
+                      >
+                        <option value="all">All Projects (Company-Wide)</option>
+                        {projectList.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name || (p as any).project_name || `Project #${p.id}`}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="lg:col-span-2">
+                    <input
+                      type="date"
+                      value={dailyDateFilter}
                       onChange={(e) => {
-                        setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
-                        setMaterialPage(0);
-                        setPoPage(0);
-                        setSupplierPage(0);
-                        setTransferPage(0);
-                        setLogsPage(0);
-                        setTransactionsPage(0);
+                        setDailyDateFilter(e.target.value);
+                        setDailyStockPage(0);
                       }}
-                      className="w-full sm:w-auto px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer"
+                      aria-label="Filter by reconciliation date"
+                      className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <select
+                      value={dailyStatusFilter}
+                      onChange={(e) => {
+                        setDailyStatusFilter(e.target.value);
+                        setDailyStockPage(0);
+                      }}
+                      aria-label="Filter by reconciliation status"
+                      className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary"
                     >
-                      <option value="all">All Projects (Company-Wide)</option>
-                      {projectList.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name || (p as any).project_name || `Project #${p.id}`}</option>
+                      <option value="all">All Status</option>
+                      <option value="RECORDED">Recorded</option>
+                      <option value="MATCHED">Matched</option>
+                      <option value="VARIANCE_FLAGGED">Variance Flagged</option>
+                      <option value="UNDER_AUDIT">Under Audit</option>
+                      <option value="RECOUNTED">Recounted</option>
+                      <option value="REVIEWED">Reviewed</option>
+                      <option value="RECONCILED">Reconciled</option>
+                      <option value="ADJUSTED">Adjusted</option>
+                      <option value="REJECTED">Rejected</option>
+                      <option value="CANCELLED">Cancelled</option>
+                      {Array.from(
+                        new Set(
+                          dailyStocks
+                            .map((d) => String(d.status || "").trim().toUpperCase().replace(/\s+/g, "_"))
+                            .filter(
+                              (st) =>
+                                st &&
+                                ![
+                                  "RECORDED",
+                                  "MATCHED",
+                                  "VARIANCE_FLAGGED",
+                                  "UNDER_AUDIT",
+                                  "RECOUNTED",
+                                  "REVIEWED",
+                                  "RECONCILED",
+                                  "ADJUSTED",
+                                  "REJECTED",
+                                  "CANCELLED",
+                                ].includes(st)
+                            )
+                        )
+                      ).map((extraSt) => (
+                        <option key={extraSt} value={extraSt}>
+                          {extraSt.replace(/_/g, " ")}
+                        </option>
                       ))}
                     </select>
-                  )}
-                  <input
-                    type="date"
-                    value={dailyDateFilter}
-                    onChange={(e) => setDailyDateFilter(e.target.value)}
-                    aria-label="Filter by reconciliation date"
-                    className="w-full sm:w-auto px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                  />
-                  <select
-                    value={dailyStatusFilter}
-                    onChange={(e) => setDailyStatusFilter(e.target.value)}
-                    aria-label="Filter by reconciliation status"
-                    className="w-full sm:w-auto px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
-                  >
-                    <option value="all">All Status</option>
-                    <option value="RECORDED">RECORDED</option>
-                    <option value="MATCHED">MATCHED</option>
-                    <option value="VARIANCE">VARIANCE</option>
-                    <option value="RECOUNTED">RECOUNTED</option>
-                    <option value="REVIEWED">REVIEWED</option>
-                    <option value="RECONCILED">RECONCILED</option>
-                    <option value="REJECTED">REJECTED</option>
-                  </select>
-                  {(dailyDateFilter || dailyStatusFilter !== "all" || searchTerm) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchTerm("");
-                        setDailyDateFilter("");
-                        setDailyStatusFilter("all");
-                      }}
-                      className="w-full sm:w-auto px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" /> Reset
-                    </button>
-                  )}
+                  </div>
                 </div>
 
-                {/* Row 2: Responsive Daily Stock Actions Bar */}
+                {/* Row 2: Organized Daily Stock Actions Bar */}
                 {!isMaster && (
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 pt-3 border-t border-slate-100">
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={async () => {
@@ -1575,29 +1830,10 @@ const InventoryPage = () => {
                           await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
                           toast.success("Daily stock list refreshed.");
                         }}
-                        className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center justify-center gap-1.5"
+                        className="h-[36px] px-3.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center justify-center gap-1.5 transition-colors"
                         title="GET /api/v1/daily-stock/list"
                       >
                         <RefreshCw className="w-3.5 h-3.5" /> Refresh List
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isDownloadingDailyTpl}
-                        onClick={async () => {
-                          setIsDownloadingDailyTpl(true);
-                          try {
-                            await materialService.downloadDailyStockTemplate();
-                            toast.success("Downloaded daily stock template.");
-                          } catch (err: any) {
-                            toast.error(err?.message || "Failed to download template.");
-                          } finally {
-                            setIsDownloadingDailyTpl(false);
-                          }
-                        }}
-                        className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50"
-                        title="GET /api/v1/daily-stock/bulk-upload/template"
-                      >
-                        <Download className="w-3.5 h-3.5" /> Bulk Upload Template
                       </button>
                       <button
                         type="button"
@@ -1605,20 +1841,53 @@ const InventoryPage = () => {
                           setInitialAdminReport("daily_stock_variance");
                           setIsAdminReportsModalOpen(true);
                         }}
-                        className="col-span-2 sm:col-span-1 px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center justify-center gap-1.5"
+                        className="h-[36px] px-3.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <BarChart3 className="w-3.5 h-3.5" /> Stock Variance{apiDailyVariance.length > 0 ? ` (${apiDailyVariance.length})` : ""}
+                        <BarChart3 className="w-3.5 h-3.5" /> Stock Variance{filteredDailyVarianceCount > 0 ? ` (${filteredDailyVarianceCount})` : ""}
                       </button>
+                      {(dailyDateFilter || dailyStatusFilter !== "all" || searchTerm) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchTerm("");
+                            setDailyDateFilter("");
+                            setDailyStatusFilter("all");
+                            setDailyStockPage(0);
+                          }}
+                          className="h-[36px] px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Reset
+                        </button>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isDownloadingDailyTpl}
+                        onClick={async () => {
+                          setIsDownloadingDailyTpl(true);
+                          try {
+                            await materialService.downloadDailyStockTemplate(projectList, inventory, masterMaterials);
+                            toast.success("Downloaded daily stock template.");
+                          } catch (err: any) {
+                            toast.error(err?.message || "Failed to download template.");
+                          } finally {
+                            setIsDownloadingDailyTpl(false);
+                          }
+                        }}
+                        className="h-[36px] px-3.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
+                        title="Download User-Friendly Excel Template"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Bulk Upload Template
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
                           setBulkDailyStep("preview");
                           setIsBulkDailyStockOpen(true);
                         }}
-                        className="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center justify-center gap-1.5"
+                        className="h-[36px] px-3.5 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center justify-center gap-1.5 transition-colors"
                         title="POST /api/v1/daily-stock/bulk-upload/preview"
                       >
                         <Upload className="w-3.5 h-3.5" /> Preview Bulk Stock
@@ -1626,10 +1895,203 @@ const InventoryPage = () => {
                       <button
                         type="button"
                         onClick={() => setIsCreateDailyStockOpen(true)}
-                        className="col-span-2 sm:col-span-1 px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600 flex items-center justify-center gap-1.5 shadow-sm"
+                        className="h-[36px] px-4 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-600 flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                         title="POST /api/v1/daily-stock/record"
                       >
                         <PlusCircle className="w-3.5 h-3.5" /> Record Daily Stock
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : activeTab === "outward" ? (
+              <div className="flex flex-col gap-3">
+                {/* Row 1: Outward Search & Primary Filters */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+                  <div className={`relative sm:col-span-2 ${isMaster ? "lg:col-span-6" : "lg:col-span-4"}`}>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      placeholder="Search outward..."
+                      value={searchTerm}
+                      onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        setOutwardPage(0);
+                      }}
+                      className="w-full h-[38px] pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <SortDropdown value={sortOrder} onChange={setSortOrder} />
+                  </div>
+                  {!isMaster && (
+                    <>
+                      <div className="lg:col-span-2">
+                        <select
+                          value={inventoryProjectId}
+                          onChange={(e) => {
+                            setInventoryProjectId(e.target.value === "all" ? "all" : Number(e.target.value));
+                            setMaterialPage(0);
+                            setPoPage(0);
+                            setSupplierPage(0);
+                            setTransferPage(0);
+                            setLogsPage(0);
+                            setDailyStockPage(0);
+                            setInwardPage(0);
+                            setOutwardPage(0);
+                            setLedgerPage(0);
+                            setTransactionsPage(0);
+                          }}
+                          className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer outline-none focus:border-primary"
+                        >
+                          <option value="all">All Projects (Company-Wide)</option>
+                          {projectList.map((p) => (
+                            <option key={p.id} value={p.id}>{p.name || (p as any).project_name || `Project #${p.id}`}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="lg:col-span-2">
+                        <select
+                          value={outwardWorkOrderId}
+                          onChange={(e) => {
+                            setOutwardWorkOrderId(e.target.value === "all" ? "all" : Number(e.target.value));
+                            setOutwardPage(0);
+                          }}
+                          className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary"
+                        >
+                          <option value="all">All Work Orders</option>
+                          {outwardWorkOrders.map((wo) => (
+                            <option key={wo.id} value={wo.id}>
+                              {wo.work_order_number || `WO #${wo.id}`} — {wo.work_description || `Contractor #${wo.contractor_id || "-"}`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="lg:col-span-2">
+                        <select
+                          value={outwardIssueType}
+                          onChange={(e) => {
+                            setOutwardIssueType(e.target.value);
+                            setOutwardPage(0);
+                          }}
+                          className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary"
+                        >
+                          <option value="all">All Issue Types</option>
+                          <option value="SITE_CONSUMPTION">SITE_CONSUMPTION</option>
+                          <option value="DAMAGE">DAMAGE</option>
+                          <option value="LOSS">LOSS</option>
+                          <option value="VENDOR">VENDOR</option>
+                          <option value="TRANSFER">TRANSFER</option>
+                          <option value="ADJUSTMENT">ADJUSTMENT</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Row 2: Material Filter & Outward Bulk Actions */}
+                {!isMaster && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={outwardMaterialId}
+                        onChange={(e) => {
+                          setOutwardMaterialId(e.target.value === "all" ? "all" : Number(e.target.value));
+                          setOutwardPage(0);
+                        }}
+                        className="h-[36px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary min-w-[160px]"
+                      >
+                        <option value="all">All Materials</option>
+                        {inventory
+                          .filter((m) => inventoryProjectId === "all" || m.project_id === inventoryProjectId)
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.material_name}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isOutwardRefreshing}
+                        onClick={async () => {
+                          setIsOutwardRefreshing(true);
+                          try {
+                            const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+                            await Promise.all([
+                              fetchData(),
+                              fetchExtendedModules(
+                                projFilter,
+                                outwardWorkOrderId,
+                                outwardMaterialId,
+                                outwardIssueType,
+                                dailyDateFilter,
+                                dailyStatusFilter
+                              ),
+                            ]);
+                            setOutwardPage(0);
+                            toast.success("Outward issue list refreshed.");
+                          } catch {
+                            toast.error("Failed to refresh outward issue list.");
+                          } finally {
+                            setIsOutwardRefreshing(false);
+                          }
+                        }}
+                        className="h-[36px] px-3.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 disabled:opacity-60 flex items-center gap-1.5 transition-all"
+                        title="GET /api/v1/outward/issue/list"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isOutwardRefreshing ? "animate-spin text-primary" : ""}`} /> Refresh List
+                      </button>
+                      {(searchTerm || outwardWorkOrderId !== "all" || outwardMaterialId !== "all" || outwardIssueType !== "all") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchTerm("");
+                            setOutwardWorkOrderId("all");
+                            setOutwardMaterialId("all");
+                            setOutwardIssueType("all");
+                            setOutwardPage(0);
+                          }}
+                          className="h-[36px] px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Reset
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isDownloadingOutwardTpl}
+                        onClick={async () => {
+                          setIsDownloadingOutwardTpl(true);
+                          try {
+                            await materialService.downloadOutwardBulkTemplate();
+                            toast.success("Downloaded outward bulk upload template.");
+                          } catch (err: any) {
+                            toast.error(err?.message || "Failed to download template.");
+                          } finally {
+                            setIsDownloadingOutwardTpl(false);
+                          }
+                        }}
+                        className="h-[36px] px-3.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                        title="GET /api/v1/outward/bulk-upload/template"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Bulk Upload Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBulkOutwardStep("preview");
+                          setIsBulkOutwardOpen(true);
+                        }}
+                        className="h-[36px] px-3.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center gap-1.5 transition-colors"
+                        title="POST /api/v1/outward/bulk-upload/preview"
+                      >
+                        <Upload className="w-3.5 h-3.5" /> Preview Bulk Outward
                       </button>
                     </div>
                   </div>
@@ -1653,8 +2115,13 @@ const InventoryPage = () => {
                         setMaterialPage(0);
                         setSupplierPage(0);
                         setLogsPage(0);
+                        setDailyStockPage(0);
                         setPoPage(0);
+                        setInwardPage(0);
+                        setOutwardPage(0);
+                        setLedgerPage(0);
                         setTransferPage(0);
+                        setTransactionsPage(0);
                       }}
                       className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                     />
@@ -1671,6 +2138,10 @@ const InventoryPage = () => {
                         setSupplierPage(0);
                         setTransferPage(0);
                         setLogsPage(0);
+                        setDailyStockPage(0);
+                        setInwardPage(0);
+                        setOutwardPage(0);
+                        setLedgerPage(0);
                         setTransactionsPage(0);
                       }}
                       className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer"
@@ -1703,110 +2174,6 @@ const InventoryPage = () => {
                 {/* Contextual Tab Actions */}
                 {!isMaster && (
                   <div className="flex flex-wrap items-center gap-2">
-                  {activeTab === "outward" && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        value={outwardWorkOrderId}
-                        onChange={(e) => setOutwardWorkOrderId(e.target.value === "all" ? "all" : Number(e.target.value))}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700"
-                      >
-                        <option value="all">All Work Orders</option>
-                        {outwardWorkOrders.map((wo) => (
-                          <option key={wo.id} value={wo.id}>
-                            {wo.work_order_number || `WO #${wo.id}`} — {wo.work_description || `Contractor #${wo.contractor_id || "-"}`}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={outwardMaterialId}
-                        onChange={(e) => setOutwardMaterialId(e.target.value === "all" ? "all" : Number(e.target.value))}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700"
-                      >
-                        <option value="all">All Materials</option>
-                        {inventory
-                          .filter((m) => inventoryProjectId === "all" || m.project_id === inventoryProjectId)
-                          .map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.material_name}
-                            </option>
-                          ))}
-                      </select>
-                      <select
-                        value={outwardIssueType}
-                        onChange={(e) => setOutwardIssueType(e.target.value)}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700"
-                      >
-                        <option value="all">All Issue Types</option>
-                        <option value="SITE_CONSUMPTION">SITE_CONSUMPTION</option>
-                        <option value="DAMAGE">DAMAGE</option>
-                        <option value="LOSS">LOSS</option>
-                        <option value="VENDOR">VENDOR</option>
-                        <option value="TRANSFER">TRANSFER</option>
-                        <option value="ADJUSTMENT">ADJUSTMENT</option>
-                      </select>
-                      <button
-                        type="button"
-                        disabled={isOutwardRefreshing}
-                        onClick={async () => {
-                          setIsOutwardRefreshing(true);
-                          try {
-                            const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
-                            await Promise.all([
-                              fetchData(),
-                              fetchExtendedModules(
-                                projFilter,
-                                outwardWorkOrderId,
-                                outwardMaterialId,
-                                outwardIssueType,
-                                dailyDateFilter,
-                                dailyStatusFilter
-                              ),
-                            ]);
-                            setOutwardPage(0);
-                            toast.success("Outward issue list refreshed.");
-                          } catch {
-                            toast.error("Failed to refresh outward issue list.");
-                          } finally {
-                            setIsOutwardRefreshing(false);
-                          }
-                        }}
-                        className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 disabled:opacity-60 flex items-center gap-1.5 transition-all"
-                        title="GET /api/v1/outward/issue/list"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isOutwardRefreshing ? "animate-spin text-primary" : ""}`} /> Refresh List
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isDownloadingOutwardTpl}
-                        onClick={async () => {
-                          setIsDownloadingOutwardTpl(true);
-                          try {
-                            await materialService.downloadOutwardBulkTemplate();
-                            toast.success("Downloaded outward bulk upload template.");
-                          } catch (err: any) {
-                            toast.error(err?.message || "Failed to download template.");
-                          } finally {
-                            setIsDownloadingOutwardTpl(false);
-                          }
-                        }}
-                        className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50"
-                        title="GET /api/v1/outward/bulk-upload/template"
-                      >
-                        <Download className="w-3.5 h-3.5" /> Bulk Upload Template
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBulkOutwardStep("preview");
-                          setIsBulkOutwardOpen(true);
-                        }}
-                        className="px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-100 flex items-center gap-1.5"
-                        title="POST /api/v1/outward/bulk-upload/preview"
-                      >
-                        <Upload className="w-3.5 h-3.5" /> Preview Bulk Outward
-                      </button>
-                    </div>
-                  )}
                   {activeTab === "suppliers" && (
                     <div className="flex items-center gap-2">
                       <button
@@ -1816,7 +2183,7 @@ const InventoryPage = () => {
                         }}
                         className="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5"
                       >
-                        <BarChart3 className="w-3.5 h-3.5" /> Supplier Stock{apiSupplierStock.length > 0 ? ` (${apiSupplierStock.length})` : ""}
+                        <BarChart3 className="w-3.5 h-3.5" /> Supplier Stock{filteredApiSupplierStock.length > 0 ? ` (${filteredApiSupplierStock.length})` : ""}
                       </button>
                       <button
                         onClick={() => {
@@ -1843,7 +2210,7 @@ const InventoryPage = () => {
             )}
           </div>
 
-          <div className="overflow-x-auto min-h-[300px]">
+          <div className="min-h-[300px] overflow-hidden rounded-b-2xl">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-24 gap-4">
                 <div className="w-12 h-12 border-4 border-slate-100 border-t-primary rounded-full animate-spin" />
@@ -2027,7 +2394,7 @@ const InventoryPage = () => {
                   const pagedInwards = filteredInwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                   <>
-                  <div className="overflow-x-auto min-h-[300px]">
+                  <div className="min-h-[300px] overflow-hidden rounded-b-2xl">
                     <table className="w-full text-left whitespace-nowrap">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
@@ -2187,25 +2554,25 @@ const InventoryPage = () => {
                   const pagedOutwards = filteredOutwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                   <>
-                  <div className="overflow-x-auto min-h-[300px]">
-                    <table className="w-full text-left whitespace-nowrap">
+                  <div className="min-h-[300px] overflow-hidden rounded-b-2xl">
+                    <table className="w-full table-fixed min-w-[980px] text-left">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                          <th className="px-5 py-4 font-bold text-slate-800">Slip #</th>
-                          <th className="px-5 py-4 font-bold text-slate-800">Date</th>
-                          <th className="px-5 py-4 font-bold text-slate-800">Site</th>
-                          <th className="px-5 py-4 font-bold text-slate-800">Issued To & Purpose</th>
-                          <th className="px-5 py-4 font-bold text-slate-800">Materials Issued</th>
-                          <th className="px-5 py-4 text-right font-bold text-slate-800">Value</th>
-                          <th className="px-5 py-4 font-bold text-slate-800">Status</th>
-                          <th className="px-5 py-4 text-right font-bold text-slate-800">Actions</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[10%]">Slip #</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[9%]">Date</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[12%]">Site</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[22%]">Issued To &amp; Purpose</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[18%]">Materials Issued</th>
+                          <th className="px-4 py-4 text-right font-bold text-slate-800 w-[8%]">Value</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[9%]">Status</th>
+                          <th className="px-4 py-4 text-right font-bold text-slate-800 w-[12%]">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm">
                         {pagedOutwards.map((out) => (
                           <tr key={out.id} className="hover:bg-slate-50/70">
-                            <td className="px-5 py-3.5 font-mono text-xs font-black text-slate-900">
-                              <div>{out.issue_slip_no}</div>
+                            <td className="px-4 py-3.5 font-mono text-xs font-black text-slate-900 align-top">
+                              <div className="truncate" title={out.issue_slip_no}>{out.issue_slip_no}</div>
                               <div className="mt-1 flex flex-wrap gap-1 font-sans">
                                 {(out as any).work_order_number && (
                                   <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
@@ -2219,24 +2586,26 @@ const InventoryPage = () => {
                                 )}
                               </div>
                             </td>
-                            <td className="px-5 py-3.5 text-xs font-semibold text-slate-700">{out.issue_date}</td>
-                            <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[out.project_id] || "—"}</td>
-                            <td className="px-5 py-3.5">
-                              <p className="text-xs font-bold text-slate-900">{out.issued_to}</p>
-                              <p className="text-[11px] text-slate-500">{out.purpose}</p>
+                            <td className="px-4 py-3.5 text-xs font-semibold text-slate-700 whitespace-nowrap align-top">{out.issue_date}</td>
+                            <td className="px-4 py-3.5 text-xs font-bold text-slate-800 break-words align-top">{projectMap[out.project_id] || "—"}</td>
+                            <td className="px-4 py-3.5 whitespace-normal align-top">
+                              <div className="min-w-0 break-words">
+                                <p className="text-xs font-bold text-slate-900 break-words">{out.issued_to}</p>
+                                <p className="text-[11px] text-slate-500 break-words leading-relaxed mt-0.5">{out.purpose}</p>
+                              </div>
                             </td>
-                            <td className="px-5 py-3.5 text-xs font-semibold text-slate-800">
+                            <td className="px-4 py-3.5 text-xs font-semibold text-slate-800 whitespace-normal align-top break-words">
                               {out.items.map((x) => `${x.material_name} (${x.issue_qty})`).join(", ")}
                             </td>
-                            <td className="px-5 py-3.5 text-right font-black text-slate-900">
+                            <td className="px-4 py-3.5 text-right font-black text-slate-900 whitespace-nowrap align-top tabular-nums">
                               {formatValuationCurrency(out.total_value, maskPrices)}
                             </td>
-                            <td className="px-5 py-3.5">
+                            <td className="px-4 py-3.5 whitespace-nowrap align-top">
                               <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase ${out.status === "CANCELLED" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>
                                 {out.status}
                               </span>
                             </td>
-                            <td className="px-5 py-3.5 text-right">
+                            <td className="px-4 py-3.5 text-right whitespace-nowrap align-top">
                               <div className="flex justify-end items-center gap-1.5">
                                 <button
                                   onClick={async () => {
@@ -2342,18 +2711,32 @@ const InventoryPage = () => {
                 })()}
 
                 {activeTab === "ledger" && (() => {
-                  const totalPages = Math.max(1, Math.ceil(filteredLedgerEntries.length / PAGE_SIZE));
+                  const projectScopedMaterials = inventory.filter(
+                    (i) => inventoryProjectId === "all" || Number(i.project_id) === Number(inventoryProjectId)
+                  );
+                  const activeTotal =
+                    ledgerViewMode === "consolidated" ? ledgerConsolidatedCount : filteredLedgerEntries.length;
+                  const totalPages = Math.max(1, Math.ceil(activeTotal / PAGE_SIZE));
                   const safePage = Math.min(ledgerPage, totalPages - 1);
                   const pagedEntries = filteredLedgerEntries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                     <>
                       <StockLedgerTable
-                        materials={filteredInventory}
+                        materials={projectScopedMaterials}
                         entries={pagedEntries}
                         projectMap={projectMap}
                         inwards={filteredInwards}
                         valuationMethod={valuationMethod}
                         maskPrices={maskPrices}
+                        searchTerm={searchTerm}
+                        viewMode={ledgerViewMode}
+                        onViewModeChange={(mode) => {
+                          setLedgerViewMode(mode);
+                          setLedgerPage(0);
+                        }}
+                        consolidatedPage={safePage}
+                        consolidatedPageSize={PAGE_SIZE}
+                        onConsolidatedCountChange={setLedgerConsolidatedCount}
                         onSelectSite={(pid) => {
                           setInventoryProjectId(pid);
                           setActiveTab("overview");
@@ -2361,10 +2744,10 @@ const InventoryPage = () => {
                       />
                       <Pagination
                         currentPage={safePage}
-                        totalItems={filteredLedgerEntries.length}
+                        totalItems={activeTotal}
                         pageSize={PAGE_SIZE}
                         onPageChange={setLedgerPage}
-                        label="Ledger Entries"
+                        label={ledgerViewMode === "consolidated" ? "Consolidated Materials" : "Ledger Entries"}
                       />
                     </>
                   );
@@ -2385,6 +2768,12 @@ const InventoryPage = () => {
                         }}
                         onDelete={(id) => handleDeleteClick(id, "supplier")}
                         onView={async (id) => {
+                          const existing = suppliers.find((s) => Number(s.id ?? (s as any).supplier_id) === Number(id));
+                          if (existing) {
+                            setSelectedViewSupplier(existing);
+                            setViewSupplierModalOpen(true);
+                            return;
+                          }
                           const toastId = toast.loading("Loading supplier details...");
                           try {
                             const data = await materialService.getSupplier(id);
@@ -2559,7 +2948,12 @@ const InventoryPage = () => {
                           )}
                         </div>
                       )}
-                      <InventoryLogsTable logs={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
+                      <InventoryLogsTable
+                        logs={paged}
+                        projectMap={projectMap}
+                        materialMap={materialMap}
+                        onReverseUsage={(log) => setReverseUsageTarget(log)}
+                      />
                       <Pagination
                         currentPage={safePage}
                         totalItems={sortedLogs.length}
@@ -2742,6 +3136,9 @@ const InventoryPage = () => {
         onSubmit={async (rec) => {
           const saved = await materialService.createDailyStock(rec);
           setDailyStocks((prev) => [saved, ...prev]);
+          setActiveTab("daily_stock");
+          setDailyStockPage(0);
+          setSearchTerm("");
           toast.success("Daily stock record saved!");
           const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
           await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
@@ -2752,11 +3149,15 @@ const InventoryPage = () => {
         onClose={() => setIsBulkDailyStockOpen(false)}
         projects={projectList}
         inventory={inventory}
+        masterMaterials={masterMaterials}
         existingRecords={dailyStocks}
         initialStep={bulkDailyStep}
         sharedImportToken={bulkDailyToken}
         onImportTokenGenerated={setBulkDailyToken}
         onBulkCommitted={async () => {
+          setActiveTab("daily_stock");
+          setDailyStockPage(0);
+          setSearchTerm("");
           const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
           await fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter);
         }}
@@ -2821,7 +3222,16 @@ const InventoryPage = () => {
         projects={projectList}
         inventory={inventory}
         onSubmit={handleCreateOutward}
-        onBulkUploadCommitted={fetchData}
+        onBulkUploadCommitted={async () => {
+          setActiveTab("outward");
+          setOutwardPage(0);
+          setSearchTerm("");
+          const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+          await Promise.all([
+            fetchData(),
+            fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
+          ]);
+        }}
         initialStep={bulkOutwardStep}
         sharedImportToken={bulkOutwardToken}
         onImportTokenGenerated={setBulkOutwardToken}
@@ -2932,13 +3342,14 @@ const InventoryPage = () => {
         pos={pos}
         inwards={inwards}
         outwards={outwards}
-        dailyStocks={dailyStocks}
+        dailyStocks={filteredDailyStocks}
         ledger={ledgerEntries}
         projectMap={projectMap}
         supplierMap={supplierMap}
         valuationMethod={valuationMethod}
         maskPrices={maskPrices}
         currentActorName={actorName}
+        onRefreshData={fetchData}
       />
       <AdminQRCodeModal
         isOpen={qrModalConfig.isOpen}

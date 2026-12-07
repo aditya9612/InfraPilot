@@ -662,41 +662,50 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
                     return (
                     <tr key={idx}>
                       {/* 1. material_master_id */}
-                      <td className="px-3 py-2.5 align-top min-w-[180px]">
-                        <select
+                      <td className="px-3 py-2.5 align-top min-w-[200px]">
+                        <CustomSelect
                           value={row.material_master_id || ""}
-                          onChange={(e) => {
-                            handleMasterPick(idx, Number(e.target.value));
+                          onChange={(val) => {
+                            handleMasterPick(idx, Number(val) || 0);
                             clearRowFieldErrors(idx, ["material_name", "rate", "unit"]);
                           }}
-                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
-                        >
-                          <option value="">Select Material Master</option>
-                          {effectiveMasters.map((mm: any) => (
-                            <option key={mm.id} value={mm.id}>
-                              {mm.title || mm.name || mm.material_name}
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            { id: "", label: "Select Material Master" },
+                            ...effectiveMasters.map((mm: any) => ({
+                              id: mm.id,
+                              label: mm.title || mm.name || mm.material_name || `Master #${mm.id}`,
+                            })),
+                          ]}
+                          placeholder="Select Material Master"
+                          searchable
+                          placement="bottom"
+                          maxHeight="max-h-48"
+                          portal
+                        />
                       </td>
 
                       {/* 2. material_id */}
-                      <td className="px-3 py-2.5 align-top min-w-[180px]">
-                        <select
+                      <td className="px-3 py-2.5 align-top min-w-[200px]">
+                        <CustomSelect
                           value={row.material_id || ""}
-                          onChange={(e) => {
-                            handleInventoryMaterialPick(idx, Number(e.target.value));
+                          onChange={(val) => {
+                            handleInventoryMaterialPick(idx, Number(val) || 0);
                             clearRowFieldErrors(idx, ["material_name", "rate", "unit"]);
                           }}
-                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-primary"
-                        >
-                          <option value="">Select Material</option>
-                          {projectMaterials.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.material_name || m.material_master_name}
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            { id: "", label: "Select Material" },
+                            ...projectMaterials.map((m) => ({
+                              id: m.id,
+                              label: m.material_name || (m as any).material_master_name || `Material #${m.id}`,
+                              badge: m.material_code || undefined,
+                            })),
+                          ]}
+                          placeholder="Select Material"
+                          searchable
+                          placement="bottom"
+                          maxHeight="max-h-48"
+                          portal
+                        />
                       </td>
 
                       {/* 3. material_name */}

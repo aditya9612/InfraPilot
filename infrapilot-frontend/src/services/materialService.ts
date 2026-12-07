@@ -119,7 +119,7 @@ const REVERSE_CANCELLATION_DOC_TYPE_MAP: Record<string, "PO" | "INWARD" | "OUTWA
 
 let cachedCompanyId: number | null = null;
 let cachedCompanyToken: string | null = null;
-let reportViewDeniedToken: string | null = null;
+const deniedReportEndpoints = new Set<string>();
 
 const decodeJwtPayload = (token: string): Record<string, any> | null => {
   try {
@@ -1175,7 +1175,7 @@ export const materialService = {
   async listInwards(projectId?: number, status?: string): Promise<InwardReceipt[]> {
     try {
       const companyId = await resolveCompanyId();
-      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 100 };
+      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 500 };
       if (projectId) params.project_id = projectId;
       if (status) params.status = status;
 
@@ -1369,7 +1369,7 @@ export const materialService = {
   async listOutwards(projectId?: number, materialId?: number, issueType?: string, workOrderId?: number): Promise<OutwardIssue[]> {
     try {
       const companyId = await resolveCompanyId();
-      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 100 };
+      const params: Record<string, any> = { company_id: companyId, skip: 0, limit: 500 };
       if (projectId) params.project_id = projectId;
       if (materialId) params.material_id = materialId;
       if (issueType) params.issue_type = issueType;
@@ -1570,13 +1570,24 @@ export const materialService = {
       const params: Record<string, any> = {
         company_id: companyId,
         skip: 0,
-        limit: 100,
+        limit: 500,
       };
       if (projectId) params.project_id = projectId;
       if (date) params.reconciliation_date = date;
       if (status) params.status = status;
 
-      const response = await api.get<any>("/daily-stock/list", { params });
+      let response;
+      try {
+        response = await api.get<any>("/daily-stock/list", { params });
+      } catch (err: any) {
+        if (params.status && err?.response && err.response.status >= 400 && err.response.status < 500) {
+          const fallbackParams = { ...params };
+          delete fallbackParams.status;
+          response = await api.get<any>("/daily-stock/list", { params: fallbackParams });
+        } else {
+          throw err;
+        }
+      }
       const rawItems = Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.data || []);
       return rawItems.map(mapDailyStock);
     } catch {
@@ -1691,23 +1702,97 @@ export const materialService = {
     }
   },
 
-  // 4. GET /api/v1/daily-stock/bulk-upload/template
-  async downloadDailyStockTemplate(): Promise<void> {
-    const response = await api.get("/daily-stock/bulk-upload/template", {
-      responseType: "blob",
-    });
-    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
-    if (blob.type && blob.type.includes("application/json")) {
-      throw new Error("Server returned JSON instead of Excel template.");
+  // 4. User-friendly Daily Stock Excel template (Project Name & Material Name)
+  async downloadDailyStockTemplate(
+    projects: Array<{ id: number; name?: string; project_name?: string }> = [],
+    materials: Material[] = [],
+    masterMaterials: any[] = []
+  ): Promise<void> {
+    try {
+      const todayIso = new Date().toISOString().split("T")[0];
+      const firstProject =
+        projects.map((p) => p.name || p.project_name || "").find((n) => n.trim().length > 0) || "Metro City";
+      const firstMaterial =
+        materials.map((m) => m.material_name || "").find((n) => n.trim().length > 0) ||
+        masterMaterials.map((m: any) => m.title || m.name || m.material_name || "").find((n: string) => n.trim().length > 0) ||
+        "Portland Cement";
+
+      const headers = [
+        "Project Name",
+        "Material Name",
+        "Physical Count",
+        "Reconciliation Date (YYYY-MM-DD)",
+        "Remarks",
+      ];
+      const sampleRows = [
+        [firstProject, firstMaterial, 100, todayIso, "Routine physical stock count"],
+      ];
+
+      const wb = XLSX.utils.book_new();
+      const templateSheet = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+      templateSheet["!cols"] = [
+        { wch: 28 },
+        { wch: 28 },
+        { wch: 16 },
+        { wch: 30 },
+        { wch: 32 },
+      ];
+      XLSX.utils.book_append_sheet(wb, templateSheet, "Daily Stock Template");
+
+      const uniqueProjectNames = Array.from(
+        new Set(projects.map((p) => (p.name || p.project_name || "").trim()).filter(Boolean))
+      );
+      const materialMap = new Map<string, string>();
+      materials.forEach((m) => {
+        const name = (m.material_name || "").trim();
+        if (name && !materialMap.has(name.toLowerCase())) {
+          materialMap.set(name.toLowerCase(), m.unit_name || m.unit || "");
+        }
+      });
+      masterMaterials.forEach((mm: any) => {
+        const name = (mm.title || mm.name || mm.material_name || "").trim();
+        if (name && !materialMap.has(name.toLowerCase())) {
+          materialMap.set(name.toLowerCase(), mm.unit || mm.unit_name || "");
+        }
+      });
+
+      const refHeader = ["Available Project Names", "Available Material Names", "Unit"];
+      const matList = Array.from(materialMap.entries());
+      const maxRefLen = Math.max(uniqueProjectNames.length, matList.length, 1);
+      const refRows: any[][] = [refHeader];
+      for (let i = 0; i < maxRefLen; i++) {
+        refRows.push([
+          uniqueProjectNames[i] || "",
+          materials.find((m) => (m.material_name || "").trim().toLowerCase() === matList[i]?.[0])?.material_name ||
+            masterMaterials.find((mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase() === matList[i]?.[0]))?.title ||
+            masterMaterials.find((mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase() === matList[i]?.[0]))?.name ||
+            "",
+          matList[i]?.[1] || "",
+        ]);
+      }
+      const refSheet = XLSX.utils.aoa_to_sheet(refRows);
+      refSheet["!cols"] = [{ wch: 30 }, { wch: 30 }, { wch: 14 }];
+      XLSX.utils.book_append_sheet(wb, refSheet, "Reference Guide");
+
+      XLSX.writeFile(wb, "daily_stock_template.xlsx");
+      return;
+    } catch {
+      const response = await api.get("/daily-stock/bulk-upload/template", {
+        responseType: "blob",
+      });
+      const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+      if (blob.type && blob.type.includes("application/json")) {
+        throw new Error("Server returned JSON instead of Excel template.");
+      }
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "daily_stock_template.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
     }
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "daily_stock_template.xlsx";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
   },
 
   // 5. POST /api/v1/daily-stock/bulk-upload/preview
@@ -1804,38 +1889,97 @@ export const materialService = {
       let rows: any[] = [];
       try {
         const txRes = await api.get<any>(`/materials/projects/${resolvedProjectId}/transactions`, {
-          params: { limit: 100, offset: 0 },
+          params: { limit: 500, offset: 0 },
         });
         rows = Array.isArray(txRes.data) ? txRes.data : (txRes.data?.items || txRes.data?.data || []);
       } catch {
         const logRes = await api.get<any>("/materials/logs", {
-          params: { project_id: resolvedProjectId, limit: 100, offset: 0 },
+          params: { project_id: resolvedProjectId, limit: 500, offset: 0 },
         });
         rows = Array.isArray(logRes.data) ? logRes.data : (logRes.data?.items || logRes.data?.data || []);
       }
-      return rows.map((r: any, idx: number) => {
+      const mapped: StockLedgerEntry[] = rows.map((r: any, idx: number) => {
         const txTypeRaw = String(r.tx_type || r.type || r.transaction_type || "INWARD").toUpperCase();
-        const isOut = txTypeRaw.includes("OUT") || txTypeRaw.includes("USAGE") || txTypeRaw.includes("ISSUE");
-        const qty = Number(r.quantity ?? r.qty ?? 0);
+        const rawQty = Number(r.quantity ?? r.qty ?? r.issued_quantity ?? r.allocated_quantity ?? 0);
+        const isTransferOut = txTypeRaw.includes("TRANSFER_OUT") || txTypeRaw.includes("OUT_TRANSFER");
+        const isTransferIn = txTypeRaw.includes("TRANSFER_IN") || txTypeRaw.includes("IN_TRANSFER");
+        const isReversal = Boolean(r.is_reversal) || txTypeRaw.includes("REVERSAL");
+        const isOut =
+          !isTransferIn &&
+          (txTypeRaw.includes("OUT") ||
+            txTypeRaw.includes("USAGE") ||
+            txTypeRaw.includes("ISSUE") ||
+            isTransferOut ||
+            rawQty < 0);
+
+        const explicitIn = r.in_qty !== undefined && r.in_qty !== null ? Math.abs(Number(r.in_qty)) : undefined;
+        const explicitOut = r.out_qty !== undefined && r.out_qty !== null ? Math.abs(Number(r.out_qty)) : undefined;
+        const absQty = Math.abs(rawQty);
+        const inQty = explicitIn ?? (!isOut ? absQty : 0);
+        const outQty = explicitOut ?? (isOut ? absQty : 0);
+
+        const rawBalance = r.running_balance ?? r.closing_balance ?? r.balance_after ?? r.balance;
+        const hasExplicitBalance = rawBalance !== undefined && rawBalance !== null && rawBalance !== "";
+
+        const normalizedType: StockLedgerEntry["tx_type"] = isReversal
+          ? "REVERSAL"
+          : isTransferOut
+            ? "TRANSFER_OUT"
+            : isTransferIn
+              ? "TRANSFER_IN"
+              : txTypeRaw.includes("ADJUST")
+                ? "ADJUSTMENT"
+                : isOut
+                  ? "OUTWARD"
+                  : "INWARD";
+
         return {
           id: Number(r.id || Date.now() + idx),
           created_at: r.created_at || r.date || r.transaction_date || new Date().toISOString(),
           project_id: Number(r.project_id || resolvedProjectId),
           material_id: Number(r.material_id || 0),
-          material_name: r.material_name || r.material?.name || "Material",
-          material_code: r.material_code || r.material?.code,
+          material_name: r.material_name || r.material?.material_name || r.material?.name || "Material",
+          material_code: r.material_code || r.material?.code || r.material?.material_code,
           unit: r.unit || r.unit_name || "Units",
-          tx_type: (isOut ? "OUTWARD" : "INWARD") as any,
+          tx_type: normalizedType,
+          is_reversal: isReversal,
           ref_no: r.ref_no || r.reference_no || r.invoice_number || `TX-${r.id || idx + 1}`,
-          in_qty: Number(r.in_qty ?? (!isOut ? qty : 0)),
-          out_qty: Number(r.out_qty ?? (isOut ? qty : 0)),
-          running_balance: Number(r.running_balance ?? r.balance ?? r.remaining_stock ?? 0),
+          in_qty: inQty,
+          out_qty: outQty,
+          running_balance: hasExplicitBalance ? Number(rawBalance) : NaN,
           rate: Number(r.rate ?? r.unit_price ?? 0),
-          value: Number(r.value ?? r.total_value ?? (qty * Number(r.rate ?? 0))),
+          value: Number(r.value ?? r.total_value ?? (absQty * Number(r.rate ?? 0))),
           user_name: r.user_name || r.created_by_name || r.created_by || "Admin",
           notes: r.notes || r.remarks || "",
         };
       });
+
+      const allZeroOrMissing =
+        mapped.length > 0 &&
+        mapped.every((m) => Number.isNaN(m.running_balance) || m.running_balance === 0) &&
+        mapped.some((m) => m.in_qty > 0 || m.out_qty > 0);
+
+      if (allZeroOrMissing || mapped.some((m) => Number.isNaN(m.running_balance))) {
+        const chronological = [...mapped].sort((a, b) => {
+          const dtDiff = new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+          return dtDiff !== 0 ? dtDiff : a.id - b.id;
+        });
+        const balanceMap: Record<string, number> = {};
+        chronological.forEach((entry) => {
+          const matKey = `${entry.project_id}::${entry.material_id || entry.material_name.trim().toLowerCase()}`;
+          const prevBal = balanceMap[matKey] ?? 0;
+          const nextBal = Math.max(0, prevBal + Number(entry.in_qty || 0) - Number(entry.out_qty || 0));
+          balanceMap[matKey] = nextBal;
+          if (allZeroOrMissing || Number.isNaN(entry.running_balance)) {
+            entry.running_balance = nextBal;
+          }
+        });
+      }
+
+      return mapped.map((m) => ({
+        ...m,
+        running_balance: Number.isNaN(m.running_balance) ? 0 : m.running_balance,
+      }));
     } catch {
       const all = readLocalStore<StockLedgerEntry[]>("infrapilot_admin_ledger", []);
       return all.filter((e) => e.project_id === resolvedProjectId);
@@ -2201,9 +2345,14 @@ export const materialService = {
   // ─── Admin Inventory Reports APIs (14 Endpoints) ──────────────────────
 
   async _fetchInventoryReport(endpoint: string, params?: Record<string, any>): Promise<any> {
-    const currentToken = localStorage.getItem('infrapilot_token') || '';
-    // Avoid repeated 403 spam if backend already reported missing report.view permission for this session
-    if (reportViewDeniedToken && reportViewDeniedToken === currentToken) {
+    const currentToken = getStoredAuthInfo().token || localStorage.getItem('infrapilot_token') || '';
+    const denyKey = `${endpoint}::${currentToken}`;
+    const forceRefresh = params?.forceRefresh === true;
+    if (forceRefresh) {
+      deniedReportEndpoints.delete(denyKey);
+    }
+    // Avoid repeated 403 spam for this specific endpoint if backend already denied it
+    if (deniedReportEndpoints.has(denyKey)) {
       return { items: [], records: [] };
     }
 
@@ -2211,9 +2360,17 @@ export const materialService = {
     const cleanParams: Record<string, any> = {};
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
-        if (k === "skipAutoProject") return;
+        if (k === "skipAutoProject" || k === "report_name" || k === "forceRefresh") return;
         if (v !== undefined && v !== null && v !== "" && v !== "all") cleanParams[k] = v;
       });
+    }
+
+    if (
+      cleanParams.limit === undefined &&
+      !endpoint.includes("daily-movement") &&
+      !endpoint.includes("stock-summary")
+    ) {
+      cleanParams.limit = 500;
     }
 
     // Auto-resolve project_id from localStorage only when caller did not explicitly request All Projects
@@ -2231,17 +2388,41 @@ export const materialService = {
     if (endpoint.includes("batch-inventory") && !cleanParams.project_id) {
       return { items: [], records: [] };
     }
-    if (endpoint.includes("movement-register") && !cleanParams.material_id) {
-      return { items: [], records: [] };
-    }
+
+    const requestHeaders = forceRefresh
+      ? { "Cache-Control": "no-cache", Pragma: "no-cache" }
+      : undefined;
 
     try {
-      const response = await api.get<any>(endpoint, { params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined });
+      const response = await api.get<any>(endpoint, {
+        params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined,
+        headers: requestHeaders,
+      });
       return response.data;
     } catch (err: any) {
       const status = err?.response?.status;
+      if (status === 422 && cleanParams.limit !== undefined) {
+        try {
+          const noLimitParams = { ...cleanParams };
+          delete noLimitParams.limit;
+          const retryRes = await api.get<any>(endpoint, {
+            params: Object.keys(noLimitParams).length > 0 ? noLimitParams : undefined,
+            headers: requestHeaders,
+          });
+          return retryRes.data;
+        } catch (retryErr: any) {
+          if (retryErr?.response?.status === 403) {
+            deniedReportEndpoints.add(denyKey);
+            return { items: [], records: [] };
+          }
+          if (retryErr?.response?.status === 422 || retryErr?.response?.status === 404) {
+            return { items: [], records: [] };
+          }
+          throw retryErr;
+        }
+      }
       if (status === 403) {
-        reportViewDeniedToken = currentToken;
+        deniedReportEndpoints.add(denyKey);
         return { items: [], records: [] };
       }
       if (status === 422 || status === 404) {

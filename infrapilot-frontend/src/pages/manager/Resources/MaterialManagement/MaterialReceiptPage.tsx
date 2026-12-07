@@ -3,10 +3,11 @@ import Navbar from "../../../../components/common/Navbar";
 import PageTransition from "../../../../components/common/PageTransition";
 import Modal from "../../../../components/common/Modal";
 import ConfirmModal from "../../../../components/common/ConfirmModal";
+import Pagination from "../../../../components/common/Pagination";
 import toast from "react-hot-toast";
 import {
     Plus, ShoppingCart, Eye, Edit2, Trash2, Search, RotateCcw,
-    ChevronLeft, ChevronRight, TrendingUp, Activity,
+    TrendingUp, Activity,
     AlertTriangle
 } from "lucide-react";
 import { materialService, type MaterialItem, type Supplier, type PurchaseOrder, type InventorySummary, type PriceHistory, type MaterialLog, type IssueType, type RateType } from "../../../../services/materialService";
@@ -69,7 +70,7 @@ const MaterialReceiptPage = () => {
 
     // Pagination & Filtering
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
     const [searchTerm, setSearchTerm] = useState("");
 
     // Modal Visibility States
@@ -604,47 +605,15 @@ const MaterialReceiptPage = () => {
         finally { setIsSubmitting(false); }
     };
 
-    const renderPagination = (total: number) => {
-        const totalPages = Math.max(1, Math.ceil(total / itemsPerPage));
-        let startPage = Math.max(1, currentPage - 2);
-        let endPage = Math.min(totalPages, startPage + 4);
-        if (endPage - startPage < 4) {
-            startPage = Math.max(1, endPage - 4);
-        }
-        const pages = [];
-        for (let i = startPage; i <= endPage; i++) {
-            pages.push(i);
-        }
-
-        return (
-            <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 sticky bottom-0">
-                <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                    <select value={itemsPerPage} onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="border border-slate-200 rounded-lg text-[11px] font-medium px-2 py-1 outline-none bg-white">
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={50}>50</option>
-                    </select>
-                </div>
-                <div className="text-[11px] font-medium text-slate-500">
-                    Showing {total === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, total)} of {total} records
-                </div>
-                <div className="flex items-center gap-1.5">
-                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"><ChevronLeft className="w-4 h-4" /></button>
-                    {pages.map(page => (
-                        <button
-                            key={page}
-                            onClick={() => setCurrentPage(page)}
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold transition-colors ${currentPage === page ? 'bg-blue-600 text-white border border-blue-600 shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'}`}
-                        >
-                            {page}
-                        </button>
-                    ))}
-                    <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || total === 0} className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 bg-white"><ChevronRight className="w-4 h-4" /></button>
-                </div>
-            </div>
-        );
-    };
+    const renderPagination = (total: number) => (
+        <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={total}
+            pageSize={itemsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="Records"
+        />
+    );
 
     return (
         <>

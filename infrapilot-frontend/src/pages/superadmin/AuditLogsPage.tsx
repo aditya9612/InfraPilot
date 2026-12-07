@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Search, ChevronLeft, ChevronRight, Loader2, Eye, X, Filter, RotateCcw, Building2, User } from "lucide-react";
+import { Search, Loader2, Eye, X, Filter, RotateCcw, Building2, User } from "lucide-react";
 import { useQuery } from '@tanstack/react-query';
 import { superadminService } from '../../api/superadmin';
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 
 const AuditLogsPage = () => {
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [limit] = useState(10);
   const [search, setSearch] = useState("");
   const [entity, setEntity] = useState("");
   const [action, setAction] = useState("");
@@ -51,7 +52,6 @@ const AuditLogsPage = () => {
     setEntity("");
     setAction("");
     setPerformedBy("");
-    setLimit(10);
     setPage(1);
   };
 
@@ -139,7 +139,7 @@ const AuditLogsPage = () => {
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
             {/* Filter Bar */}
             <div className="p-4 md:p-6 border-b border-slate-100 flex flex-col gap-4">
               <div className="flex items-center justify-between">
@@ -286,85 +286,15 @@ const AuditLogsPage = () => {
               )}
             </div>
             
-            {/* Pagination matching CompaniesPage style */}
+            {/* Pagination */}
             {!isLoading && auditLogs.length > 0 && response && (
-              <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 sticky left-0 font-inter rounded-b-2xl flex-wrap gap-4">
-                {/* Left: Items per page */}
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                  <select
-                    value={limit}
-                    onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                    className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-blue-600 bg-white shadow-sm"
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
-
-                {/* Center: Showing info */}
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                  Showing {(page - 1) * limit + 1} - {Math.min(page * limit, response.total || auditLogs.length)} of {response.total || auditLogs.length} records
-                </div>
-
-                {/* Right: Pagination */}
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setPage(prev => Math.max(1, prev - 1))}
-                    disabled={page === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-
-                  {(() => {
-                    const totalCount = response.total || auditLogs.length;
-                    const totalPages = response.pages || Math.max(1, Math.ceil(totalCount / limit));
-                    let pageNumbers: (number | string)[] = [];
-                    
-                    if (totalPages <= 5) {
-                      pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1);
-                    } else {
-                      if (page <= 3) {
-                        pageNumbers = [1, 2, 3, 4, '...', totalPages];
-                      } else if (page >= totalPages - 2) {
-                        pageNumbers = [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
-                      } else {
-                        pageNumbers = [1, '...', page - 1, page, page + 1, '...', totalPages];
-                      }
-                    }
-
-                    return pageNumbers.map((pageItem, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => typeof pageItem === 'number' && setPage(pageItem)}
-                        disabled={typeof pageItem !== 'number'}
-                        className={`
-                          min-w-[28px] h-7 rounded-lg text-[11px] font-bold transition-all shadow-sm flex items-center justify-center cursor-pointer
-                          ${pageItem === page
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-blue-600/20'
-                            : pageItem === '...'
-                              ? 'bg-transparent border-transparent text-slate-400 cursor-default shadow-none'
-                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600 hover:border-slate-300'}
-                          ${typeof pageItem === 'number' ? 'border' : ''}
-                        `}
-                      >
-                        {pageItem}
-                      </button>
-                    ));
-                  })()}
-
-                  <button
-                    onClick={() => setPage(prev => Math.min(response.pages || Math.ceil((response.total || auditLogs.length) / limit), prev + 1))}
-                    disabled={response.pages ? page >= response.pages : auditLogs.length < limit}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+              <Pagination
+                currentPage={Math.max(0, page - 1)}
+                totalItems={response.total || (response.pages && response.pages > 1 ? response.pages * limit : auditLogs.length)}
+                pageSize={limit}
+                onPageChange={(nextPage) => setPage(nextPage + 1)}
+                label="records"
+              />
             )}
           </div>
         </div>

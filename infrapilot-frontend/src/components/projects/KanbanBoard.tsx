@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { Task, ProjectMember } from "../../types/project";
 import TaskDetailsModal from "./TaskDetailsModal";
 import CreateTaskModal from "./CreateTaskModal";
@@ -53,26 +53,10 @@ const KanbanBoard = ({
     }
   };
 
-  const PAGE_SIZE = 10;
-  const [currentPage, setCurrentPage] = useState(0);
-
   const filteredTasks = tasks.filter(t =>
     t.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
     t.description.toLowerCase().includes(searchTerm.toLowerCase())
   );
-
-  const totalPages = Math.ceil(filteredTasks.length / PAGE_SIZE);
-  const paginatedTasks = filteredTasks.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-
-  // Reset page when search changes
-  useEffect(() => {
-    setCurrentPage(0);
-  }, [searchTerm]);
-
-  useEffect(() => {
-    // Also reset to 0 if tasks list changes
-    setCurrentPage(0);
-  }, [tasks.length]);
 
   return (
     <div className="flex flex-col h-full bg-white rounded-2xl p-6 border border-slate-100 shadow-sm overflow-hidden">
@@ -119,41 +103,13 @@ const KanbanBoard = ({
 
       <div className="flex-1">
         <TaskListView
-          tasks={paginatedTasks}
+          tasks={filteredTasks}
           members={members}
           onEdit={handleEditClick}
           onDelete={handleDeleteClick}
           onView={(t) => setSelectedTask(t)}
         />
       </div>
-
-      {/* Pagination Controls (Matching UsersPage style) */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-6 pt-6 border-t border-slate-50">
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            Showing {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, filteredTasks.length)} of {filteredTasks.length} Activities
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-              disabled={currentPage === 0}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-            </button>
-            <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter bg-white shadow-sm shadow-slate-100">
-              {currentPage + 1}
-            </div>
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={currentPage >= totalPages - 1}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-            </button>
-          </div>
-        </div>
-      )}
 
       <CreateTaskModal
         isOpen={isCreateModalOpen}

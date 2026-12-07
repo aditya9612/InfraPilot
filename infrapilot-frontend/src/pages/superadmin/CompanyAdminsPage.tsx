@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Search, ChevronLeft, ChevronRight, Loader2, UserPlus, Building2, Mail, ShieldCheck, CheckCircle2, XCircle, RotateCcw, Filter, X, Eye } from "lucide-react";
+import { Search, Loader2, UserPlus, Building2, Mail, ShieldCheck, CheckCircle2, XCircle, RotateCcw, Filter, X, Eye } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { superadminService } from '../../api/superadmin';
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 
 const CompanyAdminsPage = () => {
   const queryClient = useQueryClient();
@@ -12,7 +13,7 @@ const CompanyAdminsPage = () => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [limit] = useState(10);
 
   // Selected user for View modal (GET /api/v1/superadmin/companies/{company_id}/users/{user_id})
   const [selectedViewUser, setSelectedViewUser] = useState<{ companyId: string | number; userId: string | number; fallbackName?: string; companyName?: string } | null>(null);
@@ -183,7 +184,7 @@ const CompanyAdminsPage = () => {
           </div>
 
           {/* Card Container */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col font-inter">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden font-inter">
             {/* Filter Bar */}
             <div className="p-4 md:p-6 border-b border-slate-100 flex flex-col gap-4">
               <div className="flex items-center justify-between">
@@ -362,42 +363,17 @@ const CompanyAdminsPage = () => {
 
             {/* Pagination Bar */}
             {!isLoading && filteredAdmins.length > 0 && (
-              <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 sticky left-0 font-inter rounded-b-2xl flex-wrap gap-4">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                  <select
-                    value={limit}
-                    onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                    className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-blue-600 bg-white shadow-sm"
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
-
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                  Showing {(page - 1) * limit + 1} - {Math.min(page * limit, usersResponse?.total || filteredAdmins.length)} of {usersResponse?.total || filteredAdmins.length} records
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setPage(prev => Math.max(1, prev - 1))}
-                    disabled={page === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setPage(prev => prev + 1)}
-                    disabled={filteredAdmins.length < limit}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+              <Pagination
+                currentPage={Math.max(0, page - 1)}
+                totalItems={
+                  search || statusFilter
+                    ? filteredAdmins.length
+                    : (usersResponse?.total ?? (usersList.length >= limit ? page * limit + 1 : filteredAdmins.length))
+                }
+                pageSize={limit}
+                onPageChange={(nextPage) => setPage(nextPage + 1)}
+                label="records"
+              />
             )}
           </div>
         </div>

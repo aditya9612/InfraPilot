@@ -6,7 +6,7 @@ import Modal from "../../components/common/Modal";
 import toast from "react-hot-toast";
 import { journalService } from "../../services/journalService";
 import { accountingService } from "../../services/accountingService";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 
 
 
@@ -430,7 +430,7 @@ const ManualEntriesWrapper = () => {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedDetails, setSelectedDetails] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     const fetchJournals = async () => {
@@ -454,7 +454,6 @@ const ManualEntriesWrapper = () => {
     }
   };
 
-  const totalPages = Math.ceil(journals.length / recordsPerPage);
   const paginatedJournals = journals.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   return (
@@ -490,22 +489,13 @@ const ManualEntriesWrapper = () => {
             </tbody>
           </table>
         </div>
-        {journals.length > 0 && (
-          <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select value={recordsPerPage} onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">Showing {(currentPage-1)*recordsPerPage+1} – {Math.min(currentPage*recordsPerPage, journals.length)} of {journals.length} records</span>
-            <div className="flex items-center gap-1">
-              <button onClick={() => setCurrentPage(p => Math.max(1,p-1))} disabled={currentPage===1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-              <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{currentPage}</span>
-              <button onClick={() => setCurrentPage(p => Math.min(totalPages,p+1))} disabled={currentPage===totalPages||totalPages===0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          currentPage={Math.max(0, currentPage - 1)}
+          totalItems={journals.length}
+          pageSize={recordsPerPage}
+          onPageChange={(page) => setCurrentPage(page + 1)}
+          label="Manual Journals"
+        />
       </div>
       <ViewJournalDetailsModal isOpen={detailsModalOpen} onClose={() => setDetailsModalOpen(false)} details={selectedDetails} />
     </div>
@@ -519,7 +509,7 @@ const AdjustmentRegisterSection = () => {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [adjPage, setAdjPage] = useState(1);
-  const [adjRpp, setAdjRpp] = useState(10);
+  const [adjRpp] = useState(10);
 
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedDetails, setSelectedDetails] = useState<any>(null);
@@ -615,22 +605,13 @@ const AdjustmentRegisterSection = () => {
           </tbody>
         </table>
       </div>
-      {journals.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-            <select value={adjRpp} onChange={(e) => { setAdjRpp(Number(e.target.value)); setAdjPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">Showing {(adjPage-1)*adjRpp+1} – {Math.min(adjPage*adjRpp, journals.length)} of {journals.length} records</span>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setAdjPage(p => Math.max(1,p-1))} disabled={adjPage===1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{adjPage}</span>
-            <button onClick={() => setAdjPage(p => Math.min(Math.ceil(journals.length/adjRpp),p+1))} disabled={adjPage===Math.ceil(journals.length/adjRpp)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        currentPage={Math.max(0, adjPage - 1)}
+        totalItems={journals.length}
+        pageSize={adjRpp}
+        onPageChange={(page) => setAdjPage(page + 1)}
+        label="Adjustment Journals"
+      />
       <ViewJournalDetailsModal isOpen={detailsModalOpen} onClose={() => setDetailsModalOpen(false)} details={selectedDetails} />
     </div>
   );
@@ -639,7 +620,7 @@ const AdjustmentRegisterSection = () => {
 const RecurringJournalsSection = () => {
   const [journals, setJournals] = useState<any[]>([]);
   const [recurPage, setRecurPage] = useState(1);
-  const [recurRpp, setRecurRpp] = useState(10);
+  const [recurRpp] = useState(10);
 
   useEffect(() => {
     const fetchJournals = async () => {
@@ -664,7 +645,6 @@ const RecurringJournalsSection = () => {
     }
   };
 
-  const totalPages = Math.ceil(journals.length / recurRpp);
   const paginatedJournals = journals.slice((recurPage - 1) * recurRpp, recurPage * recurRpp);
 
   return (
@@ -696,22 +676,13 @@ const RecurringJournalsSection = () => {
             </tbody>
           </table>
         </div>
-        {journals.length > 0 && (
-          <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select value={recurRpp} onChange={(e) => { setRecurRpp(Number(e.target.value)); setRecurPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">Showing {(recurPage-1)*recurRpp+1} – {Math.min(recurPage*recurRpp, journals.length)} of {journals.length} records</span>
-            <div className="flex items-center gap-1">
-              <button onClick={() => setRecurPage(p => Math.max(1,p-1))} disabled={recurPage===1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-              <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{recurPage}</span>
-              <button onClick={() => setRecurPage(p => Math.min(totalPages,p+1))} disabled={recurPage===totalPages||totalPages===0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          currentPage={Math.max(0, recurPage - 1)}
+          totalItems={journals.length}
+          pageSize={recurRpp}
+          onPageChange={(page) => setRecurPage(page + 1)}
+          label="Recurring Journals"
+        />
       </div>
     </div>
   );

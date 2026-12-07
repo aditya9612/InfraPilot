@@ -3,6 +3,7 @@ import { Calendar, AlertTriangle, X } from "lucide-react";
 import { materialService } from "../../../services/materialService";
 import type { Material, DailyStockRecord, InwardReceipt, OutwardIssue } from "../../../types/material";
 import { parseNonNegativeInput } from "../../../utils/numberInput";
+import { CustomSelect } from "../../common/CustomDropdown";
 
 interface CreateDailyStockModalProps {
   isOpen: boolean;
@@ -218,10 +219,10 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
                 Material <span className="text-rose-500">*</span>
               </label>
-              <select
-                value={materialId || ""}
-                onChange={(e) => {
-                  setMaterialId(Number(e.target.value));
+              <CustomSelect
+                value={materialId ? String(materialId) : ""}
+                onChange={(val) => {
+                  setMaterialId(val ? Number(val) : 0);
                   setErrorMsg("");
                   setFieldErrors((prev) => {
                     const next = { ...prev };
@@ -229,19 +230,20 @@ const CreateDailyStockModal: React.FC<CreateDailyStockModalProps> = ({
                     return next;
                   });
                 }}
-                className={`w-full px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800 outline-none border ${
-                  fieldErrors.material_id
-                    ? "bg-rose-50/40 border-rose-400 focus:border-rose-500"
-                    : "bg-slate-50 border-slate-200 focus:border-primary"
-                }`}
-              >
-                <option value="">Select Material...</option>
-                {siteMaterials.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.material_name} (Book Stock: {m.remaining_stock} {m.unit_name || m.unit})
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { id: "", label: "Select Material..." },
+                  ...siteMaterials.map((m) => ({
+                    id: String(m.id),
+                    label: `${m.material_name} (Book Stock: ${m.remaining_stock} ${m.unit_name || m.unit})`,
+                    searchKey: m.material_name,
+                  })),
+                ]}
+                placeholder="Select Material..."
+                searchable
+                placement="bottom"
+                maxHeight="max-h-48"
+                error={Boolean(fieldErrors.material_id)}
+              />
               {fieldErrors.material_id && (
                 <p className="mt-1 text-xs font-semibold text-rose-600">{fieldErrors.material_id}</p>
               )}

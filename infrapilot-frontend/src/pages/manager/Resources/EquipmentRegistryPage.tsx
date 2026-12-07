@@ -301,6 +301,8 @@ const EquipmentRegistryPage = () => {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isMaintenanceDeleteModalOpen, setIsMaintenanceDeleteModalOpen] = useState(false);
     const [maintenanceToDelete, setMaintenanceToDelete] = useState<{ id: number; equipment_id: number } | null>(null);
+    const [isRentalDeleteModalOpen, setIsRentalDeleteModalOpen] = useState(false);
+    const [rentalToDelete, setRentalToDelete] = useState<number | null>(null);
     const [auditLogs, setAuditLogs] = useState<any[]>([]);
     const [selectedEquipmentLogs, setSelectedEquipmentLogs] = useState<{ usage: any[]; maint: any[]; rental: any[]; transfer: any[] }>({ usage: [], maint: [], rental: [], transfer: [] });
     const [allRentalLogs, setAllRentalLogs] = useState<RentalItem[]>([]);
@@ -1077,11 +1079,17 @@ const EquipmentRegistryPage = () => {
         }
     };
 
-    const handleRentalDelete = async (rentalId: number) => {
+    const handleRentalDeleteClick = (rentalId: number) => {
         if (!rentalId) return;
+        setRentalToDelete(rentalId);
+        setIsRentalDeleteModalOpen(true);
+    };
+
+    const handleConfirmRentalDelete = async () => {
+        if (!rentalToDelete) return;
         setIsLoading(true);
         try {
-            await equipmentService.deleteRental(rentalId);
+            await equipmentService.deleteRental(rentalToDelete);
             toast.success('Rental record deleted');
             // refresh selected equipment rentals
             if (selectedEquipment) {
@@ -1091,6 +1099,8 @@ const EquipmentRegistryPage = () => {
             // refresh aggregated history
             const results = await equipmentService.getAllRentals({ project_id: effectiveProjectId || undefined }).catch(() => []);
             setAllRentalLogs(results || []);
+            setIsRentalDeleteModalOpen(false);
+            setRentalToDelete(null);
         } catch (err) {
             toast.error('Failed to delete rental record');
         } finally {
@@ -1700,7 +1710,7 @@ const EquipmentRegistryPage = () => {
                                                     <div className="flex items-center justify-end gap-1">
                                                         <button onClick={() => viewRental(r.id)} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded" title="View"><Eye className="w-4 h-4" /></button>
                                                         <button onClick={() => { setIsRentalViewOnly(false); setSelectedEquipment(equipmentList.find(e => e.id === r.equipment_id) || null); setFormData({ id: r.id, equipment_id: r.equipment_id, start_date: r.start_date, end_date: r.end_date, rental_cost: r.rental_cost, client_name: r.client_name, notes: r.notes, project_id: r.project_id || effectiveProjectId, boq_item_id: r.boq_item_id }); setIsRentalModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary/10 rounded" title="Edit"><Edit2 className="w-4 h-4" /></button>
-                                                        <button onClick={() => handleRentalDelete(r.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded" title="Delete"><Trash2 className="w-4 h-4" /></button>
+                                                        <button onClick={() => handleRentalDeleteClick(r.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded" title="Delete"><Trash2 className="w-4 h-4" /></button>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -1804,14 +1814,21 @@ const EquipmentRegistryPage = () => {
                     <div className="overflow-auto max-h-[400px]">
                         <table className="w-full text-left text-sm">
                             <thead className="bg-white sticky top-0 font-bold text-slate-400 text-[10px] uppercase">
-                                <tr><th className="p-4">Equipment</th><th className="p-4">Total Cost</th><th className="p-4">Rentals</th><th className="p-4">Rev/Day</th></tr>
+                                <tr>
+                                    <th className="p-4">Equipment</th>
+                                    <th className="p-4">Total Cost</th>
+                                    <th className="p-4">Rentals</th>
+                                    <th className="p-4">Total Days</th>
+                                    <th className="p-4">Rev/Day</th>
+                                </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {(rentalCostReport || []).map(c => (
+                                {(rentalCostReport || []).map((c: any) => (
                                     <tr key={c.equipment_id} className="hover:bg-slate-50">
                                         <td className="p-4 font-bold text-slate-700">{equipmentList.find(e => e.id === c.equipment_id)?.equipment_name || c.equipment_code}</td>
                                         <td className="p-4 text-slate-600 font-bold text-violet-600">₹{c.total_cost?.toLocaleString()}</td>
                                         <td className="p-4 text-slate-600 font-medium">{c.rental_count}</td>
+                                        <td className="p-4 text-slate-600 font-medium">{c.total_days ?? 0}</td>
                                         <td className="p-4 text-slate-600 font-medium">₹{c.revenue_per_day?.toLocaleString()}</td>
                                     </tr>
                                 ))}
@@ -2509,6 +2526,20 @@ const EquipmentRegistryPage = () => {
                 title="Remove Maintenance Entry"
                 message="Are you sure you want to delete this maintenance record?"
                 confirmText="Confirm Deletion"
+                type="danger"
+            />
+
+            <ConfirmModal
+                isOpen={isRentalDeleteModalOpen}
+                onClose={() => {
+                    setIsRentalDeleteModalOpen(false);
+                    setRentalToDelete(null);
+                }}
+                onConfirm={handleConfirmRentalDelete}
+                title="Delete Rental Record"
+                message="Are you sure you want to delete this rental record? This action cannot be undone."
+                confirmText="Delete"
+                cancelText="Cancel"
                 type="danger"
             />
         </>

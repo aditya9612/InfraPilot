@@ -395,6 +395,7 @@ const CompanyDetailsPage = () => {
               ) : users.length === 0 ? (
                 <div className="text-center py-12 text-slate-500">No users found.</div>
               ) : (
+                <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold uppercase text-xs tracking-wider">
@@ -426,14 +427,15 @@ const CompanyDetailsPage = () => {
                       ))}
                     </tbody>
                   </table>
-                  <Pagination 
-                    currentPage={userPage} 
-                    totalItems={users.length} 
-                    pageSize={PAGE_SIZE} 
-                    onPageChange={setUserPage} 
-                    label="users" 
-                  />
                 </div>
+                <Pagination 
+                  currentPage={userPage} 
+                  totalItems={users.length} 
+                  pageSize={PAGE_SIZE} 
+                  onPageChange={setUserPage} 
+                  label="users" 
+                />
+              </>
               )}
             </div>
           )}
@@ -445,6 +447,7 @@ const CompanyDetailsPage = () => {
               ) : auditLogs.length === 0 ? (
                 <div className="text-center py-12 text-slate-500">No audit logs found.</div>
               ) : (
+                <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold uppercase text-xs tracking-wider">
@@ -466,14 +469,15 @@ const CompanyDetailsPage = () => {
                       ))}
                     </tbody>
                   </table>
-                  <Pagination 
-                    currentPage={auditLogPage} 
-                    totalItems={auditLogs.length} 
-                    pageSize={PAGE_SIZE} 
-                    onPageChange={setAuditLogPage} 
-                    label="logs" 
-                  />
                 </div>
+                <Pagination 
+                  currentPage={auditLogPage} 
+                  totalItems={auditLogs.length} 
+                  pageSize={PAGE_SIZE} 
+                  onPageChange={setAuditLogPage} 
+                  label="logs" 
+                />
+              </>
               )}
             </div>
           )}
@@ -485,6 +489,7 @@ const CompanyDetailsPage = () => {
               ) : invoices.length === 0 ? (
                 <div className="text-center py-12 text-slate-500">No invoices found.</div>
               ) : (
+                <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold uppercase text-xs tracking-wider">
@@ -514,14 +519,15 @@ const CompanyDetailsPage = () => {
                       ))}
                     </tbody>
                   </table>
-                  <Pagination 
-                    currentPage={invoicePage} 
-                    totalItems={invoices.length} 
-                    pageSize={PAGE_SIZE} 
-                    onPageChange={setInvoicePage} 
-                    label="invoices" 
-                  />
                 </div>
+                <Pagination 
+                  currentPage={invoicePage} 
+                  totalItems={invoices.length} 
+                  pageSize={PAGE_SIZE} 
+                  onPageChange={setInvoicePage} 
+                  label="invoices" 
+                />
+              </>
               )}
             </div>
           )}
@@ -827,16 +833,13 @@ const CompanyDetailsPage = () => {
                       </tbody>
                     </table>
                   </div>
-                  {billingEvents.length > PAGE_SIZE && (
-                    <div className="p-4 border-t border-slate-100 flex justify-end">
-                      <Pagination
-                        currentPage={billingEventPage}
-                        totalItems={billingEvents.length}
-                        pageSize={PAGE_SIZE}
-                        onPageChange={(page) => setBillingEventPage(page)}
-                      />
-                    </div>
-                  )}
+                  <Pagination
+                    currentPage={billingEventPage}
+                    totalItems={billingEvents.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={(page) => setBillingEventPage(page)}
+                    label="billing events"
+                  />
                 </>
               )}
             </div>

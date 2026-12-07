@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2, Users, FolderKanban, AlertCircle, CheckCircle2,
-  Loader2, RefreshCw, Tag, ClipboardList, ArrowRight, UserCheck,
-  ChevronLeft, ChevronRight
+  Loader2, RefreshCw, Tag, ClipboardList, ArrowRight, UserCheck
 } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -49,10 +49,8 @@ const SuperAdminDashboard = () => {
   const recentActivity = stats?.recent_activity || [];
   const companies = companiesResponse?.items || [];
 
-  const totalCompanyPages = Math.ceil(companies.length / itemsPerPage);
   const currentCompanies = companies.slice((companyPage - 1) * itemsPerPage, companyPage * itemsPerPage);
 
-  const totalActivityPages = Math.ceil(recentActivity.length / itemsPerPage);
   const currentActivity = recentActivity.slice((activityPage - 1) * itemsPerPage, activityPage * itemsPerPage);
 
   if (isLoading) {
@@ -183,7 +181,7 @@ const SuperAdminDashboard = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 mb-6 md:mb-8">
 
           {/* Recent Companies — like "Today's Work Summary" */}
-          <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col">
+          <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">Recent Companies</h2>
@@ -220,27 +218,15 @@ const SuperAdminDashboard = () => {
             </div>
 
             {/* Pagination Controls */}
-            {totalCompanyPages > 1 && (
-              <div className="flex items-center justify-between pt-4 mt-4 border-t border-slate-100">
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                  Showing {(companyPage - 1) * itemsPerPage + 1} to {Math.min(companyPage * itemsPerPage, companies.length)} of {companies.length}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setCompanyPage(p => Math.max(1, p - 1))}
-                    disabled={companyPage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setCompanyPage(p => Math.min(totalCompanyPages, p + 1))}
-                    disabled={companyPage === totalCompanyPages}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+            {!isLoadingCompanies && companies.length > 0 && (
+              <div className="-mx-6 -mb-6 mt-4">
+                <Pagination
+                  currentPage={Math.max(0, companyPage - 1)}
+                  totalItems={companies.length}
+                  pageSize={itemsPerPage}
+                  onPageChange={(page) => setCompanyPage(page + 1)}
+                  label="companies"
+                />
               </div>
             )}
           </div>
@@ -296,7 +282,7 @@ const SuperAdminDashboard = () => {
         {/* ── Recent Activity (like Timeline Tracking) ──────── */}
         <div className="mb-8">
           <h2 className="text-sm font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">Recent Activity</h2>
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col overflow-hidden">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h3 className="text-lg font-bold text-slate-800">Platform Activity Log</h3>
@@ -363,27 +349,15 @@ const SuperAdminDashboard = () => {
             </div>
 
             {/* Pagination Controls */}
-            {totalActivityPages > 1 && (
-              <div className="flex items-center justify-between pt-4 mt-4 border-t border-slate-100">
-                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                  Showing {(activityPage - 1) * itemsPerPage + 1} to {Math.min(activityPage * itemsPerPage, recentActivity.length)} of {recentActivity.length}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setActivityPage(p => Math.max(1, p - 1))}
-                    disabled={activityPage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setActivityPage(p => Math.min(totalActivityPages, p + 1))}
-                    disabled={activityPage === totalActivityPages}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+            {recentActivity.length > 0 && (
+              <div className="-mx-6 -mb-6 mt-4">
+                <Pagination
+                  currentPage={Math.max(0, activityPage - 1)}
+                  totalItems={recentActivity.length}
+                  pageSize={itemsPerPage}
+                  onPageChange={(page) => setActivityPage(page + 1)}
+                  label="activities"
+                />
               </div>
             )}
           </div>

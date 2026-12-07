@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { superadminService } from '../../api/superadmin';
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 
 const TransactionsPage = () => {
   const queryClient = useQueryClient();
@@ -11,6 +12,8 @@ const TransactionsPage = () => {
   const [rejectPanelOpen, setRejectPanelOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 10;
 
   const { data: manualPaymentsResponse, isLoading: isLoadingManual } = useQuery({
     queryKey: ['superadmin_manual_payments'],
@@ -25,6 +28,7 @@ const TransactionsPage = () => {
   });
 
   const manualPayments = manualPaymentsResponse?.items || [];
+  const paginatedManualPayments = manualPayments.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   const verifyMutation = useMutation({
     mutationFn: (txId: string | number) => superadminService.verifyManualPayment(txId),
@@ -98,7 +102,7 @@ const TransactionsPage = () => {
                     <tr>
                       <td colSpan={7} className="text-center py-8 text-slate-500">No manual payments found.</td>
                     </tr>
-                  ) : manualPayments.map((payment) => (
+                  ) : paginatedManualPayments.map((payment) => (
                     <tr key={payment.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4 font-bold text-slate-800">{payment.company_id}</td>
                       <td className="px-6 py-4 text-slate-600 font-medium">{payment.plan_id}</td>
@@ -143,6 +147,15 @@ const TransactionsPage = () => {
                 </tbody>
               </table>
             </div>
+            {!isLoadingManual && (
+              <Pagination
+                currentPage={currentPage}
+                totalItems={manualPayments.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                label="payments"
+              />
+            )}
           </div>
         )}
 

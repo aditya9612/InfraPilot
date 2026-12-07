@@ -3,6 +3,7 @@ import PageTransition from "../../../components/common/PageTransition";
 import Navbar from "../../../components/common/Navbar";
 import ConfirmModal from "../../../components/common/ConfirmModal";
 import Modal from "../../../components/common/Modal";
+import CommonPagination from "../../../components/common/Pagination";
 import toast from "react-hot-toast";
 import { equipmentService } from "../../../services/equipmentService";
 import { projectService } from "../../../services/projectService";
@@ -15,7 +16,7 @@ import type {
 
 import {
     Search, Edit2, Trash2, Eye, FileText, Wrench, Activity,
-    AlertTriangle, ShieldCheck, Download, Link2, History, ChevronLeft, ChevronRight, ExternalLink, Check, RefreshCw, RotateCcw, QrCode
+    AlertTriangle, ShieldCheck, Download, Link2, History, ExternalLink, Check, RefreshCw, RotateCcw, QrCode
 } from "lucide-react";
 import EquipmentFormModal from "./EquipmentFormModal";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
@@ -43,95 +44,22 @@ const Pagination = ({
     itemsPerPage,
     currentPage,
     onPageChange,
-    onItemsPerPageChange,
+    onItemsPerPageChange: _onItemsPerPageChange,
 }: {
     totalItems: number;
     itemsPerPage: number;
     currentPage: number;
     onPageChange: (page: number) => void;
     onItemsPerPageChange: (items: number) => void;
-}) => {
-    if (totalItems === 0) return null;
-
-    return (
-        <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 sticky left-0 font-inter rounded-b-2xl">
-            {/* Left: Items per page */}
-            <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                <select
-                    value={itemsPerPage}
-                    onChange={(e) => { onItemsPerPageChange(Number(e.target.value)); onPageChange(1); }}
-                    className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-900 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                </select>
-            </div>
-
-            {/* Center: Showing info */}
-            <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                Showing {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems} records
-            </div>
-
-            {/* Right: Pagination */}
-            <div className="flex items-center gap-1.5">
-                <button
-                    onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-                    disabled={currentPage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                >
-                    <ChevronLeft className="w-4 h-4" />
-                </button>
-
-                {(() => {
-                    const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-                    const pages = [];
-                    if (totalPages <= 5) {
-                        for (let i = 1; i <= totalPages; i++) pages.push(i);
-                    } else {
-                        if (currentPage <= 3) {
-                            pages.push(1, 2, 3, 4, '...', totalPages);
-                        } else if (currentPage >= totalPages - 2) {
-                            pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                        } else {
-                            pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
-                        }
-                    }
-
-                    return pages.map((page, index) => {
-                        if (page === '...') {
-                            return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                        }
-                        const pageNum = page as number;
-                        const isActive = currentPage === pageNum;
-                        return (
-                            <button
-                                key={`page-${pageNum}`}
-                                onClick={() => onPageChange(pageNum)}
-                                className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive
-                                    ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary'
-                                    : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'
-                                    }`}
-                            >
-                                {pageNum}
-                            </button>
-                        );
-                    });
-                })()}
-
-                <button
-                    onClick={() => onPageChange(Math.min(Math.ceil(totalItems / itemsPerPage), currentPage + 1))}
-                    disabled={currentPage >= Math.ceil(totalItems / itemsPerPage)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                >
-                    <ChevronRight className="w-4 h-4" />
-                </button>
-            </div>
-        </div>
-    );
-};
+}) => (
+    <CommonPagination
+        currentPage={Math.max(0, currentPage - 1)}
+        totalItems={totalItems}
+        pageSize={itemsPerPage}
+        onPageChange={(page) => onPageChange(page + 1)}
+        label="Records"
+    />
+);
 
 const MachineryPage = () => {
     // ─── Project State ──────────────────────────────────────────────
@@ -2269,72 +2197,13 @@ const MachineryPage = () => {
                             </table>
                         </div>
                         {/* Pagination for All Rentals */}
-                        {allRentals.length > 0 && (
-                            <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white font-inter rounded-b-2xl mt-auto">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                                    <select
-                                        value={rentalItemsPerPage}
-                                        onChange={(e) => { setRentalItemsPerPage(Number(e.target.value)); setRentalCurrentPage(1); }}
-                                        className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-900 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                                    >
-                                        <option value={10}>10</option>
-                                        <option value={20}>20</option>
-                                        <option value={50}>50</option>
-                                        <option value={100}>100</option>
-                                    </select>
-                                </div>
-                                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                                    Showing {(rentalCurrentPage - 1) * rentalItemsPerPage + 1} - {Math.min(rentalCurrentPage * rentalItemsPerPage, allRentals.length)} of {allRentals.length} records
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                    <button
-                                        onClick={() => setRentalCurrentPage(prev => Math.max(1, prev - 1))}
-                                        disabled={rentalCurrentPage === 1}
-                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                    >
-                                        <ChevronLeft className="w-4 h-4" />
-                                    </button>
-                                    {(() => {
-                                        const totalItems = filteredAllRentals.length;
-                                        const totalPages = Math.max(1, Math.ceil(totalItems / rentalItemsPerPage));
-                                        const pages = [];
-                                        if (totalPages <= 5) {
-                                            for (let i = 1; i <= totalPages; i++) pages.push(i);
-                                        } else {
-                                            if (rentalCurrentPage <= 3) {
-                                                pages.push(1, 2, 3, 4, '...', totalPages);
-                                            } else if (rentalCurrentPage >= totalPages - 2) {
-                                                pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                                            } else {
-                                                pages.push(1, '...', rentalCurrentPage - 1, rentalCurrentPage, rentalCurrentPage + 1, '...', totalPages);
-                                            }
-                                        }
-                                        return pages.map((page, index) => {
-                                            if (page === '...') return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                                            const pageNum = page as number;
-                                            const isActive = rentalCurrentPage === pageNum;
-                                            return (
-                                                <button
-                                                    key={`page-${pageNum}`}
-                                                    onClick={() => setRentalCurrentPage(pageNum)}
-                                                    className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary' : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'}`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        });
-                                    })()}
-                                    <button
-                                        onClick={() => setRentalCurrentPage(prev => Math.min(Math.ceil(filteredAllRentals.length / rentalItemsPerPage), prev + 1))}
-                                        disabled={rentalCurrentPage >= Math.ceil(filteredAllRentals.length / rentalItemsPerPage)}
-                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                    >
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
-                        )}
+                        <Pagination
+                            totalItems={filteredAllRentals.length}
+                            itemsPerPage={rentalItemsPerPage}
+                            currentPage={rentalCurrentPage}
+                            onPageChange={setRentalCurrentPage}
+                            onItemsPerPageChange={setRentalItemsPerPage}
+                        />
                     </div>
                 </div>
             </div>

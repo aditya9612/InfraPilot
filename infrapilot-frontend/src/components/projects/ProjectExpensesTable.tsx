@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { type ProjectExpense } from '../../types/project';
+import Pagination from '../common/Pagination';
 
 interface ProjectExpensesTableProps {
   expenses: ProjectExpense[];
@@ -35,7 +36,6 @@ const ProjectExpensesTable: React.FC<ProjectExpensesTableProps> = ({ expenses })
   }, [expenses]);
 
   const totalItems = sortedExpenses.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const startIndex = page * PAGE_SIZE;
   const endIndex = Math.min((page + 1) * PAGE_SIZE, totalItems);
   const paginatedExpenses = sortedExpenses.slice(startIndex, endIndex);
@@ -97,33 +97,13 @@ const ProjectExpensesTable: React.FC<ProjectExpensesTableProps> = ({ expenses })
         </table>
       </div>
 
-      {/* Pagination Controls (Matching UsersPage style) */}
-      {totalItems > PAGE_SIZE && (
-        <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalItems)} of {totalItems} Records
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={page === 0}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-            </button>
-            <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700 font-inter bg-white">
-              {page + 1}
-            </div>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={page >= totalPages - 1}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        currentPage={page}
+        totalItems={totalItems}
+        pageSize={PAGE_SIZE}
+        onPageChange={setPage}
+        label="records"
+      />
     </div>
   );
 };

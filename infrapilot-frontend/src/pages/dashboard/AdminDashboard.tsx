@@ -18,6 +18,7 @@ import NewProjectModal from "../../components/dashboard/NewProjectModal";
 import CreateUserModal from "../../components/forms/CreateUserModal";
 import PageTransition from "../../components/common/PageTransition";
 import CreateBOQModal from "../../components/forms/CreateBOQModal";
+import Pagination from "../../components/common/Pagination";
 import { formatCompactCurrency } from "../../utils/currencyUtils";
 
 import { projectService, normalizeProjectStatus } from "../../services/projectService";
@@ -792,7 +793,7 @@ const AdminDashboard = () => {
           </div>
 
           {/* Project Progress */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 lg:col-span-2">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 lg:col-span-2 overflow-hidden">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-bold text-slate-800">Project Progress</h2>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
@@ -842,34 +843,15 @@ const AdminDashboard = () => {
               )}
             </div>
             {/* Progress Pagination */}
-            {projects.length > PROGRESS_PER_PAGE && (
-              <div className="flex items-center justify-between mt-6 pt-4 border-t border-slate-50">
-                <span className="text-xs text-slate-400 font-medium">
-                  {progressPage * PROGRESS_PER_PAGE + 1}–{Math.min((progressPage + 1) * PROGRESS_PER_PAGE, projects.length)} of {projects.length} projects
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setProgressPage(p => Math.max(0, p - 1))}
-                    disabled={progressPage === 0}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
-                    </svg>
-                  </button>
-                  <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700">
-                    {progressPage + 1}
-                  </div>
-                  <button
-                    onClick={() => setProgressPage(p => Math.min(Math.ceil(projects.length / PROGRESS_PER_PAGE) - 1, p + 1))}
-                    disabled={progressPage >= Math.ceil(projects.length / PROGRESS_PER_PAGE) - 1}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                </div>
+            {projects.length > 0 && (
+              <div className="-mx-6 -mb-6 mt-6">
+                <Pagination
+                  currentPage={progressPage}
+                  totalItems={projects.length}
+                  pageSize={PROGRESS_PER_PAGE}
+                  onPageChange={setProgressPage}
+                  label="projects"
+                />
               </div>
             )}
           </div>
@@ -1027,35 +1009,14 @@ const AdminDashboard = () => {
             </table>
           </div>
           {/* Table Pagination */}
-          {projects.length > TABLE_PER_PAGE && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-slate-50">
-              <span className="text-xs text-slate-400 font-medium">
-                {tablePage * TABLE_PER_PAGE + 1}–{Math.min((tablePage + 1) * TABLE_PER_PAGE, projects.length)} of {projects.length} projects
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setTablePage(p => Math.max(0, p - 1))}
-                  disabled={tablePage === 0}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <div className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold text-slate-700">
-                  {tablePage + 1}
-                </div>
-                <button
-                  onClick={() => setTablePage(p => Math.min(Math.ceil(projects.length / TABLE_PER_PAGE) - 1, p + 1))}
-                  disabled={tablePage >= Math.ceil(projects.length / TABLE_PER_PAGE) - 1}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+          {projects.length > 0 && (
+            <Pagination
+              currentPage={tablePage}
+              totalItems={projects.length}
+              pageSize={TABLE_PER_PAGE}
+              onPageChange={setTablePage}
+              label="projects"
+            />
           )}
         </div>
       </PageTransition>

@@ -2,13 +2,13 @@ import React, { useState, useEffect } from 'react';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
 import Modal from '../../components/common/Modal';
+import Pagination from '../../components/common/Pagination';
 import {
     Clock,
     Calendar,
     MapPin,
     ArrowRight,
     Info,
-    ChevronRight,
     CheckCircle,
     Loader2,
     Eye,
@@ -55,6 +55,12 @@ const ManagerAttendancePage: React.FC = () => {
     const [selectedRecordForLocation, setSelectedRecordForLocation] = useState<AttendanceRecord | null>(null);
     const [selectedRecordForDetail, setSelectedRecordForDetail] = useState<AttendanceRecord | null>(null);
     const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
+    const [currentPage, setCurrentPage] = useState(0);
+    const PAGE_SIZE = 10;
+
+    useEffect(() => {
+        setCurrentPage(0);
+    }, [historyFilter, dateFrom, dateTo]);
 
     useEffect(() => {
         const timer = setInterval(() => {
@@ -778,7 +784,7 @@ const ManagerAttendancePage: React.FC = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {filteredRecords.length > 0 ? (
-                                            filteredRecords.map((record) => (
+                                            filteredRecords.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map((record) => (
                                                 <tr key={record.id} className="hover:bg-slate-50/50 transition-colors">
                                                     <td className="px-6 py-4 whitespace-nowrap">
                                                         <span className="text-xs font-bold text-slate-500">
@@ -897,20 +903,15 @@ const ManagerAttendancePage: React.FC = () => {
                                 </table>
                             </div>
 
-                            <div className="p-6 bg-slate-50/30 flex items-center justify-between border-t border-slate-50">
-                                <div className="flex items-center gap-2">
-                                    <button className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center bg-white text-slate-400 hover:text-blue-500 transition-colors disabled:opacity-50" disabled>
-                                        <ChevronRight className="w-4 h-4 rotate-180" />
-                                    </button>
-                                    <div className="flex items-center gap-1">
-                                        <span className="w-8 h-8 rounded-lg bg-[#0062ff] text-white flex items-center justify-center text-xs font-black">1</span>
-                                    </div>
-                                    <button className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center bg-white text-slate-400 hover:text-blue-500 transition-colors disabled:opacity-50" disabled>
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                </div>
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Sorted by Date (Latest First)</p>
-                            </div>
+                            {!isLoading && (
+                                <Pagination
+                                    currentPage={currentPage}
+                                    totalItems={filteredRecords.length}
+                                    pageSize={PAGE_SIZE}
+                                    onPageChange={setCurrentPage}
+                                    label="Records"
+                                />
+                            )}
                         </div>
                     </div>
                 </div>

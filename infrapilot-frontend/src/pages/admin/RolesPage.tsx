@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import CreateRoleModal from "../../components/forms/CreateRoleModal";
 import type { Role } from "../../types/user";
@@ -156,7 +157,6 @@ const RolesPage = () => {
     return matchesSearch && matchesStatus;
   });
 
-  const totalPages = Math.ceil(filteredRoles.length / itemsPerPage);
   const paginatedRoles = filteredRoles.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
@@ -292,28 +292,14 @@ const RolesPage = () => {
             </table>
           </div>
 
-          {/* Internal Footer Statistics */}
-          <div className="p-8 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-              Showing {Math.min(currentPage * itemsPerPage, filteredRoles.length)} of {filteredRoles.length} System Roles
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-4 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-50 transition-all disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages || totalPages === 0}
-                className="px-4 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-50 transition-all disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
+          {/* Pagination */}
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={filteredRoles.length}
+            pageSize={itemsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="System Roles"
+          />
         </div>
       </PageTransition>
 

@@ -5,6 +5,7 @@ import {
 } from "recharts";
 import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
+import Pagination from "../../components/common/Pagination";
 import { useAuth } from "../../context/AuthContext";
 import { useProject } from "../../context/ProjectContext";
 import { projectService } from "../../services/projectService";
@@ -17,8 +18,8 @@ import autoTable from "jspdf-autotable";
 import toast from "react-hot-toast";
 import * as XLSX from "xlsx";
 import {
-  Search, Calendar, RotateCcw, Plus, FileSpreadsheet, FileText, ChevronLeft,
-  ChevronRight, Eye, Download, IndianRupee, Clock,
+  Search, Calendar, RotateCcw, Plus, FileSpreadsheet, FileText,
+  Eye, Download, IndianRupee, Clock,
   TrendingUp, BarChart3, CheckCircle2, AlertTriangle,
   ChevronDown,
 } from "lucide-react";
@@ -263,7 +264,7 @@ const AdminClientPaymentPage = () => {
   const [paymentEndDate, setPaymentEndDate] = useState("");
   const [paymentTab, setPaymentTab] = useState("All Payments");
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(5);
+  const [itemsPerPage] = useState(5);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<ClientPayment | null>(null);
 
@@ -1026,7 +1027,6 @@ const AdminClientPaymentPage = () => {
     return matchesSearch && matchesTab && matchesDate && matchesStatus;
   });
 
-  const totalPages = Math.ceil(filteredClientPayments.length / itemsPerPage);
   const paginatedPayments = filteredClientPayments.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const statusBadge = (status: ClientPayment["status"]) => {
@@ -1663,25 +1663,13 @@ const AdminClientPaymentPage = () => {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50 bg-white">
-              <div className="flex items-center gap-3">
-                <span className="text-[11px] font-bold text-slate-400">Rows per page:</span>
-                <select value={itemsPerPage} onChange={e => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 outline-none">
-                  {[5, 10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-                <span className="text-[11px] font-bold text-slate-400">
-                  {filteredClientPayments.length === 0 ? "0 of 0" : `${currentPage} of ${totalPages}`}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"><ChevronLeft className="w-4 h-4" /></button>
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => i + 1).map(page => (
-                  <button key={page} onClick={() => setCurrentPage(page)} className={`w-8 h-8 rounded-lg text-xs font-black transition-all ${currentPage === page ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-50"}`}>{page}</button>
-                ))}
-                {totalPages > 5 && <span className="text-slate-400 text-xs">&#8230;</span>}
-                <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || totalPages === 0} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"><ChevronRight className="w-4 h-4" /></button>
-              </div>
-            </div>
+            <Pagination
+              currentPage={Math.max(0, currentPage - 1)}
+              totalItems={filteredClientPayments.length}
+              pageSize={itemsPerPage}
+              onPageChange={(page) => setCurrentPage(page + 1)}
+              label="Payments"
+            />
           </div>
 
 

@@ -4,9 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { superadminService } from '../../api/superadmin';
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 
 const UsersPage = () => {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 10;
 
   const { data: companiesResponse } = useQuery({
     queryKey: ['superadmin_companies'],
@@ -21,6 +24,7 @@ const UsersPage = () => {
 
   const companies = companiesResponse?.items || [];
   const users = usersResponse?.items || [];
+  const paginatedUsers = users.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   return (
     <>
@@ -45,7 +49,7 @@ const UsersPage = () => {
             
             <select 
               value={selectedCompanyId} 
-              onChange={(e) => setSelectedCompanyId(e.target.value)}
+              onChange={(e) => { setSelectedCompanyId(e.target.value); setCurrentPage(0); }}
               className="border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-600 bg-white shadow-sm focus:outline-none focus:border-blue-500 min-w-[200px]"
             >
               <option value="">Select a Company</option>
@@ -98,7 +102,7 @@ const UsersPage = () => {
                     <td colSpan={7} className="text-center py-12 text-slate-500">No users found in this company.</td>
                   </tr>
                 ) : (
-                  users.map((user) => (
+                  paginatedUsers.map((user) => (
                     <tr key={user.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4 font-semibold text-slate-800">{user.full_name || '-'}</td>
                       <td className="px-6 py-4 text-slate-600">{user.email || '-'}</td>
@@ -132,15 +136,14 @@ const UsersPage = () => {
               </tbody>
             </table>
           </div>
-          {users.length > 0 && (
-            <div className="px-6 py-4 border-t border-slate-100 flex justify-between items-center text-sm text-slate-500">
-              <span>Showing {users.length} users</span>
-              <div className="flex gap-1">
-                <button className="px-3 py-1 border border-slate-200 rounded text-slate-400 hover:bg-slate-50">←</button>
-                <button className="px-3 py-1 border border-slate-200 rounded bg-blue-50 text-blue-600 font-bold">1</button>
-                <button className="px-3 py-1 border border-slate-200 rounded hover:bg-slate-50 text-slate-600">→</button>
-              </div>
-            </div>
+          {!isLoadingUsers && !isError && selectedCompanyId && (
+            <Pagination
+              currentPage={currentPage}
+              totalItems={users.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              label="users"
+            />
           )}
         </div>
       </div>

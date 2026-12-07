@@ -5,9 +5,10 @@ import toast from 'react-hot-toast';
 import {
     Filter, Search, Eye, Calendar, User,
     CheckCircle, Clock, XCircle, List, Grid,
-    ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Folder,
+    ChevronDown, ChevronUp, Folder,
     Paperclip, Send, X, FileText, Edit2, Trash2, Play, Pause, Mic, TrendingUp, Forward, Square, AlertCircle, Briefcase, UserCircle, Activity as ActivityIcon, ListTodo
 } from 'lucide-react';
+import Pagination from '../../../components/common/Pagination';
 import ConfirmModal from "../../../components/common/ConfirmModal";
 import CreateTaskDrawer from './CreateTaskDrawer';
 import CreateTaskRequestModal from "../../../components/forms/CreateTaskRequestModal";
@@ -115,7 +116,7 @@ const TaskManagementPage = () => {
     const [tasks, setTasks] = useState<FrontendTask[]>([]);
 
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
 
     // Delete Modal State (Commented out as delete button is hidden)
     // const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -1471,72 +1472,13 @@ const TaskManagementPage = () => {
                             </div>
 
                             {/* Pagination Block */}
-                            {filteredTasks.length > 0 && (
-                                <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white font-inter rounded-b-2xl mt-auto">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                                        <select
-                                            value={itemsPerPage}
-                                            onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                            className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                                        >
-                                            <option value={10}>10</option>
-                                            <option value={20}>20</option>
-                                            <option value={50}>50</option>
-                                            <option value={100}>100</option>
-                                        </select>
-                                    </div>
-                                    <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                                        Showing {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, filteredTasks.length)} of {filteredTasks.length} records
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                        <button
-                                            onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                            disabled={currentPage === 1}
-                                            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                        >
-                                            <ChevronLeft className="w-4 h-4" />
-                                        </button>
-                                        {(() => {
-                                            const totalItems = filteredTasks.length;
-                                            const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-                                            const pages = [];
-                                            if (totalPages <= 5) {
-                                                for (let i = 1; i <= totalPages; i++) pages.push(i);
-                                            } else {
-                                                if (currentPage <= 3) {
-                                                    pages.push(1, 2, 3, 4, '...', totalPages);
-                                                } else if (currentPage >= totalPages - 2) {
-                                                    pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                                                } else {
-                                                    pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
-                                                }
-                                            }
-                                            return pages.map((page, index) => {
-                                                if (page === '...') return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                                                const pageNum = page as number;
-                                                const isActive = currentPage === pageNum;
-                                                return (
-                                                    <button
-                                                        key={`page-${pageNum}`}
-                                                        onClick={() => setCurrentPage(pageNum)}
-                                                        className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${isActive ? 'bg-primary text-white shadow-sm shadow-primary/20 border border-primary' : 'bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm'}`}
-                                                    >
-                                                        {pageNum}
-                                                    </button>
-                                                );
-                                            });
-                                        })()}
-                                        <button
-                                            onClick={() => setCurrentPage(prev => Math.min(Math.ceil(filteredTasks.length / itemsPerPage), prev + 1))}
-                                            disabled={currentPage === Math.max(1, Math.ceil(filteredTasks.length / itemsPerPage)) || filteredTasks.length === 0}
-                                            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                        >
-                                            <ChevronRight className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
+                            <Pagination
+                                currentPage={Math.max(0, currentPage - 1)}
+                                totalItems={filteredTasks.length}
+                                pageSize={itemsPerPage}
+                                onPageChange={(page) => setCurrentPage(page + 1)}
+                                label="Tasks"
+                            />
                         </>
                     ) : activeTab === "Project Tasks" ? (
                         <>
@@ -1731,67 +1673,13 @@ const TaskManagementPage = () => {
                                                     </div>
 
                                                     {/* Pagination Controls */}
-                                                    {project.tasks.length > 0 && (
-                                                        <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white font-inter">
-                                                            <div className="flex flex-wrap items-center gap-4">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                                                                    <select
-                                                                        value={itemsPerPage}
-                                                                        onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                                                        className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                                                                    >
-                                                                        <option value={10}>10</option>
-                                                                        <option value={20}>20</option>
-                                                                        <option value={50}>50</option>
-                                                                        <option value={100}>100</option>
-                                                                    </select>
-                                                                </div>
-                                                                <span className="text-xs font-bold text-slate-500">
-                                                                    Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, project.tasks.length)} of {project.tasks.length} tasks
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center gap-2">
-                                                                <button
-                                                                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                                                    disabled={currentPage === 1}
-                                                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                                                >
-                                                                    <ChevronLeft className="w-4 h-4" />
-                                                                </button>
-                                                                {(() => {
-                                                                    const totalPages = Math.ceil(project.tasks.length / itemsPerPage);
-                                                                    return Array.from({ length: totalPages }).map((_, idx) => {
-                                                                        const page = idx + 1;
-                                                                        if (page === 1 || page === totalPages || (page >= currentPage - 1 && page <= currentPage + 1)) {
-                                                                            return (
-                                                                                <button
-                                                                                    key={page}
-                                                                                    onClick={() => setCurrentPage(page)}
-                                                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all shadow-sm ${currentPage === page
-                                                                                        ? 'bg-primary text-white border-primary'
-                                                                                        : 'border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-primary bg-white'
-                                                                                        }`}
-                                                                                >
-                                                                                    {page}
-                                                                                </button>
-                                                                            );
-                                                                        } else if (page === currentPage - 2 || page === currentPage + 2) {
-                                                                            return <span key={page} className="text-slate-400 text-xs px-1">...</span>;
-                                                                        }
-                                                                        return null;
-                                                                    });
-                                                                })()}
-                                                                <button
-                                                                    onClick={() => setCurrentPage(prev => Math.min(Math.ceil(project.tasks.length / itemsPerPage), prev + 1))}
-                                                                    disabled={currentPage === Math.max(1, Math.ceil(project.tasks.length / itemsPerPage))}
-                                                                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                                                >
-                                                                    <ChevronRight className="w-4 h-4" />
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    )}
+                                                    <Pagination
+                                                        currentPage={Math.max(0, currentPage - 1)}
+                                                        totalItems={project.tasks.length}
+                                                        pageSize={itemsPerPage}
+                                                        onPageChange={(page) => setCurrentPage(page + 1)}
+                                                        label="Tasks"
+                                                    />
                                                 </div>
                                             )}
                                         </div>
@@ -1934,78 +1822,13 @@ const TaskManagementPage = () => {
                                                 </tbody>
                                             </table>
                                         </div>
-                                        {taskRequests.length > 0 && (
-                                            <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white font-inter rounded-b-2xl mt-auto">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                                                    <select
-                                                        value={itemsPerPage}
-                                                        onChange={(e) => { setItemsPerPage(Number(e.target.value)); setTaskReqCurrentPage(1); }}
-                                                        className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-primary bg-white shadow-sm"
-                                                    >
-                                                        <option value={10}>10</option>
-                                                        <option value={20}>20</option>
-                                                        <option value={50}>50</option>
-                                                        <option value={100}>100</option>
-                                                    </select>
-                                                </div>
-                                                <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                                                    Showing {(taskReqCurrentPage - 1) * itemsPerPage + 1} - {Math.min(taskReqCurrentPage * itemsPerPage, taskRequests.length)} of {taskRequests.length} records
-                                                </div>
-                                                <div className="flex items-center gap-1.5">
-                                                    <button
-                                                        onClick={() => setTaskReqCurrentPage(prev => Math.max(1, prev - 1))}
-                                                        disabled={taskReqCurrentPage === 1}
-                                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                                    >
-                                                        <ChevronLeft className="w-4 h-4" />
-                                                    </button>
-                                                    {(() => {
-                                                        const totalItems = taskRequests.length;
-                                                        const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
-                                                        const pages = [];
-                                                        if (totalPages <= 5) {
-                                                            for (let i = 1; i <= totalPages; i++) pages.push(i);
-                                                        } else {
-                                                            if (taskReqCurrentPage <= 3) {
-                                                                pages.push(1, 2, 3, 4, '...', totalPages);
-                                                            } else if (taskReqCurrentPage >= totalPages - 2) {
-                                                                pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-                                                            } else {
-                                                                pages.push(1, '...', taskReqCurrentPage - 1, taskReqCurrentPage, taskReqCurrentPage + 1, '...', totalPages);
-                                                            }
-                                                        }
-                                                        return pages.map((page, index) => {
-                                                            if (page === '...') return <span key={`ellipsis-${index}`} className="text-slate-400 mx-1 text-[11px] font-medium tracking-widest">...</span>;
-                                                            const pageNum = page as number;
-                                                            const isActive = taskReqCurrentPage === pageNum;
-                                                            return (
-                                                                <button
-                                                                    key={`page-${pageNum}`}
-                                                                    onClick={() => setTaskReqCurrentPage(pageNum)}
-                                                                    className={`w-7 h-7 rounded-lg text-[11px] font-bold transition-all shadow-sm flex items-center justify-center ${isActive
-                                                                        ? 'bg-primary text-white border border-primary shadow-primary/20'
-                                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300'
-                                                                        }`}
-                                                                >
-                                                                    {pageNum}
-                                                                </button>
-                                                            );
-                                                        });
-                                                    })()}
-                                                    <button
-                                                        onClick={() => {
-                                                            const maxPage = Math.ceil(taskRequests.length / itemsPerPage);
-                                                            setTaskReqCurrentPage(prev => Math.min(maxPage, prev + 1));
-                                                        }}
-                                                        disabled={taskReqCurrentPage === Math.max(1, Math.ceil(taskRequests.length / itemsPerPage))}
-                                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                                                    >
-                                                        <ChevronRight className="w-4 h-4" />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
+                                        <Pagination
+                                            currentPage={Math.max(0, taskReqCurrentPage - 1)}
+                                            totalItems={taskRequests.length}
+                                            pageSize={itemsPerPage}
+                                            onPageChange={(page) => setTaskReqCurrentPage(page + 1)}
+                                            label="Task Requests"
+                                        />
                                     </div>
                                 ) : (
                                     <div className="flex flex-col items-center justify-center py-20 text-center">

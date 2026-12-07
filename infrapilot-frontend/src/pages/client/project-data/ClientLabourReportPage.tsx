@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../../components/common/Navbar";
+import Pagination from "../../../components/common/Pagination";
 import { reportService } from "../../../services/reportService";
 import { projectService } from "../../../services/projectService";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
@@ -25,6 +26,8 @@ const ClientLabourReportPage = () => {
   const [projectData, setProjectData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 10;
   const navigate = useNavigate();
   const { projectId } = useClientProjectId();
 
@@ -73,6 +76,9 @@ const ClientLabourReportPage = () => {
       setExportingExcel(false);
     }
   };
+
+  const labourSummaryList = labourData?.labour_summary || [];
+  const pagedSummary = labourSummaryList.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   return (
     <>
@@ -151,7 +157,7 @@ const ClientLabourReportPage = () => {
             </div>
 
             {/* Manpower Distribution Chart / Table */}
-            <div className="bg-white rounded-3xl p-10 border border-slate-100">
+            <div className="bg-white rounded-3xl p-10 border border-slate-100 overflow-hidden">
               <div className="flex justify-between items-center mb-10">
                 <div>
                   <h3 className="text-xl font-black text-slate-800 tracking-tight">Deployment Statistics</h3>
@@ -170,7 +176,7 @@ const ClientLabourReportPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {labourData?.labour_summary?.map((item: any, idx: number) => (
+                    {pagedSummary.map((item: any, idx: number) => (
                       <tr key={idx} className="border-b border-slate-50/50 group hover:bg-slate-50/50 transition-all">
                         <td className="py-6 px-4">
                           <div className="flex items-center gap-3">
@@ -201,6 +207,15 @@ const ClientLabourReportPage = () => {
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="mt-6 -mx-10 -mb-10">
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={labourSummaryList.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setCurrentPage}
+                  label="categories"
+                />
               </div>
             </div>
 

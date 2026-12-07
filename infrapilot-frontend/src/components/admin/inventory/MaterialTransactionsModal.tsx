@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Modal from "../../common/Modal";
+import Pagination from "../../common/Pagination";
 import { formatCurrency } from "../../../utils/currencyUtils";
 import { materialService } from "../../../services/materialService";
 import { workProgressService } from "../../../services/workProgressService";
@@ -27,9 +28,15 @@ export default function MaterialTransactionsModal({
     const [tasks, setTasks] = useState<any[]>([]);
     const [boqItems, setBoqItems] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(false);
-    const [limit] = useState(50);
+    const [limit] = useState(200);
     const [offset] = useState(0);
+    const [currentPage, setCurrentPage] = useState(0);
+    const PAGE_SIZE = 10;
     const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        setCurrentPage(0);
+    }, [isOpen, material?.id]);
 
     useEffect(() => {
         if (!isOpen || !material) return;
@@ -59,8 +66,26 @@ export default function MaterialTransactionsModal({
 
     if (!isOpen || !material) return null;
 
+    const totalPages = Math.max(1, Math.ceil(transactions.length / PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages - 1);
+    const pagedTransactions = transactions.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Material Transactions" maxWidth="max-w-[95vw]">
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Material Transactions"
+            maxWidth="max-w-[95vw]"
+            footer={
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors"
+                >
+                    Close
+                </button>
+            }
+        >
             <div className="p-6">
                 <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 flex justify-between items-center mb-6">
                     <div>
@@ -94,7 +119,7 @@ export default function MaterialTransactionsModal({
                             ) : transactions.length === 0 ? (
                                 <tr><td colSpan={7} className="p-12 text-center text-slate-500 font-medium">No transactions found for this material.</td></tr>
                             ) : (
-                                transactions.map((log) => {
+                                pagedTransactions.map((log) => {
                                     const projName = projectsList?.find((p) => p.id === log.project_id)?.name || `ID #${log.project_id}`;
                                     const taskName = tasks?.find((t) => t.id === log.task_id)?.name || (log.task_id ? `ID #${log.task_id}` : "N/A");
                                     const boqName = boqItems?.find((b) => b.id === log.boq_item_id)?.item_description || (log.boq_item_id ? `ID #${log.boq_item_id}` : "Unlinked");
@@ -136,6 +161,17 @@ export default function MaterialTransactionsModal({
                         </tbody>
                     </table>
                 </div>
+                {!isLoading && (
+                    <div className="mt-4 border border-slate-100 rounded-xl overflow-hidden">
+                        <Pagination
+                            currentPage={safePage}
+                            totalItems={transactions.length}
+                            pageSize={PAGE_SIZE}
+                            onPageChange={setCurrentPage}
+                            label="Transactions"
+                        />
+                    </div>
+                )}
             </div>
         </Modal>
     );

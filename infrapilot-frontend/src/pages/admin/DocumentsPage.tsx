@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import {
   Eye, Download, Trash2, Folder, FileText,
   ChevronRight, Search, Filter, FileImage,
@@ -599,7 +600,6 @@ const DocumentsPage = () => {
     }).length;
   }, [documents, mainTab]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredDocuments.length / PAGE_SIZE));
   const pagedDocuments = filteredDocuments.slice(
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE
@@ -921,67 +921,15 @@ const DocumentsPage = () => {
           </div>
 
           {/* Pagination */}
-          <div className="p-4 border-t border-slate-100 bg-slate-50/30 flex items-center justify-between flex-wrap gap-3">
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-              Showing {filteredDocuments.length > 0 ? currentPage * PAGE_SIZE + 1 : 0}–{Math.min((currentPage + 1) * PAGE_SIZE, filteredDocuments.length)} of {filteredDocuments.length} records
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setCurrentPage(0)}
-                disabled={currentPage === 0}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-[10px] font-bold"
-                title="First Page"
-              >
-                «
-              </button>
-              <button
-                onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                disabled={currentPage === 0}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-
-              {Array.from({ length: totalPages }, (_, i) => i)
-                .filter(i => Math.abs(i - currentPage) <= 1 || i === 0 || i === totalPages - 1)
-                .map((i, idx, arr) => (
-                  <div key={i} className="flex items-center">
-                    {idx > 0 && arr[idx - 1] !== i - 1 && (
-                      <span className="px-1 text-slate-400 text-[10px]">...</span>
-                    )}
-                    <button
-                      onClick={() => setCurrentPage(i)}
-                      className={`w-8 h-8 flex items-center justify-center rounded-lg border text-xs font-bold transition-all ${i === currentPage
-                        ? "border-slate-200 text-slate-700 bg-white font-inter"
-                        : "border-slate-200 text-slate-500 hover:bg-slate-50"
-                        }`}
-                    >
-                      {i + 1}
-                    </button>
-                  </div>
-                ))}
-
-              <button
-                onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
-                disabled={currentPage >= totalPages - 1}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-              <button
-                onClick={() => setCurrentPage(totalPages - 1)}
-                disabled={currentPage >= totalPages - 1}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-[10px] font-bold"
-                title="Last Page"
-              >
-                »
-              </button>
-            </div>
-          </div>
+          {!isLoading && (
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredDocuments.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              label="Records"
+            />
+          )}
 
           {documents.length === 0 && !isLoading && (
             <div className="p-20 text-center">

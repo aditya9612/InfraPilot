@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useLocation } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
+import Pagination from '../../components/common/Pagination';
 import { useAuth } from '../../context/AuthContext';
 import { 
     Upload, 
@@ -22,8 +23,6 @@ import {
     CheckCircle2,
     AlertCircle,
     RefreshCw,
-    ChevronLeft,
-    ChevronRight,
     Check,
     FolderKanban,
     Timer,
@@ -394,7 +393,7 @@ const WorkUpdatesPage: React.FC = () => {
     const [historyStatusFilter, setHistoryStatusFilter] = useState('ALL');
     const [historyDateFilter, setHistoryDateFilter] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(8);
+    const [pageSize] = useState(8);
     const [isHistoryRefreshing, setIsHistoryRefreshing] = useState(false);
 
     // Modal States
@@ -724,7 +723,6 @@ const WorkUpdatesPage: React.FC = () => {
     }, [allHistoryUpdates, historySearch, historyStatusFilter, historyDateFilter]);
 
     // Pagination calculations
-    const totalHistoryPages = Math.ceil(filteredHistory.length / pageSize) || 1;
     const paginatedHistory = useMemo(() => {
         const start = (currentPage - 1) * pageSize;
         return filteredHistory.slice(start, start + pageSize);
@@ -1743,70 +1741,13 @@ const WorkUpdatesPage: React.FC = () => {
                     </div>
 
                     {/* Pagination Footer */}
-                    <div className="p-5 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-4 text-xs font-semibold text-slate-500 bg-white">
-                        <div className="flex items-center gap-2">
-                            <span>Showing {filteredHistory.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to {Math.min(currentPage * pageSize, filteredHistory.length)} of {filteredHistory.length} entries</span>
-                            <span className="text-slate-300">|</span>
-                            <div className="flex items-center gap-1.5">
-                                <span>Rows per page:</span>
-                                <select
-                                    value={pageSize}
-                                    onChange={(e) => {
-                                        setPageSize(Number(e.target.value));
-                                        setCurrentPage(1);
-                                    }}
-                                    className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-slate-700 font-bold focus:outline-none cursor-pointer"
-                                >
-                                    <option value={5}>5</option>
-                                    <option value={8}>8</option>
-                                    <option value={15}>15</option>
-                                    <option value={25}>25</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                disabled={currentPage <= 1}
-                                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 font-bold text-slate-700 cursor-pointer"
-                            >
-                                <ChevronLeft className="w-4 h-4" />
-                                <span>Previous</span>
-                            </button>
-                            
-                            <div className="flex items-center gap-1 px-1">
-                                {Array.from({ length: totalHistoryPages }, (_, idx) => idx + 1)
-                                    .filter(p => p === 1 || p === totalHistoryPages || (p >= currentPage - 1 && p <= currentPage + 1))
-                                    .map((pageNum, idx, arr) => (
-                                        <React.Fragment key={pageNum}>
-                                            {idx > 0 && arr[idx - 1] !== pageNum - 1 && (
-                                                <span className="px-1 text-slate-400">...</span>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() => setCurrentPage(pageNum)}
-                                                className={`w-8 h-8 rounded-lg font-bold text-xs transition-all cursor-pointer ${currentPage === pageNum ? 'bg-blue-600 text-white shadow-sm' : 'border border-slate-200 hover:bg-slate-50 text-slate-700'}`}
-                                            >
-                                                {pageNum}
-                                            </button>
-                                        </React.Fragment>
-                                    ))
-                                }
-                            </div>
-
-                            <button
-                                type="button"
-                                disabled={currentPage >= totalHistoryPages}
-                                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalHistoryPages))}
-                                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 font-bold text-slate-700 cursor-pointer"
-                            >
-                                <span>Next</span>
-                                <ChevronRight className="w-4 h-4" />
-                            </button>
-                        </div>
-                    </div>
+                    <Pagination
+                        currentPage={Math.max(0, currentPage - 1)}
+                        totalItems={filteredHistory.length}
+                        pageSize={pageSize}
+                        onPageChange={(page) => setCurrentPage(page + 1)}
+                        label="entries"
+                    />
 
                 </div>
 

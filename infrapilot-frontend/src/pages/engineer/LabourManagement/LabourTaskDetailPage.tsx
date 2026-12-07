@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Navbar from '../../../components/common/Navbar';
 import PageTransition from '../../../components/common/PageTransition';
 import Modal from '../../../components/common/Modal';
+import Pagination from '../../../components/common/Pagination';
 import {
     Filter, Search, Eye, Calendar, User,
     CheckCircle, Clock, AlertCircle, XCircle, List,
@@ -327,12 +328,21 @@ const LabourTaskDetailPage = () => {
         setTasks(prev => prev.filter(t => t.id !== taskId));
     };
 
+    const [taskPage, setTaskPage] = useState(0);
+    const TASK_PAGE_SIZE = 10;
+
+    useEffect(() => {
+        setTaskPage(0);
+    }, [searchTerm, statusFilter]);
+
     const filteredTasks = tasks.filter(task => {
         const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
             task.subtitle.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesStatus = statusFilter === "All Status" || task.status === statusFilter;
         return matchesSearch && matchesStatus;
     });
+
+    const paginatedTasks = filteredTasks.slice(taskPage * TASK_PAGE_SIZE, (taskPage + 1) * TASK_PAGE_SIZE);
 
     // Stat counts
     const totalTasks = tasks.length;
@@ -546,7 +556,7 @@ const LabourTaskDetailPage = () => {
                                             <tbody>
                                                 {filteredTasks.length === 0 ? (
                                                     <tr><td colSpan={10} className="p-8 text-center text-slate-500 font-medium">No tasks found.</td></tr>
-                                                ) : filteredTasks.map((task) => (
+                                                ) : paginatedTasks.map((task) => (
                                                     <tr key={task.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
                                                         <td className="p-4 whitespace-nowrap text-xs text-slate-800">{task._raw?.projectName || `Project ${task._raw?.project_id || '92'}`}</td>
                                                         <td className="p-4 whitespace-nowrap text-xs font-bold text-slate-800">{task._raw?.title ?? 'null'}</td>
@@ -645,7 +655,7 @@ const LabourTaskDetailPage = () => {
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                                         {filteredTasks.length === 0 ? (
                                             <div className="col-span-full p-8 text-center text-slate-500 font-medium bg-white rounded-xl border border-slate-200">No tasks found.</div>
-                                        ) : filteredTasks.map((task) => (
+                                        ) : paginatedTasks.map((task) => (
                                             <div key={task.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 hover:shadow-md transition-shadow flex flex-col">
                                                 <div className="flex justify-between items-start mb-4">
                                                     <div>
@@ -736,6 +746,13 @@ const LabourTaskDetailPage = () => {
                                     </div>
                                 )}
                             </div>
+                            <Pagination
+                                currentPage={taskPage}
+                                totalItems={filteredTasks.length}
+                                pageSize={TASK_PAGE_SIZE}
+                                onPageChange={setTaskPage}
+                                label="Tasks"
+                            />
                         </div>
                     </>
                 ) : (

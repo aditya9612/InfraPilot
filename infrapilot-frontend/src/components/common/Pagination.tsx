@@ -14,19 +14,19 @@ const Pagination: React.FC<PaginationProps> = ({ currentPage, totalItems, pageSi
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
     React.useEffect(() => {
-        if (currentPage > 0 && currentPage >= totalPages) {
+        if (totalItems > 0 && currentPage > 0 && currentPage >= totalPages) {
             onPageChange(totalPages - 1);
         }
-    }, [currentPage, totalPages, onPageChange]);
+    }, [currentPage, totalPages, totalItems, onPageChange]);
 
     if (totalItems === 0) return null;
 
     return (
-        <div className="p-4 border-t border-slate-50 bg-slate-50/30 flex items-center justify-between">
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest hidden sm:block">
+        <div className="px-4 sm:px-6 py-4 border-t border-slate-100 bg-slate-50/40 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider whitespace-normal">
                 Showing {Math.min(currentPage * pageSize + 1, totalItems)}–{Math.min((currentPage + 1) * pageSize, totalItems)} of {totalItems} {label}
             </p>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                 <button
                     onClick={() => onPageChange(0)}
                     disabled={currentPage === 0}

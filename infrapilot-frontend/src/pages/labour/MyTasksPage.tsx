@@ -2,15 +2,14 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import PageTransition from '../../components/common/PageTransition';
+import Pagination from '../../components/common/Pagination';
 import {
     Search, Calendar,
     CheckCircle, Clock, XCircle, List, Grid,
     Eye,
     Play,
     Pause,
-    Volume2,
-    ChevronLeft,
-    ChevronRight
+    Volume2
 } from 'lucide-react';
 import { projectService } from '../../services/projectService';
 import { userService } from '../../services/userService';
@@ -736,55 +735,13 @@ const MyTasksPage: React.FC = () => {
                     </div>
 
                     {/* Pagination Bar */}
-                    <div className="p-6 border-t border-slate-50 bg-slate-50/20 flex flex-col sm:flex-row items-center justify-between gap-4">
-                        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                            SHOWING <span className="text-slate-900">{Math.min((currentPage - 1) * pageSize + 1, totalTasks)}</span> TO{' '}
-                            <span className="text-slate-900">{Math.min(currentPage * pageSize, totalTasks)}</span> OF{' '}
-                            <span className="text-slate-900">{totalTasks}</span> TASKS
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                disabled={currentPage === 1}
-                                className={`p-2 rounded-xl border transition-all ${currentPage === 1 ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed' : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-400 hover:text-indigo-600 shadow-sm'}`}
-                            >
-                                <ChevronLeft className="w-4 h-4" />
-                            </button>
-
-                            <div className="flex items-center gap-1 mx-2">
-                                {Array.from({ length: Math.ceil(totalTasks / pageSize) }, (_, i) => {
-                                    const pageNum = i + 1;
-                                    // Only show 5 pages around the current page if there are many pages
-                                    const totalPages = Math.ceil(totalTasks / pageSize);
-                                    if (totalPages > 7) {
-                                        if (pageNum !== 1 && pageNum !== totalPages && Math.abs(pageNum - currentPage) > 1) {
-                                            if (pageNum === 2 || pageNum === totalPages - 1) return <span key={pageNum} className="text-slate-300 px-1">.</span>;
-                                            return null;
-                                        }
-                                    }
-
-                                    return (
-                                        <button
-                                            key={pageNum}
-                                            onClick={() => setCurrentPage(pageNum)}
-                                            className={`w-9 h-9 rounded-xl flex items-center justify-center text-[10px] font-black transition-all ${currentPage === pageNum ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100' : 'bg-white text-slate-400 border border-slate-100 hover:border-slate-300 hover:text-slate-600'}`}
-                                        >
-                                            {pageNum}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-
-                            <button
-                                onClick={() => setCurrentPage(prev => Math.min(Math.ceil(totalTasks / pageSize), prev + 1))}
-                                disabled={currentPage >= Math.ceil(totalTasks / pageSize)}
-                                className={`p-2 rounded-xl border transition-all ${currentPage >= Math.ceil(totalTasks / pageSize) ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed' : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-400 hover:text-indigo-600 shadow-sm'}`}
-                            >
-                                <ChevronRight className="w-4 h-4" />
-                            </button>
-                        </div>
-                    </div>
+                    <Pagination
+                        currentPage={Math.max(0, currentPage - 1)}
+                        totalItems={totalTasks}
+                        pageSize={pageSize}
+                        onPageChange={(page) => setCurrentPage(page + 1)}
+                        label="tasks"
+                    />
                 </div>
             </PageTransition>
 

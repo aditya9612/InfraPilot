@@ -6,6 +6,7 @@ import Modal from "../../components/common/Modal";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
+import Pagination from "../../components/common/Pagination";
 import ApprovalDetailsModal from "../../components/dashboard/ApprovalDetailsModal";
 import { useProject } from "../../context/ProjectContext";
 import type { ApprovalItem } from "../../services/approvalService";
@@ -506,60 +507,14 @@ const ApprovalsPage = () => {
                         </table>
                     </div>
                     {/* Pagination Controls */}
-                    {filteredApprovals.length > 0 && (
-                        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-50">
-                            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                                Showing {filteredApprovals.length > 0 ? currentPage * ITEMS_PER_PAGE + 1 : 0}–{Math.min((currentPage + 1) * ITEMS_PER_PAGE, filteredApprovals.length)} of {filteredApprovals.length} Approvals
-                            </span>
-                            <div className="flex gap-1">
-                                <button
-                                    onClick={() => setCurrentPage(p => Math.max(0, p - 1))}
-                                    disabled={currentPage === 0}
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                                >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
-                                    </svg>
-                                </button>
-                                {Array.from({ length: Math.ceil(filteredApprovals.length / ITEMS_PER_PAGE) }).map((_, i) => {
-                                    // Show first, last, current, and adjacent pages
-                                    const totalPages = Math.ceil(filteredApprovals.length / ITEMS_PER_PAGE);
-                                    if (
-                                        i === 0 ||
-                                        i === totalPages - 1 ||
-                                        (i >= currentPage - 1 && i <= currentPage + 1)
-                                    ) {
-                                        return (
-                                            <button
-                                                key={i}
-                                                onClick={() => setCurrentPage(i)}
-                                                className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold transition-all ${currentPage === i
-                                                    ? "bg-primary text-white shadow-sm shadow-primary/20"
-                                                    : "text-slate-500 hover:bg-slate-100"
-                                                    }`}
-                                            >
-                                                {i + 1}
-                                            </button>
-                                        );
-                                    } else if (
-                                        i === currentPage - 2 ||
-                                        i === currentPage + 2
-                                    ) {
-                                        return <span key={i} className="text-slate-400 font-bold px-1">...</span>;
-                                    }
-                                    return null;
-                                })}
-                                <button
-                                    onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredApprovals.length / ITEMS_PER_PAGE) - 1, p + 1))}
-                                    disabled={currentPage >= Math.ceil(filteredApprovals.length / ITEMS_PER_PAGE) - 1}
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                                >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
+                    {!isLoading && (
+                        <Pagination
+                            currentPage={currentPage}
+                            totalItems={filteredApprovals.length}
+                            pageSize={ITEMS_PER_PAGE}
+                            onPageChange={setCurrentPage}
+                            label="Approvals"
+                        />
                     )}
                 </div>
             </PageTransition>

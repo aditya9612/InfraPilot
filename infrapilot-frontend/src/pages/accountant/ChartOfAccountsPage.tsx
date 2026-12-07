@@ -9,7 +9,8 @@ import ViewAccountModal from "../../components/forms/accounting/ViewAccountModal
 import toast from "react-hot-toast";
 import { accountingService } from "../../services/accountingService";
 import type { ChartAccount, AccountType } from "../../types/accounting";
-import { ChevronLeft, ChevronRight, Eye, BookOpen, Pencil, Trash2 } from "lucide-react";
+import { Eye, BookOpen, Pencil, Trash2 } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 
 
 
@@ -370,29 +371,13 @@ const ChartOfAccountsPage = () => {
             </div>
             
             {/* Pagination Controls for Hierarchy */}
-            {totalHierarchyItems > 0 && (
-              <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 mt-auto">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                  {Math.min((hierarchyPage - 1) * hierarchyItemsPerPage + 1, totalHierarchyItems)}–{Math.min(hierarchyPage * hierarchyItemsPerPage, totalHierarchyItems)} of {totalHierarchyItems}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button 
-                    onClick={() => setHierarchyPage(p => Math.max(1, p - 1))}
-                    disabled={hierarchyPage === 1}
-                    className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button 
-                    onClick={() => setHierarchyPage(p => Math.min(Math.ceil(totalHierarchyItems / hierarchyItemsPerPage), p + 1))}
-                    disabled={hierarchyPage >= Math.ceil(totalHierarchyItems / hierarchyItemsPerPage)}
-                    className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-colors"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
+            <Pagination
+              currentPage={Math.max(0, hierarchyPage - 1)}
+              totalItems={totalHierarchyItems}
+              pageSize={hierarchyItemsPerPage}
+              onPageChange={(page) => setHierarchyPage(page + 1)}
+              label="Groups"
+            />
           </div>
 
           {/* Right Side: Account Details Table */}
@@ -486,30 +471,13 @@ const ChartOfAccountsPage = () => {
             </div>
 
             {/* Pagination Controls for Table */}
-            {totalTableItems > 0 && (
-              <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
-                <div className="text-[11px] font-bold text-slate-500">
-                  Showing {Math.min((tablePage - 1) * tableItemsPerPage + 1, totalTableItems)} to {Math.min(tablePage * tableItemsPerPage, totalTableItems)} of {totalTableItems} entries
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setTablePage(p => Math.max(1, p - 1))}
-                    disabled={tablePage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-white hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-colors bg-slate-50"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs font-bold text-slate-700 w-8 text-center">{tablePage}</span>
-                  <button
-                    onClick={() => setTablePage(p => Math.min(Math.ceil(totalTableItems / tableItemsPerPage), p + 1))}
-                    disabled={tablePage >= Math.ceil(totalTableItems / tableItemsPerPage)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-white hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-colors bg-slate-50"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
+            <Pagination
+              currentPage={Math.max(0, tablePage - 1)}
+              totalItems={totalTableItems}
+              pageSize={tableItemsPerPage}
+              onPageChange={(page) => setTablePage(page + 1)}
+              label="Accounts"
+            />
           </div>
         </div>
       </PageTransition>

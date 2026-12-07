@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Navbar from '../../../components/common/Navbar';
 import PageTransition from '../../../components/common/PageTransition';
 import Modal from '../../../components/common/Modal';
+import Pagination from '../../../components/common/Pagination';
 import {
     MapPin,
     Search,
@@ -202,6 +203,12 @@ const LabourAttendancePage: React.FC = () => {
     const [selectedLabourIds, setSelectedLabourIds] = useState<any[]>([]);
     const [dashboardStats, setDashboardStats] = useState({ total_labour: 0, present: 0 });
     const [contractorMap] = useState<Record<number, string>>(LOCAL_CONTRACTOR_MAP);
+    const [attPage, setAttPage] = useState(0);
+    const ATT_PAGE_SIZE = 10;
+
+    useEffect(() => {
+        setAttPage(0);
+    }, [empSearch, empStatusFilter, empDurationFilter, contextProjectId]);
 
     const getActiveProjectId = () => {
         return contextProjectId || 0;
@@ -551,6 +558,8 @@ const LabourAttendancePage: React.FC = () => {
         return true;
     });
 
+    const paginatedLabourAttendances = filteredLabourAttendances.slice(attPage * ATT_PAGE_SIZE, (attPage + 1) * ATT_PAGE_SIZE);
+
     const selectedLabours = filteredLabourAttendances.filter(lab => selectedLabourIds.includes(lab.labour_id || lab.id));
     const allCheckedOut = selectedLabours.length > 0 && selectedLabours.every(lab => lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--");
     const hasUncheckedIn = selectedLabours.length > 0 && selectedLabours.some(lab => !lab.in_time || lab.in_time === "--:--");
@@ -742,7 +751,7 @@ const LabourAttendancePage: React.FC = () => {
                                         </td>
                                     </tr>
                                 ) : (
-                                    filteredLabourAttendances.map((lab, index) => (
+                                    paginatedLabourAttendances.map((lab, index) => (
                                         <tr key={index} className={`hover:bg-slate-50/50 transition-colors ${selectedLabourIds.includes(lab.id || lab.labour_id) ? 'bg-primary/5' : ''}`}>
                                             <td className="px-6 py-4 w-12">
                                                 {!(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--") && (
@@ -889,6 +898,13 @@ const LabourAttendancePage: React.FC = () => {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination
+                        currentPage={attPage}
+                        totalItems={filteredLabourAttendances.length}
+                        pageSize={ATT_PAGE_SIZE}
+                        onPageChange={setAttPage}
+                        label="Records"
+                    />
                 </div>
             </PageTransition>
 

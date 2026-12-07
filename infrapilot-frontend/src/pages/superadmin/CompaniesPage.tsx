@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { Search, Plus, Edit2, Trash2, ShieldOff, Loader2, Filter, RotateCcw, ChevronLeft, ChevronRight, AlertTriangle, X, Eye, ShieldCheck, Ban } from "lucide-react";
+import { Search, Plus, Edit2, Trash2, ShieldOff, Loader2, Filter, RotateCcw, AlertTriangle, X, Eye, ShieldCheck, Ban } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { superadminService } from '../../api/superadmin';
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 
 const CompaniesPage = () => {
   const queryClient = useQueryClient();
@@ -27,11 +28,11 @@ const CompaniesPage = () => {
   const [subscriptionFilter, setSubscriptionFilter] = useState("All");
   
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [itemsPerPage] = useState(20);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, isActiveFilter, subscriptionFilter, itemsPerPage]);
+  }, [search, isActiveFilter, subscriptionFilter]);
 
   const { data: response, isLoading, isError, error } = useQuery({
     queryKey: ['superadmin_companies', { search, isActiveFilter, subscriptionFilter, currentPage, itemsPerPage }],
@@ -377,82 +378,13 @@ const CompaniesPage = () => {
 
               {/* Pagination */}
               {!isLoading && companies.length > 0 && response && (
-                <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 sticky left-0 font-inter rounded-b-2xl">
-                  {/* Left: Items per page */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-slate-500">Records per page:</span>
-                    <select
-                      value={itemsPerPage}
-                      onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                      className="border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 px-2 py-1 outline-none focus:border-blue-600 bg-white shadow-sm"
-                    >
-                      <option value={10}>10</option>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                  </div>
-
-                  {/* Center: Showing info */}
-                  <div className="text-[11px] font-medium text-slate-500 hidden md:block">
-                    Showing {(response.page - 1) * response.size + 1} - {Math.min(response.page * response.size, response.total)} of {response.total} records
-                  </div>
-
-                  {/* Right: Pagination */}
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      disabled={currentPage === 1}
-                      className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-
-                    {(() => {
-                      const totalPages = response.pages || Math.ceil(response.total / response.size) || 1;
-                      let pages = [];
-                      
-                      if (totalPages <= 5) {
-                        pages = Array.from({ length: totalPages }, (_, i) => i + 1);
-                      } else {
-                        if (currentPage <= 3) {
-                          pages = [1, 2, 3, 4, '...', totalPages];
-                        } else if (currentPage >= totalPages - 2) {
-                          pages = [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
-                        } else {
-                          pages = [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
-                        }
-                      }
-
-                      return pages.map((page, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => typeof page === 'number' && setCurrentPage(page)}
-                          disabled={typeof page !== 'number'}
-                          className={`
-                            min-w-[28px] h-7 rounded-lg text-[11px] font-bold transition-all shadow-sm flex items-center justify-center
-                            ${page === currentPage
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-blue-600/20'
-                              : page === '...'
-                                ? 'bg-transparent border-transparent text-slate-400 cursor-default shadow-none'
-                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600 hover:border-slate-300'}
-                            ${typeof page === 'number' ? 'border' : ''}
-                          `}
-                        >
-                          {page}
-                        </button>
-                      ));
-                    })()}
-
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.min(response.pages, prev + 1))}
-                      disabled={currentPage >= (response.pages || 1)}
-                      className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors bg-white shadow-sm"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
+                <Pagination
+                  currentPage={Math.max(0, currentPage - 1)}
+                  totalItems={response.total ?? companies.length}
+                  pageSize={itemsPerPage}
+                  onPageChange={(page) => setCurrentPage(page + 1)}
+                  label="companies"
+                />
               )}
             </div>
           </div>

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
+import Pagination from "../../components/common/Pagination";
 import {
     Camera, Package, Wind, Droplets,
     Thermometer, Users, ChevronLeft, Calendar,
@@ -691,7 +692,6 @@ const EngineerProfilePage: React.FC = () => {
                             })()}
 
                             {mirrorFilter === "materials" && (() => {
-                                const totalMatPages = Math.ceil(materialLogs.length / MATERIAL_PAGE_SIZE);
                                 const pagedMats = materialLogs.slice(materialPage * MATERIAL_PAGE_SIZE, (materialPage + 1) * MATERIAL_PAGE_SIZE);
                                 return (
                                     <div className="flex flex-col h-full">
@@ -724,28 +724,20 @@ const EngineerProfilePage: React.FC = () => {
                                             )}
                                         </div>
                                         {/* Always-visible pagination footer */}
-                                        {totalMatPages > 1 && (
-                                            <div className="shrink-0 pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{materialPage * MATERIAL_PAGE_SIZE + 1}–{Math.min((materialPage + 1) * MATERIAL_PAGE_SIZE, materialLogs.length)} of {materialLogs.length} logs</p>
-                                                <div className="flex items-center gap-1.5">
-                                                    <button onClick={() => setMaterialPage(p => Math.max(0, p - 1))} disabled={materialPage === 0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed">
-                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                                                    </button>
-                                                    {Array.from({ length: totalMatPages }, (_, i) => i).slice(Math.max(0, materialPage - 2), Math.min(totalMatPages, materialPage + 3)).map(p => (
-                                                        <button key={p} onClick={() => setMaterialPage(p)} className={`w-7 h-7 flex items-center justify-center rounded-lg text-[11px] font-bold transition-all ${materialPage === p ? "bg-primary text-white shadow-sm" : "border border-slate-200 text-slate-500 hover:bg-slate-50"}`}>{p + 1}</button>
-                                                    ))}
-                                                    <button onClick={() => setMaterialPage(p => Math.min(totalMatPages - 1, p + 1))} disabled={materialPage >= totalMatPages - 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed">
-                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
+                                        <div className="shrink-0 -mx-6 -mb-6 mt-4">
+                                            <Pagination
+                                                currentPage={materialPage}
+                                                totalItems={materialLogs.length}
+                                                pageSize={MATERIAL_PAGE_SIZE}
+                                                onPageChange={setMaterialPage}
+                                                label="Logs"
+                                            />
+                                        </div>
                                     </div>
                                 );
                             })()}
 
                             {mirrorFilter === "dsr" && (() => {
-                                const totalDsrPages = Math.ceil(dsrData.length / DSR_PAGE_SIZE);
                                 const pagedDsrs = dsrData.slice(dsrPage * DSR_PAGE_SIZE, (dsrPage + 1) * DSR_PAGE_SIZE);
                                 return (
                                     <div className="flex flex-col h-full">
@@ -776,22 +768,15 @@ const EngineerProfilePage: React.FC = () => {
                                             )}
                                         </div>
                                         {/* Always-visible pagination footer */}
-                                        {totalDsrPages > 1 && (
-                                            <div className="shrink-0 pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{dsrPage * DSR_PAGE_SIZE + 1}–{Math.min((dsrPage + 1) * DSR_PAGE_SIZE, dsrData.length)} of {dsrData.length} reports</p>
-                                                <div className="flex items-center gap-1.5">
-                                                    <button onClick={() => setDsrPage(p => Math.max(0, p - 1))} disabled={dsrPage === 0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed">
-                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-                                                    </button>
-                                                    {Array.from({ length: totalDsrPages }, (_, i) => i).slice(Math.max(0, dsrPage - 2), Math.min(totalDsrPages, dsrPage + 3)).map(p => (
-                                                        <button key={p} onClick={() => setDsrPage(p)} className={`w-7 h-7 flex items-center justify-center rounded-lg text-[11px] font-bold transition-all ${dsrPage === p ? "bg-primary text-white shadow-sm" : "border border-slate-200 text-slate-500 hover:bg-slate-50"}`}>{p + 1}</button>
-                                                    ))}
-                                                    <button onClick={() => setDsrPage(p => Math.min(totalDsrPages - 1, p + 1))} disabled={dsrPage >= totalDsrPages - 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed">
-                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
+                                        <div className="shrink-0 -mx-6 -mb-6 mt-4">
+                                            <Pagination
+                                                currentPage={dsrPage}
+                                                totalItems={dsrData.length}
+                                                pageSize={DSR_PAGE_SIZE}
+                                                onPageChange={setDsrPage}
+                                                label="Reports"
+                                            />
+                                        </div>
                                     </div>
                                 );
                             })()}

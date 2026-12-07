@@ -6,7 +6,8 @@ import Modal from "../../components/common/Modal";
 import LedgerModal from "../../components/forms/accounting/LedgerModal";
 import toast from "react-hot-toast";
 import { accountingService } from "../../services/accountingService";
-import { ChevronLeft, ChevronRight, BookOpen, Pencil } from "lucide-react";
+import { BookOpen, Pencil } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 
 // --- UI COMPONENTS ---
 
@@ -431,7 +432,7 @@ const BankAccountList = ({ refreshKey }: { refreshKey: number }) => {
   const [ledgerAccount, setLedgerAccount] = useState<any>(null);
   const [ledgerData, setLedgerData] = useState<any[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   const fetchAccounts = async () => {
     setIsLoading(true);
@@ -515,25 +516,14 @@ const BankAccountList = ({ refreshKey }: { refreshKey: number }) => {
           </tbody>
         </table>
       </div>
-      {!isLoading && accounts.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-            <select value={recordsPerPage} onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">Showing {(currentPage - 1) * recordsPerPage + 1} – {Math.min(currentPage * recordsPerPage, accounts.length)} of {accounts.length} records</span>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{currentPage}</span>
-            <button onClick={() => setCurrentPage(p => Math.min(Math.ceil(accounts.length / recordsPerPage), p + 1))} disabled={currentPage === Math.ceil(accounts.length / recordsPerPage)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {!isLoading && (
+        <Pagination
+          currentPage={Math.max(0, currentPage - 1)}
+          totalItems={accounts.length}
+          pageSize={recordsPerPage}
+          onPageChange={(page) => setCurrentPage(page + 1)}
+          label="Bank Accounts"
+        />
       )}
 
       {/* Modals */}
@@ -862,8 +852,8 @@ const BankReconciliationWrapper = ({ initialSubTab }: { initialSubTab?: string }
   const [selectedMatchTxn, setSelectedMatchTxn] = useState<string | number>("");
   const [pendingPage, setPendingPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
-  const [pendingRpp, setPendingRpp] = useState(10);
-  const [historyRpp, setHistoryRpp] = useState(10);
+  const [pendingRpp] = useState(10);
+  const [historyRpp] = useState(10);
 
   const fetchReconData = () => {
     accountingService.getReconciliationDashboard().then(res => setDashboardData(res?.data || res || {})).catch(() => { });
@@ -919,24 +909,13 @@ const BankReconciliationWrapper = ({ initialSubTab }: { initialSubTab?: string }
                   </tbody>
                 </table>
               </div>
-              <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-                  <select value={pendingRpp} onChange={(e) => { setPendingRpp(Number(e.target.value)); setPendingPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                    {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </div>
-                <span className="text-xs text-slate-500 font-semibold">Showing {(pendingPage - 1) * pendingRpp + 1} – {Math.min(pendingPage * pendingRpp, pendingData.length)} of {pendingData.length} records</span>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setPendingPage(p => Math.max(1, p - 1))} disabled={pendingPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50">
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{pendingPage}</span>
-                  <button onClick={() => setPendingPage(p => Math.min(Math.ceil(pendingData.length / pendingRpp), p + 1))} disabled={pendingPage === Math.ceil(pendingData.length / pendingRpp)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50">
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+              <Pagination
+                currentPage={Math.max(0, pendingPage - 1)}
+                totalItems={pendingData.length}
+                pageSize={pendingRpp}
+                onPageChange={(page) => setPendingPage(page + 1)}
+                label="Pending Items"
+              />
             </>
           )}
         </div>
@@ -970,24 +949,13 @@ const BankReconciliationWrapper = ({ initialSubTab }: { initialSubTab?: string }
                   </tbody>
                 </table>
               </div>
-              <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-                  <select value={historyRpp} onChange={(e) => { setHistoryRpp(Number(e.target.value)); setHistoryPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                    {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </div>
-                <span className="text-xs text-slate-500 font-semibold">Showing {(historyPage - 1) * historyRpp + 1} – {Math.min(historyPage * historyRpp, historyData.length)} of {historyData.length} records</span>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setHistoryPage(p => Math.max(1, p - 1))} disabled={historyPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50">
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{historyPage}</span>
-                  <button onClick={() => setHistoryPage(p => Math.min(Math.ceil(historyData.length / historyRpp), p + 1))} disabled={historyPage === Math.ceil(historyData.length / historyRpp)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50">
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+              <Pagination
+                currentPage={Math.max(0, historyPage - 1)}
+                totalItems={historyData.length}
+                pageSize={historyRpp}
+                onPageChange={(page) => setHistoryPage(page + 1)}
+                label="History Records"
+              />
             </>
           )}
         </div>
@@ -1048,7 +1016,7 @@ const BankBookLedgerTable = () => {
   const [data, setData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     setIsLoading(true);
@@ -1061,7 +1029,6 @@ const BankBookLedgerTable = () => {
     });
   }, []);
 
-  const totalPages = Math.ceil(data.length / recordsPerPage);
   const paginatedData = data.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   return (
@@ -1094,25 +1061,14 @@ const BankBookLedgerTable = () => {
           </tbody>
         </table>
       </div>
-      {!isLoading && data.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-            <select value={recordsPerPage} onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">Showing {(currentPage - 1) * recordsPerPage + 1} – {Math.min(currentPage * recordsPerPage, data.length)} of {data.length} records</span>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{currentPage}</span>
-            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || totalPages === 0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {!isLoading && (
+        <Pagination
+          currentPage={Math.max(0, currentPage - 1)}
+          totalItems={data.length}
+          pageSize={recordsPerPage}
+          onPageChange={(page) => setCurrentPage(page + 1)}
+          label="Entries"
+        />
       )}
     </div>
   );
@@ -1145,7 +1101,7 @@ const CashLedgerTable = () => {
   const [data, setData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     setIsLoading(true);
@@ -1158,7 +1114,6 @@ const CashLedgerTable = () => {
     });
   }, []);
 
-  const totalPages = Math.ceil(data.length / recordsPerPage);
   const paginatedData = data.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage);
 
   return (
@@ -1191,25 +1146,14 @@ const CashLedgerTable = () => {
           </tbody>
         </table>
       </div>
-      {!isLoading && data.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-            <select value={recordsPerPage} onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">Showing {(currentPage - 1) * recordsPerPage + 1} – {Math.min(currentPage * recordsPerPage, data.length)} of {data.length} records</span>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{currentPage}</span>
-            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || totalPages === 0} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white hover:text-slate-600 disabled:opacity-50">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {!isLoading && (
+        <Pagination
+          currentPage={Math.max(0, currentPage - 1)}
+          totalItems={data.length}
+          pageSize={recordsPerPage}
+          onPageChange={(page) => setCurrentPage(page + 1)}
+          label="Entries"
+        />
       )}
     </div>
   );

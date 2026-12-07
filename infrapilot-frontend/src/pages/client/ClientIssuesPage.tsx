@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
+import Pagination from "../../components/common/Pagination";
 import { issueService } from "../../services/issueService";
 import { projectService } from "../../services/projectService";
 import { useClientProjectId } from "../../hooks/useClientProjectId";
-import { Search, Plus, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, FileSpreadsheet, AlertCircle } from "lucide-react";
+import { Search, Plus, ChevronDown, Download, FileText, FileSpreadsheet, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
 const ClientIssuesPage = () => {
@@ -40,7 +41,7 @@ const ClientIssuesPage = () => {
   });
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
   const [projectName, setProjectName] = useState("Loading...");
   const [projectMembers, setProjectMembers] = useState<any[]>([]);
 
@@ -273,7 +274,6 @@ const ClientIssuesPage = () => {
     resolved: issues.filter(i => i.status?.toLowerCase() === 'resolved' || i.status?.toLowerCase() === 'closed').length
   };
 
-  const totalPages = Math.ceil(filteredIssues.length / itemsPerPage);
   const paginatedIssues = filteredIssues.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
@@ -537,58 +537,13 @@ const ClientIssuesPage = () => {
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-10 py-8 border-t border-slate-50 bg-white mt-auto flex items-center justify-between font-inter">
-            <div className="flex items-center gap-3 font-inter">
-              <span className="text-sm font-medium text-slate-500 tracking-tight font-inter">Records per page:</span>
-              <div className="relative font-inter">
-                <select
-                  value={itemsPerPage}
-                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
-                  className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 outline-none appearance-none cursor-pointer pr-10 shadow-sm hover:border-slate-300 transition-all font-inter"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                </select>
-                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none font-inter" />
-              </div>
-            </div>
-
-            <div className="text-sm font-semibold text-slate-400 tracking-tight font-inter">
-              Showing {filteredIssues.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0} - {Math.min(currentPage * itemsPerPage, filteredIssues.length)} of {filteredIssues.length} records
-            </div>
-
-            <div className="flex items-center gap-2 font-inter">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="w-10 h-10 flex items-center justify-center bg-white border border-slate-200 rounded-xl text-slate-400 hover:bg-slate-50 transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-sm active:scale-95 font-inter"
-              >
-                <ChevronLeft className="w-5 h-5 font-inter" />
-              </button>
-
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                <button
-                  key={page}
-                  onClick={() => setCurrentPage(page)}
-                  className={`w-10 h-10 flex items-center justify-center rounded-xl text-sm font-black transition-all font-inter ${currentPage === page
-                    ? "bg-blue-600 text-white shadow-xl shadow-blue-500/20"
-                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 shadow-sm font-inter"
-                    }`}
-                >
-                  {page}
-                </button>
-              ))}
-
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages || totalPages === 0}
-                className="w-10 h-10 flex items-center justify-center bg-white border border-slate-200 rounded-xl text-slate-400 hover:bg-slate-50 transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-sm active:scale-95 font-inter"
-              >
-                <ChevronRight className="w-5 h-5 font-inter" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={filteredIssues.length}
+            pageSize={itemsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="records"
+          />
         </div>
       </div>
 

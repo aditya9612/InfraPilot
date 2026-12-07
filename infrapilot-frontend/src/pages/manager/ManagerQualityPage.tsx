@@ -5,9 +5,10 @@ import PageTransition from "../../components/common/PageTransition";
 import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
 import ConfirmModal from "../../components/common/ConfirmModal";
+import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import { useProject } from "../../context/ProjectContext";
-import { Plus, Search, Eye, Edit2, Trash2, ChevronLeft, ChevronRight, RotateCcw, ChevronDown, Mail, ShieldCheck, Activity, User } from "lucide-react";
+import { Plus, Search, Eye, Edit2, Trash2, RotateCcw, ChevronDown, Mail, ShieldCheck, User } from "lucide-react";
 import ProjectSelector from "../../components/common/ProjectSelector";
 import { qcService } from "../../services/qcService";
 import type { QcItem } from "../../services/qcService";
@@ -36,7 +37,8 @@ const ManagerQualityPage = () => {
     const [filterType, setFilterType] = useState("All");
     const [searchTerm, setSearchTerm] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage] = useState(10);
+    const [breakdownPage, setBreakdownPage] = useState(0);
     const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
     const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Compliance" | "Failed" | "Momentum">("All");
 
@@ -416,6 +418,13 @@ const ManagerQualityPage = () => {
                             <h1 className="text-2xl font-bold text-slate-800 tracking-tight">QC Inspection Ledger</h1>
                             <p className="text-slate-500 text-sm">Historical record of site inspections and material quality audits.</p>
                         </div>
+                        <Pagination
+                            currentPage={breakdownPage}
+                            totalItems={breakdown.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={setBreakdownPage}
+                            label="Protocols"
+                        />
                     </div>
                     <div className="flex flex-col md:flex-row items-end gap-4">
                         <ProjectSelector variant="page" />
@@ -506,7 +515,8 @@ const ManagerQualityPage = () => {
                                         <tr className="bg-slate-100/80 text-slate-700 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                                             <th className="px-6 py-4 font-bold text-slate-700 font-inter">Inspection Type</th>
                                             <th className="px-6 py-4 font-bold text-slate-700 font-inter">Project</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Test Description</th>
+                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Test Type</th>
+                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Remarks</th>
                                             <th className="px-6 py-4 font-bold text-slate-700 font-inter">Status</th>
                                             <th className="px-6 py-4 font-bold text-slate-700 font-inter">Result</th>
                                             <th className="px-6 py-4 font-bold text-slate-700 font-inter">Standard Value</th>
@@ -526,13 +536,12 @@ const ManagerQualityPage = () => {
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4">
-                                                    <div className="flex flex-col max-w-xs">
-                                                        <span className="text-xs font-bold text-slate-700 truncate">{qc.test_type}</span>
-                                                        <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                                                            <Activity className="w-3 h-3" />
-                                                            <span className="truncate">{qc.remarks || "No remarks"}</span>
-                                                        </div>
-                                                    </div>
+                                                    <span className="text-xs font-bold text-slate-700">{qc.test_type || "—"}</span>
+                                                </td>
+                                                <td className="px-6 py-4 max-w-[240px]">
+                                                    <span className="text-xs font-medium text-slate-600 line-clamp-2" title={qc.remarks || ""}>
+                                                        {qc.remarks || "—"}
+                                                    </span>
                                                 </td>
                                                 <td className="px-6 py-4">
                                                     <span className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest border ${statusBadge[qc.status] || "bg-slate-100 text-slate-500"}`}>
@@ -573,7 +582,7 @@ const ManagerQualityPage = () => {
                                             </tr>
                                         )) : (
                                             <tr>
-                                                <td colSpan={8} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
+                                                <td colSpan={9} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
                                                     No quality audits found.
                                                 </td>
                                             </tr>
@@ -584,38 +593,14 @@ const ManagerQualityPage = () => {
                         </div>
 
                         {/* Pagination */}
-                        {!isLoading && filteredList.length > 0 && (
-                            <div className="px-6 py-4 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[11px] font-medium text-slate-500">Per page:</span>
-                                    <select value={itemsPerPage} onChange={e => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
-                                        className="border border-slate-200 rounded-lg text-[11px] px-2 py-1 outline-none bg-white shadow-sm">
-                                        {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                                    </select>
-                                </div>
-                                <p className="text-[11px] text-slate-500">
-                                    {(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredList.length)} of {filteredList.length}
-                                </p>
-                                <div className="flex gap-1.5">
-                                    <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-primary disabled:opacity-50 bg-white shadow-sm">
-                                        <ChevronLeft className="w-4 h-4" />
-                                    </button>
-                                    {Array.from({ length: Math.ceil(filteredList.length / itemsPerPage) }, (_, i) => i + 1).slice(
-                                        Math.max(0, currentPage - 3), Math.min(Math.ceil(filteredList.length / itemsPerPage), currentPage + 2)
-                                    ).map(p => (
-                                        <button key={p} onClick={() => setCurrentPage(p)}
-                                            className={`min-w-[28px] h-[28px] flex items-center justify-center rounded-lg text-[11px] font-bold transition-colors ${currentPage === p ? "bg-primary text-white border border-primary" : "bg-white text-slate-500 border border-slate-200 hover:text-primary shadow-sm"}`}>
-                                            {p}
-                                        </button>
-                                    ))}
-                                    <button onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredList.length / itemsPerPage), p + 1))}
-                                        disabled={currentPage === Math.ceil(filteredList.length / itemsPerPage)}
-                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-primary disabled:opacity-50 bg-white shadow-sm">
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
+                        {!isLoading && (
+                            <Pagination
+                                currentPage={Math.max(0, currentPage - 1)}
+                                totalItems={filteredList.length}
+                                pageSize={itemsPerPage}
+                                onPageChange={(page) => setCurrentPage(page + 1)}
+                                label="Audits"
+                            />
                         )}
                     </div>
                 )}
@@ -638,7 +623,7 @@ const ManagerQualityPage = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">
-                                    {breakdown.map((row, idx) => (
+                                    {breakdown.slice(breakdownPage * itemsPerPage, (breakdownPage + 1) * itemsPerPage).map((row, idx) => (
                                         <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
                                             <td className="px-6 py-4 text-sm font-bold text-slate-800">{row.type}</td>
                                             <td className="px-6 py-4 text-center text-sm text-slate-600">{row.total}</td>
@@ -661,6 +646,13 @@ const ManagerQualityPage = () => {
                                 </tbody>
                             </table>
                         </div>
+                        <Pagination
+                            currentPage={breakdownPage}
+                            totalItems={breakdown.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={setBreakdownPage}
+                            label="Protocols"
+                        />
                     </div>
                 )}
             </PageTransition>
@@ -868,6 +860,13 @@ const ManagerQualityPage = () => {
                                 )}
                             </div>
                         </div>
+                        <Pagination
+                            currentPage={breakdownPage}
+                            totalItems={breakdown.length}
+                            pageSize={itemsPerPage}
+                            onPageChange={setBreakdownPage}
+                            label="Protocols"
+                        />
                     </div>
                 </form>
             </Modal>

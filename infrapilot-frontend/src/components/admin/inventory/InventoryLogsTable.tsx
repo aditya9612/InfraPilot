@@ -5,10 +5,16 @@ import type { InventoryLog } from "../../../types/material";
 interface InventoryLogsTableProps {
   logs: InventoryLog[];
   projectMap: Record<number, string>;
+  materialMap?: Record<number, string>;
   onReverseUsage?: (log: InventoryLog) => void;
 }
 
-const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMap, onReverseUsage }) => {
+const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({
+  logs,
+  projectMap,
+  materialMap = {},
+  onReverseUsage,
+}) => {
   const getTypeStyle = (type: string) => {
     switch (type) {
       case "PURCHASE": return "text-emerald-600 bg-emerald-50";
@@ -29,6 +35,7 @@ const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMa
             <th className="px-6 py-4">Date</th>
             <th className="px-6 py-4">Action Type</th>
             <th className="px-6 py-4">Project Site</th>
+            <th className="px-6 py-4">Material</th>
             <th className="px-6 py-4">Quantity</th>
             <th className="px-6 py-4">Rate (₹)</th>
             <th className="px-6 py-4">Total Amount</th>
@@ -65,7 +72,16 @@ const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMa
               </td>
               <td className="px-6 py-4">
                 <p className="text-sm font-bold text-slate-700">
-                  {log.project_id ? (projectMap[log.project_id] || "Unknown Site") : ((log as any).material_name || "All Sites")}
+                  {log.project_id ? (projectMap[log.project_id] || "Unknown Site") : "All Sites"}
+                </p>
+              </td>
+              <td className="px-6 py-4">
+                <p className="text-sm font-bold text-slate-800 whitespace-nowrap">
+                  {(log as any).material_name ||
+                    (log as any).material?.material_name ||
+                    (log as any).material?.name ||
+                    (log.material_id ? materialMap[Number(log.material_id)] : "") ||
+                    "—"}
                 </p>
               </td>
               <td className="px-6 py-4 text-sm font-semibold text-slate-600">
@@ -110,7 +126,7 @@ const InventoryLogsTable: React.FC<InventoryLogsTableProps> = ({ logs, projectMa
           })}
           {logs.length === 0 && (
             <tr>
-              <td colSpan={onReverseUsage ? 10 : 9} className="py-12 text-center text-slate-400">
+              <td colSpan={onReverseUsage ? 11 : 10} className="py-12 text-center text-slate-400">
                 No activity logs found.
               </td>
             </tr>

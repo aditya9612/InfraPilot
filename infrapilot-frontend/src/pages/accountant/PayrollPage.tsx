@@ -10,7 +10,8 @@ import { userService } from "../../services/userService";
 import { labourService } from "../../services/labourService";
 import { contractorService } from "../../services/contractorService";
 import { accountingService } from "../../services/accountingService";
-import { ChevronLeft, ChevronRight, RefreshCw, Plus } from "lucide-react";
+import { RefreshCw, Plus } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
 
 // --- SECTIONS ---
 
@@ -226,7 +227,7 @@ export const StaffSalaryWrapper = ({ initialSubTab = "process" }: { initialSubTa
   const [staffRegister, setStaffRegister] = useState<any[]>([]);
   const [staffHistory, setStaffHistory] = useState<any[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
-  const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [recordsPerPage] = useState(10);
 
   useEffect(() => {
     if (activeSubTab === 'register') {
@@ -297,22 +298,13 @@ export const StaffSalaryWrapper = ({ initialSubTab = "process" }: { initialSubTa
               </tbody>
             </table>
           </div>
-          {staffRegister.length > 0 && (
-            <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-                <select value={recordsPerPage} onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                  {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </div>
-              <span className="text-xs text-slate-500 font-semibold">Showing {(currentPage - 1) * recordsPerPage + 1} – {Math.min(currentPage * recordsPerPage, staffRegister.length)} of {staffRegister.length} records</span>
-              <div className="flex items-center gap-1">
-                <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-                <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{currentPage}</span>
-                <button onClick={() => setCurrentPage(p => Math.min(Math.ceil(staffRegister.length / recordsPerPage), p + 1))} disabled={currentPage === Math.ceil(staffRegister.length / recordsPerPage)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-              </div>
-            </div>
-          )}
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={staffRegister.length}
+            pageSize={recordsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="Staff"
+          />
         </div>
       )}
       {activeSubTab === "history" && (
@@ -532,7 +524,7 @@ const LaborWagesWrapper = ({ initialSubTab, onProjectChange }: { initialSubTab?:
     });
   }, []);
   const [wagePage, setWagePage] = useState(1);
-  const [wageRpp, setWageRpp] = useState(10);
+  const [wageRpp] = useState(10);
 
   const fetchWages = async () => {
     try {
@@ -695,22 +687,13 @@ const LaborWagesWrapper = ({ initialSubTab, onProjectChange }: { initialSubTab?:
                 </tbody>
               </table>
             </div>
-            {wages.length > 0 && (
-              <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-                  <select value={wageRpp} onChange={(e) => { setWageRpp(Number(e.target.value)); setWagePage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                    {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </div>
-                <span className="text-xs text-slate-500 font-semibold">Showing {totalWages === 0 ? 0 : (wagePage - 1) * wageRpp + 1} – {Math.min(wagePage * wageRpp, totalWages)} of {totalWages} records</span>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setWagePage(p => Math.max(1, p - 1))} disabled={wagePage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-                  <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{wagePage}</span>
-                  <button onClick={() => setWagePage(p => Math.min(Math.ceil(totalWages / wageRpp), p + 1))} disabled={totalWages === 0 || wagePage === Math.ceil(totalWages / wageRpp)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-                </div>
-              </div>
-            )}
+            <Pagination
+              currentPage={Math.max(0, wagePage - 1)}
+              totalItems={totalWages}
+              pageSize={wageRpp}
+              onPageChange={(page) => setWagePage(page + 1)}
+              label="Wages"
+            />
           </div>
         </div>
       )}
@@ -846,7 +829,7 @@ const ContractorPaymentModal = ({ isOpen, onClose, bills, onSuccess }: { isOpen:
 export const ContractorPaymentSection = () => {
   const [bills, setBills] = useState<any[]>([]);
   const [billPage, setBillPage] = useState(1);
-  const [billRpp, setBillRpp] = useState(10);
+  const [billRpp] = useState(10);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const fetchBills = async () => {
@@ -895,22 +878,13 @@ export const ContractorPaymentSection = () => {
             </tbody>
           </table>
         </div>
-        {bills.length > 0 && (
-          <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 font-semibold">Records per page:</span>
-              <select value={billRpp} onChange={(e) => { setBillRpp(Number(e.target.value)); setBillPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-                {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </div>
-            <span className="text-xs text-slate-500 font-semibold">Showing {(billPage - 1) * billRpp + 1} – {Math.min(billPage * billRpp, bills.length)} of {bills.length} records</span>
-            <div className="flex items-center gap-1">
-              <button onClick={() => setBillPage(p => Math.max(1, p - 1))} disabled={billPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-              <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{billPage}</span>
-              <button onClick={() => setBillPage(p => Math.min(Math.ceil(bills.length / billRpp), p + 1))} disabled={billPage === Math.ceil(bills.length / billRpp)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          currentPage={Math.max(0, billPage - 1)}
+          totalItems={bills.length}
+          pageSize={billRpp}
+          onPageChange={(page) => setBillPage(page + 1)}
+          label="Contractor Bills"
+        />
       </div>
 
       {isModalOpen && (
@@ -929,7 +903,7 @@ const LedgerSection = () => {
   const [registerData, setRegisterData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [ledgerPage, setLedgerPage] = useState(1);
-  const [ledgerRpp, setLedgerRpp] = useState(10);
+  const [ledgerRpp] = useState(10);
 
   const [entities, setEntities] = useState<{
     users: Record<string | number, string>;
@@ -1230,23 +1204,14 @@ const LedgerSection = () => {
           </table>
         )}
       </div>
-      {!loading && registerData.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-semibold">Per page:</span>
-            <select value={ledgerRpp} onChange={(e) => { setLedgerRpp(Number(e.target.value)); setLedgerPage(1); }} className="text-xs border border-slate-200 rounded-lg px-2 py-1 outline-none font-semibold text-slate-600 bg-white">
-              {[10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <span className="text-xs text-slate-500 font-semibold">
-            {(ledgerPage - 1) * ledgerRpp + 1}–{Math.min(ledgerPage * ledgerRpp, registerData.length)} of {registerData.length}
-          </span>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setLedgerPage(p => Math.max(1, p - 1))} disabled={ledgerPage === 1} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronLeft className="w-4 h-4" /></button>
-            <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-primary text-white text-xs font-bold shadow-sm">{ledgerPage}</span>
-            <button onClick={() => setLedgerPage(p => Math.min(Math.ceil(registerData.length / ledgerRpp), p + 1))} disabled={ledgerPage === Math.ceil(registerData.length / ledgerRpp)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-white disabled:opacity-50"><ChevronRight className="w-4 h-4" /></button>
-          </div>
-        </div>
+      {!loading && (
+        <Pagination
+          currentPage={Math.max(0, ledgerPage - 1)}
+          totalItems={registerData.length}
+          pageSize={ledgerRpp}
+          onPageChange={(page) => setLedgerPage(page + 1)}
+          label="Transactions"
+        />
       )}
     </div>
   );
