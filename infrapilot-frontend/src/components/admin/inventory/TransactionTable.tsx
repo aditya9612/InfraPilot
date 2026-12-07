@@ -5,12 +5,14 @@ import type { MaterialLog } from "../../../types/material";
 interface TransactionTableProps {
     transactions: MaterialLog[];
     projectMap?: Record<number, string>;
+    materialMap?: Record<number, string>;
     onReverseUsage?: (log: MaterialLog) => void;
 }
 
 const TransactionTable: React.FC<TransactionTableProps> = ({
     transactions,
     projectMap = {},
+    materialMap = {},
     onReverseUsage,
 }) => {
     const getTypeConfig = (type: string) => {
@@ -53,7 +55,9 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-sm font-semibold text-slate-700">
-                                    {t.material_name}
+                                    {t.material_name && t.material_name !== "—" && t.material_name !== "Material"
+                                        ? t.material_name
+                                        : materialMap[Number(t.material_id)] || "—"}
                                 </td>
                                 <td className="px-6 py-4 text-sm text-slate-600">
                                     {(t as any).supplier_name || "—"}

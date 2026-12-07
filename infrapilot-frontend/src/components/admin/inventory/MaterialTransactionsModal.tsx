@@ -80,7 +80,7 @@ export default function MaterialTransactionsModal({
                 <button
                     type="button"
                     onClick={onClose}
-                    className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors"
+                    className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-bold transition-colors"
                 >
                     Close
                 </button>
@@ -104,13 +104,13 @@ export default function MaterialTransactionsModal({
                     <table className="w-full text-left whitespace-nowrap">
                         <thead className="bg-slate-50 border-b border-slate-100 sticky top-0 z-10 shadow-sm">
                             <tr>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date</th>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Type (Issue)</th>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Project / Task</th>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">BOQ Reference</th>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Qty</th>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Financials (Rate/Avg)</th>
-                                <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Paid / Pending</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">Date</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">Type (Issue)</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">Project / Task</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">BOQ Reference</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">Qty</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">Financials (Rate/Avg)</th>
+                                <th className="px-4 py-3 text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">Paid / Pending</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 bg-white">
@@ -120,9 +120,10 @@ export default function MaterialTransactionsModal({
                                 <tr><td colSpan={7} className="p-12 text-center text-slate-500 font-medium">No transactions found for this material.</td></tr>
                             ) : (
                                 pagedTransactions.map((log) => {
-                                    const projName = projectsList?.find((p) => p.id === log.project_id)?.name || `ID #${log.project_id}`;
-                                    const taskName = tasks?.find((t) => t.id === log.task_id)?.name || (log.task_id ? `ID #${log.task_id}` : "N/A");
-                                    const boqName = boqItems?.find((b) => b.id === log.boq_item_id)?.item_description || (log.boq_item_id ? `ID #${log.boq_item_id}` : "Unlinked");
+                                    const projName = projectsList?.find((p) => p.id === log.project_id)?.name || "Unknown Project";
+                                    const taskName = tasks?.find((t) => t.id === log.task_id)?.name || "—";
+                                    const boqItem = boqItems?.find((b) => Number(b.id) === Number(log.boq_item_id));
+                                    const boqName = boqItem?.item_name || boqItem?.description || "Unlinked";
 
                                     return (
                                         <tr key={log.id} className="hover:bg-slate-50 transition-colors text-sm">

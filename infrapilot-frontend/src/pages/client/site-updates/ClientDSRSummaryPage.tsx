@@ -468,17 +468,19 @@ const ClientDSRSummaryPage = () => {
           <div className="overflow-x-auto flex-1 w-full">
             <table className="w-full text-left border-collapse" style={{ minWidth: '900px' }}>
               <colgroup>
-                <col style={{ width: '16%' }} />
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '18%' }} />
-                <col style={{ width: '12%' }} />
+                <col style={{ width: '14%' }} />
                 <col style={{ width: '20%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '12%' }} />
                 <col style={{ width: '12%' }} />
               </colgroup>
               <thead>
                 <tr className="bg-slate-50/50 border-b border-slate-100">
                   <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-[0.18em] text-left">Report Details</th>
                   <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-[0.18em] text-left">Work Summary</th>
+                  <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-[0.18em] text-left">Site Location</th>
                   <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-[0.18em] text-left">Personnel</th>
                   <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-[0.18em] text-center">Status</th>
                   <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-[0.18em] text-center">Site Media</th>
@@ -488,14 +490,14 @@ const ClientDSRSummaryPage = () => {
               <tbody className="divide-y divide-slate-100 font-inter">
                 {loading && reports.length === 0 ? (
                    <tr>
-                     <td colSpan={6} className="p-20 text-center">
+                     <td colSpan={7} className="p-20 text-center">
                         <div className="w-10 h-10 border-4 border-slate-100 border-t-blue-600 rounded-full animate-spin mx-auto mb-4" />
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest font-inter">Loading Ledger Records...</p>
                      </td>
                    </tr>
                 ) : paginatedReports.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-20 text-center">
+                    <td colSpan={7} className="p-20 text-center">
                       <p className="text-sm font-medium text-slate-400">No reports found matching your criteria.</p>
                     </td>
                   </tr>
@@ -508,6 +510,11 @@ const ClientDSRSummaryPage = () => {
                     <td className="px-6 py-6 text-left">
                       <p className="text-sm font-semibold text-slate-700 leading-snug line-clamp-2">
                         {report.work_done || "No summary provided"}
+                      </p>
+                    </td>
+                    <td className="px-6 py-6 text-left">
+                      <p className="text-sm font-semibold text-slate-700 leading-snug line-clamp-2">
+                        {report.site_location || "—"}
                       </p>
                     </td>
                     {/* Personnel column */}

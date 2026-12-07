@@ -69,12 +69,7 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
                   </p>
                 </td>
                 <td className="px-4 py-3.5">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold shrink-0">
-                      {item.material_code || `MAT-${item.id}`}
-                    </span>
-                    <p className="text-sm font-bold text-slate-900">{item.material_name}</p>
-                  </div>
+                  <p className="text-sm font-bold text-slate-900">{item.material_name || "—"}</p>
                 </td>
                 <td className="px-4 py-3.5 text-sm text-slate-600">
                   <p className="font-semibold text-slate-800">{item.category || "General"}</p>

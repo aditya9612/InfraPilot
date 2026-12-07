@@ -186,8 +186,10 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
                     ) : (
                       <tr>
                         <th className="px-4 py-3">Material</th>
+                        <th className="px-4 py-3">Batch Number</th>
                         <th className="px-4 py-3 text-right">Received Qty</th>
                         <th className="px-4 py-3 text-right">Accepted / Rej</th>
+                        <th className="px-4 py-3">QC Remarks</th>
                         <th className="px-4 py-3 text-right">Rate</th>
                         <th className="px-4 py-3 text-right">Total</th>
                       </tr>
@@ -310,12 +312,13 @@ const ViewInwardModal: React.FC<ViewInwardModalProps> = ({
                           <tr key={idx}>
                             <td className="px-4 py-3 font-bold text-slate-900">
                               {resolveMaterialName(it)} ({it.unit || "Units"})
-                              {it.batch_number && <p className="text-[10px] font-mono text-slate-400">Batch: {it.batch_number}</p>}
                             </td>
+                            <td className="px-4 py-3 font-mono text-slate-600">{it.batch_number || "—"}</td>
                             <td className="px-4 py-3 text-right font-black text-emerald-700">{it.received_qty}</td>
                             <td className="px-4 py-3 text-right font-semibold text-slate-700">
                               {it.accepted_quantity ?? it.received_qty} / {it.rejected_quantity ?? 0}
                             </td>
+                            <td className="px-4 py-3 text-slate-600">{it.qc_remarks || "—"}</td>
                             <td className="px-4 py-3 text-right">₹{Number(it.rate).toLocaleString("en-IN")}</td>
                             <td className="px-4 py-3 text-right font-bold">₹{Number(it.total).toLocaleString("en-IN")}</td>
                           </tr>

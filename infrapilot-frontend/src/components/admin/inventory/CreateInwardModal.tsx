@@ -488,7 +488,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
                 <option value="">Direct Inward (No Purchase Order)</option>
                 {activePOs.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.po_number && p.po_number !== "null" ? p.po_number : `PO-${String(p.id).padStart(4, "0")}`} — {p.material_name}
+                    {p.po_number && p.po_number !== "null" ? `${p.po_number} — ${p.material_name || "Material"}` : p.material_name || "Purchase Order"}
                   </option>
                 ))}
               </select>

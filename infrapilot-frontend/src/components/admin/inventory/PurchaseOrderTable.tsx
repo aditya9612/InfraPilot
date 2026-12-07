@@ -6,6 +6,7 @@ interface PurchaseOrderTableProps {
   pos: PurchaseOrder[];
   projectMap?: Record<number, string>;
   supplierMap?: Record<number, string>;
+  materialMap?: Record<number, string>;
   onEdit: (po: PurchaseOrder) => void;
   onView?: (po: PurchaseOrder) => void;
   onApprove?: (po: PurchaseOrder) => void;
@@ -19,6 +20,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
   pos,
   projectMap = {},
   supplierMap = {},
+  materialMap = {},
   onEdit,
   onView,
   onApprove,
@@ -52,7 +54,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
       <table className="w-full text-left whitespace-nowrap">
         <thead>
           <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-            <th className="px-5 py-4 font-bold text-slate-800">PO # &amp; Type</th>
+            <th className="px-5 py-4 font-bold text-slate-800">PO Type</th>
             <th className="px-5 py-4 font-bold text-slate-800">Site / Scope</th>
             <th className="px-5 py-4 font-bold text-slate-800">Materials</th>
             <th className="px-5 py-4 font-bold text-slate-800">Supplier</th>
@@ -77,15 +79,25 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
             const progressPct = orderedTotal > 0 ? Math.min(100, Math.round((receivedTotal / orderedTotal) * 100)) : 0;
             const upperStatus = (po.status || "").toUpperCase();
             const isAlreadyApproved = ["APPROVED", "FULLY_RECEIVED", "COMPLETED", "CANCELLED"].includes(upperStatus);
+            const isGenericMaterialName = (value?: string) =>
+              !value || /^(?:material|item\s+\d+)(?:\s*\+\s*\d+\s+more)?$/i.test(value.trim());
+            const itemMaterialNames = (po.items || [])
+              .map((item) => {
+                if (!isGenericMaterialName(item.material_name)) return item.material_name;
+                return materialMap[Number(item.material_id)] || "";
+              })
+              .filter(Boolean);
+            const materialName = !isGenericMaterialName(po.material_name)
+              ? po.material_name
+              : itemMaterialNames.length > 0
+                ? `${itemMaterialNames[0]}${itemMaterialNames.length > 1 ? ` + ${itemMaterialNames.length - 1} more` : ""}`
+                : materialMap[Number(po.material_id)] || "—";
 
             return (
               <tr key={po.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="px-5 py-4">
-                  <p className="font-mono text-xs font-black text-slate-900">
-                    {po.po_number || `PO-${String(po.id).padStart(4, "0")}`}
-                  </p>
                   <span
-                    className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                       isCommon ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-700"
                     }`}
                   >
@@ -101,7 +113,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                   </p>
                 </td>
                 <td className="px-5 py-4">
-                  <p className="font-bold text-slate-900">{po.material_name}</p>
+                  <p className="font-bold text-slate-900">{materialName}</p>
                   {po.items && po.items.length > 1 && (
                     <p className="text-[11px] font-semibold text-primary">{po.items.length} line items</p>
                   )}

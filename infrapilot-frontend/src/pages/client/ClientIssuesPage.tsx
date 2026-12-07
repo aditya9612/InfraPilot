@@ -462,27 +462,28 @@ const ClientIssuesPage = () => {
 
           {/* Table */}
           <div className="overflow-x-auto flex-1 font-inter">
-            <table className="w-full text-left border-collapse table-fixed">
+            <table className="w-full min-w-[900px] text-left border-collapse table-fixed">
               <thead>
                 <tr className="bg-slate-50/20">
-                  <th className="py-6 px-10 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[30%] font-inter">ISSUE IDENTIFIER</th>
-                  <th className="py-6 px-10 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[18%] font-inter">STATUS PROFILE</th>
-                  <th className="py-6 px-10 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[18%] font-inter">PRIORITY LEVEL</th>
-                  <th className="py-6 px-10 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[24%] font-inter">TIMELINE AUDIT</th>
-                  <th className="py-6 px-10 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[10%] text-right pr-14 font-inter">ACTIONS</th>
+                  <th className="py-6 px-6 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[26%] font-inter">TITLE</th>
+                  <th className="py-6 px-6 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[14%] font-inter">CATEGORY</th>
+                  <th className="py-6 px-6 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[15%] font-inter">STATUS PROFILE</th>
+                  <th className="py-6 px-6 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[15%] font-inter">PRIORITY LEVEL</th>
+                  <th className="py-6 px-6 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[20%] font-inter">TIMELINE AUDIT</th>
+                  <th className="py-6 px-6 text-[10px] font-black text-slate-500 uppercase tracking-widest w-[10%] text-right pr-6 font-inter">ACTIONS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 font-inter">
                 {loading && issues.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-20 text-center font-inter">
+                    <td colSpan={6} className="p-20 text-center font-inter">
                       <div className="w-10 h-10 border-4 border-slate-100 border-t-blue-600 rounded-full animate-spin mx-auto mb-4 font-inter" />
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest font-inter">Synchronizing Vault Records...</p>
                     </td>
                   </tr>
                 ) : paginatedIssues.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-20 text-center font-inter">
+                    <td colSpan={6} className="p-20 text-center font-inter">
                       <p className="text-sm font-medium text-slate-400 font-inter">No site constraints detected.</p>
                     </td>
                   </tr>
@@ -491,11 +492,15 @@ const ClientIssuesPage = () => {
                     key={issue.id}
                     className="group hover:bg-slate-50/50 transition-all align-top font-inter border-b border-slate-50 last:border-0"
                   >
-                    <td className="py-6 px-10">
+                    <td className="py-6 px-6">
                       <p className="text-sm font-black text-slate-800 tracking-tight mb-0.5 font-inter">{issue.title}</p>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">{issue.category}</p>
                     </td>
-                    <td className="py-6 px-10">
+                    <td className="py-6 px-6">
+                      <span className="inline-flex px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider font-inter">
+                        {issue.category || "—"}
+                      </span>
+                    </td>
+                    <td className="py-6 px-6">
                       <span className={`px-5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border font-inter ${issue.status?.toLowerCase() === 'open'
                         ? 'bg-transparent text-rose-500 border-rose-500/30'
                         : issue.status?.toLowerCase() === 'in progress' || issue.status?.toLowerCase() === 'pending'
@@ -505,7 +510,7 @@ const ClientIssuesPage = () => {
                         {issue.status?.toUpperCase() || 'OPEN'}
                       </span>
                     </td>
-                    <td className="py-6 px-10">
+                    <td className="py-6 px-6">
                       <span className={`px-5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border font-inter ${issue.priority?.toLowerCase() === 'critical'
                         ? 'bg-[#E11D48] text-white border-[#E11D48] shadow-sm'
                         : issue.priority?.toLowerCase() === 'high'
@@ -517,11 +522,11 @@ const ClientIssuesPage = () => {
                         {issue.priority?.toUpperCase() || 'MEDIUM'}
                       </span>
                     </td>
-                    <td className="py-6 px-10 font-inter">
+                    <td className="py-6 px-6 font-inter">
                       <p className="text-sm font-black text-slate-700 tracking-tight mb-0.5 font-inter">{issue.reported_date || new Date(issue.created_at).toLocaleDateString()}</p>
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">REPORTED</p>
                     </td>
-                    <td className="py-6 px-10 text-right pr-14 font-inter">
+                    <td className="py-6 px-6 text-right font-inter">
                       <button
                         onClick={() => handleViewIssue(issue.id)}
                         className="p-2 text-slate-400 hover:text-blue-600 transition-colors inline-flex items-center justify-center font-inter"

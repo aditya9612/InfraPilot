@@ -196,7 +196,6 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                 <p className="text-sm font-black text-slate-900 mt-1 truncate">{rec.material_name}</p>
                 <p className="text-xs font-semibold text-slate-500 truncate">
                   {projectMap[rec.project_id] || rec.project_name || "Site"}
-                  {rec.material_code ? ` • ${rec.material_code}` : ""}
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1 shrink-0">
@@ -335,7 +334,6 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                 </td>
                 <td className="px-3.5 py-3 min-w-[140px] max-w-[200px]">
                   <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">{rec.material_name}</p>
-                  {rec.material_code && <p className="text-[10px] font-mono text-slate-400">{rec.material_code}</p>}
                 </td>
                 <td className="px-3.5 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">{rec.opening_stock}</td>
                 <td className="px-3.5 py-3 text-right whitespace-nowrap text-xs">

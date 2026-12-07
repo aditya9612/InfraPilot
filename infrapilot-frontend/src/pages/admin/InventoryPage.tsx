@@ -7,6 +7,7 @@ import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
 import Pagination from "../../components/common/Pagination";
+import { CustomSelect } from "../../components/common/CustomDropdown";
 
 import SupplierModal from "../../components/inventory/SupplierModal";
 import TransferMaterialModal from "../../components/inventory/TransferMaterialModal";
@@ -600,7 +601,7 @@ const InventoryPage = () => {
     suppliers.forEach((s: any) => {
       const sId = s.id ?? s.supplier_id;
       if (sId) {
-        map[sId] = s.name || s.supplier_name || s.contactPerson || `Supplier #${sId}`;
+        map[sId] = s.name || s.supplier_name || s.contactPerson || "—";
       }
     });
     return map;
@@ -1966,21 +1967,23 @@ const InventoryPage = () => {
                         </select>
                       </div>
                       <div className="lg:col-span-2">
-                        <select
+                        <CustomSelect
                           value={outwardWorkOrderId}
-                          onChange={(e) => {
-                            setOutwardWorkOrderId(e.target.value === "all" ? "all" : Number(e.target.value));
+                          onChange={(value) => {
+                            setOutwardWorkOrderId(value === "all" ? "all" : Number(value));
                             setOutwardPage(0);
                           }}
-                          className="w-full h-[38px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary"
-                        >
-                          <option value="all">All Work Orders</option>
-                          {outwardWorkOrders.map((wo) => (
-                            <option key={wo.id} value={wo.id}>
-                              {wo.work_order_number || `WO #${wo.id}`} — {wo.work_description || `Contractor #${wo.contractor_id || "-"}`}
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            { id: "all", label: "All Work Orders" },
+                            ...outwardWorkOrders.map((wo) => ({
+                              id: wo.id,
+                              label: `${wo.work_order_number || `WO #${wo.id}`} — ${wo.work_description || `Contractor #${wo.contractor_id || "-"}`}`,
+                            })),
+                          ]}
+                          searchable={outwardWorkOrders.length > 6}
+                          maxHeight="max-h-40"
+                          triggerClassName="!h-[38px] !px-3 !py-0 !bg-slate-50 !text-xs !font-bold !text-slate-700"
+                        />
                       </div>
                       <div className="lg:col-span-2">
                         <select
@@ -2281,7 +2284,13 @@ const InventoryPage = () => {
                   return (
                     <>
                       <DailyStockTable
-                        records={paged}
+                        records={paged.map((record) => ({
+                          ...record,
+                          material_name:
+                            record.material_name && record.material_name !== "—"
+                              ? record.material_name
+                              : materialMap[record.material_id] || "—",
+                        }))}
                         projectMap={projectMap}
                         maskPrices={maskPrices}
                         onViewDetails={(dsrId) => materialService.getDailyStockById(dsrId)}
@@ -2343,6 +2352,7 @@ const InventoryPage = () => {
                         pos={paged}
                         projectMap={projectMap}
                         supplierMap={supplierMap}
+                        materialMap={materialMap}
                         onView={(po) => {
                           setSelectedPO(po);
                           setIsViewPOModalOpen(true);
@@ -2409,7 +2419,6 @@ const InventoryPage = () => {
                     <table className="w-full text-left whitespace-nowrap">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                          <th className="px-5 py-4 font-bold text-slate-800">Receipt #</th>
                           <th className="px-5 py-4 font-bold text-slate-800">Receiving Site</th>
                           <th className="px-5 py-4 font-bold text-slate-800">Supplier</th>
                           <th className="px-5 py-4 font-bold text-slate-800">Items Received</th>
@@ -2421,11 +2430,16 @@ const InventoryPage = () => {
                       <tbody className="divide-y divide-slate-100 text-sm">
                         {pagedInwards.map((rec) => (
                           <tr key={rec.id} className="hover:bg-slate-50/70">
-                            <td className="px-5 py-3.5 font-mono text-xs font-black text-slate-900">{rec.receipt_no}</td>
-                            <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[rec.receiving_project_id] || `Site #${rec.receiving_project_id}`}</td>
-                            <td className="px-5 py-3.5 text-xs font-semibold text-slate-700">{supplierMap[rec.supplier_id] || `Supplier #${rec.supplier_id}`}</td>
+                            <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[rec.receiving_project_id] || rec.receiving_project_name || "—"}</td>
+                            <td className="px-5 py-3.5 text-xs font-semibold text-slate-700">{rec.supplier_name || supplierMap[rec.supplier_id] || "—"}</td>
                             <td className="px-5 py-3.5 text-xs font-semibold text-slate-800">
-                              {rec.items.map((x) => `${x.material_name} (${x.received_qty})`).join(", ")}
+                              {rec.items.map((x) => {
+                                const materialName =
+                                  x.material_name && x.material_name !== "—"
+                                    ? x.material_name
+                                    : materialMap[x.material_id] || "—";
+                                return `${materialName} (${x.received_qty})`;
+                              }).join(", ")}
                             </td>
                             <td className="px-5 py-3.5 text-right font-black text-slate-900">
                               {formatValuationCurrency(rec.total_amount, maskPrices)}
@@ -2538,7 +2552,7 @@ const InventoryPage = () => {
                         ))}
                         {filteredInwards.length === 0 && (
                           <tr>
-                            <td colSpan={8} className="py-12 text-center text-slate-400 font-bold">
+                            <td colSpan={6} className="py-12 text-center text-slate-400 font-bold">
                               No inward receipts recorded yet. Click "+ Inward" or receive against a PO.
                             </td>
                           </tr>
@@ -2567,25 +2581,29 @@ const InventoryPage = () => {
                     <table className="w-full table-fixed min-w-[980px] text-left">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                          <th className="px-4 py-4 font-bold text-slate-800 w-[10%]">Slip #</th>
-                          <th className="px-4 py-4 font-bold text-slate-800 w-[9%]">Date</th>
-                          <th className="px-4 py-4 font-bold text-slate-800 w-[12%]">Site</th>
-                          <th className="px-4 py-4 font-bold text-slate-800 w-[22%]">Issued To &amp; Purpose</th>
-                          <th className="px-4 py-4 font-bold text-slate-800 w-[18%]">Materials Issued</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[10%]">Date</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[13%]">Site</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[25%]">Issued To &amp; Purpose</th>
+                          <th className="px-4 py-4 font-bold text-slate-800 w-[21%]">Materials Issued</th>
                           <th className="px-4 py-4 text-right font-bold text-slate-800 w-[8%]">Value</th>
                           <th className="px-4 py-4 font-bold text-slate-800 w-[9%]">Status</th>
-                          <th className="px-4 py-4 text-right font-bold text-slate-800 w-[12%]">Actions</th>
+                          <th className="px-4 py-4 text-right font-bold text-slate-800 w-[14%]">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm">
                         {pagedOutwards.map((out) => (
                           <tr key={out.id} className="hover:bg-slate-50/70">
-                            <td className="px-4 py-3.5 font-mono text-xs font-black text-slate-900 align-top">
-                              <div className="truncate" title={out.issue_slip_no}>{out.issue_slip_no}</div>
+                            <td className="px-4 py-3.5 text-xs font-semibold text-slate-700 whitespace-nowrap align-top">{out.issue_date}</td>
+                            <td className="px-4 py-3.5 text-xs font-bold text-slate-800 break-words align-top">{projectMap[out.project_id] || "—"}</td>
+                            <td className="px-4 py-3.5 whitespace-normal align-top">
+                              <div className="min-w-0 break-words">
+                                <p className="text-xs font-bold text-slate-900 break-words">{out.issued_to}</p>
+                                <p className="text-[11px] text-slate-500 break-words leading-relaxed mt-0.5">{out.purpose}</p>
+                              </div>
                               <div className="mt-1 flex flex-wrap gap-1 font-sans">
                                 {(out as any).work_order_number && (
                                   <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
-                                    {(out as any).work_order_number}
+                                    WO: {(out as any).work_order_number}
                                   </span>
                                 )}
                                 {out.parent_issue_id && (
@@ -2595,16 +2613,14 @@ const InventoryPage = () => {
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5 text-xs font-semibold text-slate-700 whitespace-nowrap align-top">{out.issue_date}</td>
-                            <td className="px-4 py-3.5 text-xs font-bold text-slate-800 break-words align-top">{projectMap[out.project_id] || "—"}</td>
-                            <td className="px-4 py-3.5 whitespace-normal align-top">
-                              <div className="min-w-0 break-words">
-                                <p className="text-xs font-bold text-slate-900 break-words">{out.issued_to}</p>
-                                <p className="text-[11px] text-slate-500 break-words leading-relaxed mt-0.5">{out.purpose}</p>
-                              </div>
-                            </td>
                             <td className="px-4 py-3.5 text-xs font-semibold text-slate-800 whitespace-normal align-top break-words">
-                              {out.items.map((x) => `${x.material_name} (${x.issue_qty})`).join(", ")}
+                              {out.items.map((x) => {
+                                const materialName =
+                                  x.material_name && x.material_name !== "—"
+                                    ? x.material_name
+                                    : materialMap[x.material_id] || "—";
+                                return `${materialName} (${x.issue_qty})`;
+                              }).join(", ")}
                             </td>
                             <td className="px-4 py-3.5 text-right font-black text-slate-900 whitespace-nowrap align-top tabular-nums">
                               {formatValuationCurrency(out.total_value, maskPrices)}
@@ -2700,7 +2716,7 @@ const InventoryPage = () => {
                         ))}
                         {filteredOutwards.length === 0 && (
                           <tr>
-                            <td colSpan={8} className="py-12 text-center text-slate-400 font-bold">
+                            <td colSpan={7} className="py-12 text-center text-slate-400 font-bold">
                               No outward material issues recorded yet. Click "+ Outward" to issue stock.
                             </td>
                           </tr>
@@ -2836,7 +2852,12 @@ const InventoryPage = () => {
                   const paged = transactions.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                     <>
-                      <TransactionTable transactions={paged} projectMap={projectMap} onReverseUsage={(log) => setReverseUsageTarget(log)} />
+                      <TransactionTable
+                        transactions={paged}
+                        projectMap={projectMap}
+                        materialMap={materialMap}
+                        onReverseUsage={(log) => setReverseUsageTarget(log)}
+                      />
                       <Pagination
                         currentPage={safePage}
                         totalItems={transactions.length}

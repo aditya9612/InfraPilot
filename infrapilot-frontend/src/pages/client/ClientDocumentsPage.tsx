@@ -692,6 +692,7 @@ const ClientDocumentsPage = () => {
                     <tr className="bg-slate-100 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
                       <th className="px-6 py-4 font-inter">Asset</th>
                       <th className="px-6 py-4 font-inter">Drawing Name</th>
+                      <th className="px-6 py-4 font-inter">Project Name</th>
                       <th className="px-6 py-4 font-inter">Version Profile</th>
                       <th className="px-4 py-4 font-inter">Approval Status</th>
                       <th className="px-6 py-4 font-inter">Vault Date</th>
@@ -701,7 +702,7 @@ const ClientDocumentsPage = () => {
                   <tbody className="divide-y divide-slate-50 font-inter">
                     {loading ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-20 text-center font-inter">
+                        <td colSpan={7} className="px-6 py-20 text-center font-inter">
                           <div className="flex flex-col items-center gap-3 font-inter">
                             <Loader2 className="w-8 h-8 text-primary animate-spin" />
                             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-inter">Syncing vault intelligence...</p>
@@ -780,6 +781,9 @@ const ClientDocumentsPage = () => {
                               )}
                             </div>
                           </td>
+                          <td className="px-6 py-4 text-sm font-semibold text-slate-600 font-inter">
+                            {drawing.project_name || "—"}
+                          </td>
                           <td className="px-6 py-4 font-inter">
                             <span className="px-2.5 py-1 bg-slate-100 text-[10px] font-bold text-slate-500 rounded-lg uppercase tracking-widest border border-slate-200 font-inter">
                               {drawing.version}
@@ -819,7 +823,7 @@ const ClientDocumentsPage = () => {
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={6} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px] font-inter">
+                        <td colSpan={7} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px] font-inter">
                           No technical blueprints found in the project vault.
                         </td>
                       </tr>

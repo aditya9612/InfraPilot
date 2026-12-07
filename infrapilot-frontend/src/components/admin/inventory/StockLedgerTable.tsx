@@ -44,6 +44,15 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
     }
   };
   const [expandedMaterial, setExpandedMaterial] = useState<string | null>(null);
+  const materialNameById = useMemo(() => {
+    const names: Record<number, string> = {};
+    materials.forEach((material) => {
+      if (material.material_name) names[Number(material.id)] = material.material_name;
+    });
+    return names;
+  }, [materials]);
+  const getMaterialName = (materialId: number, name: string) =>
+    name && name !== "Material" && name !== "—" ? name : materialNameById[materialId] || "—";
 
   const formatIST = (dateStr: string) => {
     try {
@@ -101,7 +110,7 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
       groups[key].totalValue += val.totalValue;
       groups[key].sites.push({
         project_id: m.project_id,
-        siteName: projectMap[m.project_id] || `Site #${m.project_id}`,
+        siteName: projectMap[m.project_id] || "—",
         stock: Number(m.remaining_stock || 0),
         rate: val.unitRate,
         value: val.totalValue,
@@ -195,15 +204,15 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
               {entries.map((e) => (
                 <tr key={e.id} className={e.is_reversal ? "bg-rose-50/30" : "hover:bg-slate-50/70"}>
                   <td className="px-5 py-3.5 text-xs font-semibold text-slate-600">{formatIST(e.created_at)}</td>
-                  <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[e.project_id] || e.project_name || `Site #${e.project_id}`}</td>
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{e.material_name}</td>
+                  <td className="px-5 py-3.5 text-xs font-bold text-slate-800">{projectMap[e.project_id] || e.project_name || "—"}</td>
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{getMaterialName(e.material_id, e.material_name)}</td>
                   <td className="px-5 py-3.5">
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${getTxBadge(e.tx_type)}`}>
                       {e.is_reversal && <RotateCcw className="w-3 h-3" />}
                       {e.tx_type.replace(/_/g, " ")}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-xs font-bold text-slate-700">{e.ref_no}</td>
+                  <td className="px-5 py-3.5 font-mono text-xs font-bold text-slate-700">{e.ref_no || "—"}</td>
                   <td className="px-5 py-3.5 text-right font-bold text-emerald-600">{e.in_qty > 0 ? `+${e.in_qty}` : "—"}</td>
                   <td className="px-5 py-3.5 text-right font-bold text-rose-600">{e.out_qty > 0 ? `-${e.out_qty}` : "—"}</td>
                   <td className="px-5 py-3.5 text-right font-black text-slate-900">
@@ -231,7 +240,6 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
             <thead>
               <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                 <th className="px-4 py-4 w-12"></th>
-                <th className="px-5 py-4 font-bold text-slate-800">Code</th>
                 <th className="px-5 py-4 font-bold text-slate-800">Material</th>
                 <th className="px-5 py-4 text-center font-bold text-slate-800">Sites Count</th>
                 <th className="px-5 py-4 text-right font-bold text-slate-800">Consolidated Stock</th>
@@ -250,11 +258,6 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                       <td className="px-4 py-4 text-slate-400 text-center w-12">
                         {isExpanded ? <ChevronDown className="w-4 h-4 mx-auto" /> : <ChevronRight className="w-4 h-4 mx-auto" />}
                       </td>
-                      <td className="px-5 py-4">
-                        <span className="inline-block px-2.5 py-1 rounded-md bg-slate-100 font-mono text-xs font-bold text-slate-700">
-                          {row.material_code}
-                        </span>
-                      </td>
                       <td className="px-5 py-4 font-bold text-slate-900 max-w-[260px] truncate" title={row.material_name}>
                         {row.material_name}
                       </td>
@@ -272,7 +275,7 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
                     </tr>
                     {isExpanded && (
                       <tr className="bg-slate-50/80">
-                        <td colSpan={6} className="px-10 py-3">
+                        <td colSpan={5} className="px-10 py-3">
                           <div className="border border-slate-200 rounded-xl bg-white overflow-hidden">
                             <table className="w-full text-xs">
                               <thead className="bg-slate-100 text-slate-700 font-bold uppercase">
@@ -308,7 +311,7 @@ const StockLedgerTable: React.FC<StockLedgerTableProps> = ({
               })}
               {consolidatedRows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 font-bold">
+                  <td colSpan={5} className="py-12 text-center text-slate-400 font-bold">
                     No consolidated materials available.
                   </td>
                 </tr>

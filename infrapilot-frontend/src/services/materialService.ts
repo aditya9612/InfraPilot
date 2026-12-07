@@ -315,7 +315,7 @@ const mapDailyStock = (r: any): DailyStockRecord => {
     project_id: Number(r.project_id || 0),
     material_master_id: r.material_master_id !== undefined ? Number(r.material_master_id) : undefined,
     material_id: Number(r.material_id || 0),
-    material_name: r.material_name || r.material?.material_name || r.material?.name || `Material #${r.material_id || r.id}`,
+    material_name: r.material_name || r.material?.material_name || r.material?.name || "—",
     opening_stock: sysStock,
     inward_qty: Number(r.inward_qty ?? 0),
     outward_qty: Number(r.outward_qty ?? 0),
@@ -353,7 +353,7 @@ const mapGrnToInward = (r: any): InwardReceipt => {
           it.material_name ||
           it.material?.material_name ||
           it.material?.name ||
-          `Material #${it.material_id ?? it.material_master_id ?? it.id}`,
+          "—",
         material_code: it.material_code,
         unit: it.unit || it.unit_name || "Units",
         received_qty: recvQty,
@@ -403,7 +403,7 @@ const mapMinToOutward = (r: any): OutwardIssue => {
     : [
       {
         material_id: Number(r.material_id || 0),
-        material_name: r.material_name || r.material?.material_name || r.material?.name || `Material #${r.material_id || r.id}`,
+        material_name: r.material_name || r.material?.material_name || r.material?.name || "—",
         material_code: r.material_code,
         unit: r.unit || r.unit_name || "Units",
         issue_qty: qty,
@@ -437,6 +437,41 @@ const mapMinToOutward = (r: any): OutwardIssue => {
   };
 };
 
+const isGenericPOMaterialName = (value: unknown): boolean => {
+  const name = String(value || "").trim();
+  return !name || /^(?:material|item\s+\d+)(?:\s*\+\s*\d+\s+more)?$/i.test(name);
+};
+
+const preserveRequestedPOMaterialNames = (
+  response: any,
+  requestedItems: any[],
+  requestedName?: string
+) => {
+  const requestedNames = requestedItems
+    .map((item) => String(item?.material_name || "").trim())
+    .filter((name) => !isGenericPOMaterialName(name));
+  const firstRequestedName =
+    requestedNames[0] || (!isGenericPOMaterialName(requestedName) ? requestedName?.trim() : undefined);
+
+  return {
+    ...response,
+    ...(isGenericPOMaterialName(response.material_name) && firstRequestedName
+      ? { material_name: firstRequestedName }
+      : {}),
+    ...(Array.isArray(response.items)
+      ? {
+          items: response.items.map((item: any, index: number) => {
+            const requestedItemName = requestedItems[index]?.material_name;
+            return isGenericPOMaterialName(item.material_name) &&
+              !isGenericPOMaterialName(requestedItemName)
+              ? { ...item, material_name: requestedItemName }
+              : item;
+          }),
+        }
+      : {}),
+  };
+};
+
 const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
   if (!po) return po;
   const rawItems = Array.isArray(po.items) ? po.items : [];
@@ -444,11 +479,12 @@ const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
     const qty = Number(it.quantity ?? it.ordered_qty ?? 0);
     const rate = Number(it.rate ?? 0);
     const recQty = Number(it.received_quantity ?? it.received_qty ?? 0);
+    const materialName = String(it.material_name || "").trim();
     return {
       id: it.id || idx + 1,
       po_id: po.id,
       material_id: it.material_id ?? it.material_master_id,
-      material_name: it.material_name || `Item ${idx + 1}`,
+      material_name: isGenericPOMaterialName(materialName) ? "Material" : materialName,
       unit: it.unit || 'Units',
       ordered_qty: qty,
       rate,
@@ -465,6 +501,11 @@ const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
       : items.reduce((sum: number, it: any) => sum + (it.line_total || 0), 0);
 
   const firstItem = items[0];
+  const firstNamedItem = items.find((item: any) => !isGenericPOMaterialName(item.material_name));
+  const purchaseOrderMaterialName = isGenericPOMaterialName(po.material_name)
+    ? ""
+    : String(po.material_name).trim();
+  const materialName = firstNamedItem?.material_name || purchaseOrderMaterialName || "Material";
 
   return {
     ...po,
@@ -474,10 +515,7 @@ const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
     supplier_id: Number(po.supplier_id || 0),
     project_id: po.project_id ? Number(po.project_id) : undefined,
     material_id: firstItem ? Number(firstItem.material_id || 0) : Number(po.material_id || 0),
-    material_name:
-      items.length > 1
-        ? `${firstItem?.material_name} + ${items.length - 1} more`
-        : (firstItem?.material_name || po.material_name || 'Material'),
+    material_name: items.length > 1 ? `${materialName} + ${items.length - 1} more` : materialName,
     quantity: items.length > 0 ? items.reduce((s: number, it: any) => s + it.ordered_qty, 0) : Number(po.quantity || 1),
     rate: firstItem ? firstItem.rate : Number(po.rate || 0),
     total_amount: totalAmount,
@@ -862,7 +900,9 @@ export const materialService = {
     };
 
     const response = await api.post<any>('/purchase-orders/create', payload);
-    return mapNewPOToPurchaseOrder(response.data);
+    return mapNewPOToPurchaseOrder(
+      preserveRequestedPOMaterialNames(response.data, rawItems, rawItems[0]?.material_name)
+    );
   },
 
   /**
@@ -956,7 +996,9 @@ export const materialService = {
       unit: data.unit || first?.unit || 'Units',
     };
     const response = await api.put<any>(`/purchase-orders/${id}`, payload);
-    const mapped = mapNewPOToPurchaseOrder(response.data);
+    const mapped = mapNewPOToPurchaseOrder(
+      preserveRequestedPOMaterialNames(response.data, rawItems, data.material_name)
+    );
     const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
     writeLocalStore('infrapilot_admin_pos_ext', localPOs.map((po) => (po.id === id ? { ...po, ...mapped } : po)));
     return mapped;
@@ -2046,7 +2088,7 @@ export const materialService = {
           unit: r.unit || r.unit_name || "Units",
           tx_type: normalizedType,
           is_reversal: isReversal,
-          ref_no: r.ref_no || r.reference_no || r.invoice_number || `TX-${r.id || idx + 1}`,
+          ref_no: r.ref_no || r.reference_no || r.invoice_number || "",
           in_qty: inQty,
           out_qty: outQty,
           running_balance: hasExplicitBalance ? Number(rawBalance) : NaN,
