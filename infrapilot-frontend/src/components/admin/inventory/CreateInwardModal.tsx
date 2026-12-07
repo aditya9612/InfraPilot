@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { PackagePlus, Plus, Trash2, X, AlertTriangle } from "lucide-react";
+import toast from "react-hot-toast";
 import { masterService } from "../../../services/masterService";
 import { materialService } from "../../../services/materialService";
 import type { PurchaseOrder, Supplier, Material, CreateInwardPayload, InwardReceiptItem, InwardReceipt } from "../../../types/material";
@@ -360,7 +361,7 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
       const detail = err?.response?.data?.detail;
       let friendly = "Unable to create Goods Inward Receipt. Please verify all entered details and try again.";
       if (typeof detail === "string" && detail.trim()) {
-        friendly = detail.replace(/^Value error,\s*/i, "");
+        friendly = detail.trim().replace(/^Value error,\s*/i, "");
       } else if (Array.isArray(detail) && detail.length > 0) {
         friendly = detail
           .map((d: any) => {
@@ -374,9 +375,12 @@ const CreateInwardModal: React.FC<CreateInwardModalProps> = ({
           })
           .join(" • ");
       } else if (err?.response?.data?.message) {
-        friendly = String(err.response.data.message);
+        friendly = String(err.response.data.message).trim();
+      } else if (typeof err?.message === "string" && err.message.trim()) {
+        friendly = err.message.trim();
       }
       setErrorMsg(friendly);
+      toast.error(friendly);
     } finally {
       setSubmitting(false);
     }

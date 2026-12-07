@@ -760,13 +760,28 @@ const InventoryPage = () => {
 
   const filteredDailyStocks = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
+    const movementsByDate = new Map<string, { inward: number; outward: number }>();
+    ledgerEntries.forEach((entry) => {
+      const date = String(entry.created_at || "").slice(0, 10);
+      if (!date || entry.tx_type === "ADJUSTMENT") return;
+      const key = `${entry.project_id}:${entry.material_id}:${date}`;
+      const movements = movementsByDate.get(key) || { inward: 0, outward: 0 };
+      movements.inward += Math.max(0, Number(entry.in_qty) || 0);
+      movements.outward += Math.max(0, Number(entry.out_qty) || 0);
+      movementsByDate.set(key, movements);
+    });
+
     return dailyStocks
       .map((d) => {
         const matchedMat = inventory.find((m) => m.id === d.material_id);
+        const recordDate = String(d.date || d.reconciliation_date || "").slice(0, 10);
+        const movements = movementsByDate.get(`${d.project_id}:${d.material_id}:${recordDate}`);
         const physCount = Number(d.physical_count ?? d.closing_stock ?? 0);
         const unitRate = Number(d.rate || matchedMat?.purchase_rate || matchedMat?.avg_rate || 0);
         return {
           ...d,
+          inward_qty: Number(d.inward_qty) || movements?.inward || 0,
+          outward_qty: Number(d.outward_qty) || movements?.outward || 0,
           material_name:
             d.material_name && !d.material_name.startsWith("Material #")
               ? d.material_name
@@ -794,7 +809,7 @@ const InventoryPage = () => {
           (d.reconciliation_number || "").toLowerCase().includes(q);
         return matchesProject && matchesDate && matchesStatus && matchesSearch;
       });
-  }, [dailyStocks, inventory, dailyDateFilter, dailyStatusFilter, searchTerm, inventoryProjectId]);
+  }, [dailyStocks, inventory, ledgerEntries, dailyDateFilter, dailyStatusFilter, searchTerm, inventoryProjectId]);
 
   const filteredDailyVarianceCount = useMemo(() => {
     const tableVariance = filteredDailyStocks.filter(
@@ -1014,29 +1029,17 @@ const InventoryPage = () => {
         };
       }),
     };
-    try {
-      const receipt = await materialService.createInwardReceipt(enrichedPayload, actorName);
-      setInwards((prev) => [receipt, ...prev]);
-      setActiveTab("inward");
-      setInwardPage(0);
-      setSearchTerm("");
-      toast.success(`Inward GRN ${receipt.receipt_no} created (${receipt.status})!`);
-      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
-      await Promise.all([
-        fetchData(),
-        fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
-      ]);
-    } catch (error: any) {
-      const detail = error?.response?.data?.detail;
-      const msg =
-        typeof detail === "string"
-          ? detail
-          : Array.isArray(detail)
-          ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : "Failed to create Inward GRN.";
-      toast.error(msg);
-      throw error;
-    }
+    const receipt = await materialService.createInwardReceipt(enrichedPayload, actorName);
+    setInwards((prev) => [receipt, ...prev]);
+    setActiveTab("inward");
+    setInwardPage(0);
+    setSearchTerm("");
+    toast.success(`Inward GRN ${receipt.receipt_no} created (${receipt.status})!`);
+    const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+    await Promise.all([
+      fetchData(),
+      fetchExtendedModules(projFilter, outwardWorkOrderId, outwardMaterialId, outwardIssueType, dailyDateFilter, dailyStatusFilter),
+    ]);
   };
 
   const openReturnModal = (out: OutwardIssue | null = null) => {
@@ -1274,7 +1277,7 @@ const InventoryPage = () => {
         breadcrumb={[roleLabel, "Materials", isMaster ? "Master Data" : "Inventory Registry"]}
       />
 
-      <PageTransition key={location.pathname} className="p-6 bg-slate-50 min-h-screen pb-28 font-inter">
+      <PageTransition key={location.pathname} className="w-full min-w-0 px-3 pt-4 pb-28 sm:px-4 xl:px-6 xl:pt-6 bg-slate-50 min-h-screen font-inter">
         {isMaster ? (
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8 mt-2">
             <div className="flex items-start gap-3.5">
@@ -1312,7 +1315,7 @@ const InventoryPage = () => {
             {/* Header & Top Bar Quick Controls */}
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
               <div>
-                <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                   {user?.role === "Admin" || user?.role === "SuperAdmin" ? "Admin Material & Stock Control" : "Material & Stock Control"}
                 </h1>
                 <p className="text-slate-500 text-sm font-medium mt-1">
@@ -1719,8 +1722,8 @@ const InventoryPage = () => {
         )}
 
         {/* Main Work Area Card */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-visible min-h-[500px]">
-          <div className="p-4 border-b border-slate-100">
+        <div className="w-full min-w-0 bg-white rounded-2xl shadow-sm border border-slate-100 overflow-visible min-h-[500px]">
+          <div className="min-w-0 p-3 sm:p-4 border-b border-slate-100">
             {activeTab === "daily_stock" ? (
               <div className="flex flex-col gap-3">
                 {/* Row 1: Balanced Full-Width Search & Filters */}
@@ -2017,7 +2020,7 @@ const InventoryPage = () => {
                           setOutwardMaterialId(e.target.value === "all" ? "all" : Number(e.target.value));
                           setOutwardPage(0);
                         }}
-                        className="h-[36px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary min-w-[160px]"
+                        className="h-[36px] w-full sm:w-auto max-w-full px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer outline-none focus:border-primary min-w-0 sm:min-w-[160px]"
                       >
                         <option value="all">All Materials</option>
                         {inventory
@@ -2113,8 +2116,8 @@ const InventoryPage = () => {
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-                  <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+                  <div className="relative w-full min-w-0 sm:w-auto sm:flex-1 sm:min-w-[220px] max-w-sm">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -2158,7 +2161,7 @@ const InventoryPage = () => {
                         setLedgerPage(0);
                         setTransactionsPage(0);
                       }}
-                      className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer"
+                      className="w-full sm:w-auto max-w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer"
                     >
                       <option value="all">All Projects (Company-Wide)</option>
                       {projectList.map((p) => (
@@ -2172,7 +2175,7 @@ const InventoryPage = () => {
                       <select
                         value={logType}
                         onChange={(e) => setLogType(e.target.value)}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                        className="w-full sm:w-auto max-w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
                       >
                         <option value="all">All Action Types</option>
                         <option value="PURCHASE">Purchase</option>
@@ -2224,7 +2227,7 @@ const InventoryPage = () => {
             )}
           </div>
 
-          <div className="min-h-[300px] overflow-hidden rounded-b-2xl">
+          <div className="min-w-0 min-h-[300px] overflow-x-auto overflow-y-hidden rounded-b-2xl">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-24 gap-4">
                 <div className="w-12 h-12 border-4 border-slate-100 border-t-primary rounded-full animate-spin" />
@@ -2244,9 +2247,24 @@ const InventoryPage = () => {
                         inwards={inwards}
                         valuationMethod={valuationMethod}
                         maskPrices={maskPrices}
-                        onView={(m) => {
+                        onView={async (m) => {
                           setSelectedMaterial(m);
                           setIsViewMaterialModalOpen(true);
+                          try {
+                            const detailedMaterial = await materialService.getMaterial(Number(m.id));
+                            setSelectedMaterial((current) =>
+                              Number(current?.id) === Number(m.id)
+                                ? { ...current, ...detailedMaterial }
+                                : current
+                            );
+                          } catch (error: any) {
+                            const detail = error?.response?.data?.detail;
+                            toast.error(
+                              typeof detail === "string" && detail.trim()
+                                ? detail.trim()
+                                : error?.message || "Failed to load material details."
+                            );
+                          }
                         }}
                         onConfigureThreshold={(m) => setThresholdMaterial(m)}
                         onDownloadQR={handleOpenMaterialQR}
@@ -2415,7 +2433,7 @@ const InventoryPage = () => {
                   const pagedInwards = filteredInwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                   <>
-                  <div className="min-h-[300px] overflow-hidden rounded-b-2xl">
+                  <div className="min-w-0 min-h-[300px] overflow-x-auto overflow-y-hidden rounded-b-2xl">
                     <table className="w-full text-left whitespace-nowrap">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
@@ -2577,7 +2595,7 @@ const InventoryPage = () => {
                   const pagedOutwards = filteredOutwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                   <>
-                  <div className="min-h-[300px] overflow-hidden rounded-b-2xl">
+                  <div className="min-w-0 min-h-[300px] overflow-x-auto overflow-y-hidden rounded-b-2xl">
                     <table className="w-full table-fixed min-w-[980px] text-left">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
