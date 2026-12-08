@@ -279,6 +279,7 @@ function AppRoutes() {
                 <Route path="/admin/finance/profit" element={<FinancePage />} />
                 <Route path="/admin/client-payments" element={<AdminClientPaymentPage />} />
                 <Route path="/admin/approvals" element={<ApprovalsPage />} />
+                <Route path="/admin/approvals/dsr" element={<DSRApprovalPage />} />
                 <Route path="compliance/qc" element={<QCGovernancePage />} />
                 <Route path="/admin/reports" element={<ReportsPage />} />
                 <Route path="/admin/reports/progress" element={<ReportsPage />} />

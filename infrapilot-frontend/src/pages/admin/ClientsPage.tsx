@@ -19,10 +19,15 @@ import ProjectSelector from "../../components/common/ProjectSelector";
 import { financeService } from "../../services/financeService";
 import { quotationService } from "../../services/quotationService";
 import { projectService } from "../../services/projectService";
+import { settingsService } from "../../services/settingsService";
+import { useProject } from "../../context/ProjectContext";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 
 const ClientsPage = () => {
   const navigate = useNavigate();
+  const { selectedProjectId } = useProject();
   const [clients, setClients] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -238,9 +243,91 @@ const ClientsPage = () => {
     setIsExporting(true);
     toast.loading("Exporting payments to PDF...", { id: "export" });
     try {
-      await clientPaymentService.exportPdf();
+      const [payments, companySettings] = await Promise.all([
+        clientPaymentService.getPaymentHistory(
+          selectedProjectId ? { project_id: selectedProjectId } : undefined
+        ),
+        settingsService.getCompanySettings().catch((error) => {
+          console.error("Failed to load company settings for payment PDF:", error);
+          return null;
+        }),
+      ]);
+      const doc = new jsPDF();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const centerX = pageWidth / 2;
+      const companyName = companySettings?.company_name?.trim() || "InfraPilot";
+      const contactDetails = [
+        companySettings?.mobile_number ? `Tel: ${companySettings.mobile_number}` : "",
+        companySettings?.email ? `Email: ${companySettings.email}` : "",
+        companySettings?.gst_number ? `GSTIN: ${companySettings.gst_number}` : "",
+      ].filter(Boolean);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text(companyName, centerX, 18, { align: "center" });
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(70, 70, 70);
+      let headerY = 25;
+      if (companySettings?.address) {
+        const addressLines = doc.splitTextToSize(companySettings.address, pageWidth - 28);
+        doc.text(addressLines, centerX, headerY, { align: "center" });
+        headerY += addressLines.length * 4;
+      }
+      if (contactDetails.length > 0) {
+        const contactLines = doc.splitTextToSize(contactDetails.join(" | "), pageWidth - 28);
+        doc.text(contactLines, centerX, headerY, { align: "center" });
+        headerY += contactLines.length * 4;
+      }
+
+      doc.setTextColor(20, 20, 20);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.text("Client Payments Report", 14, headerY + 9);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Generated On: ${new Date().toLocaleString("en-GB")}`, 14, headerY + 16);
+
+      const totalAmount = payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+      autoTable(doc, {
+        startY: headerY + 22,
+        head: [["Payment No", "Client", "Project", "Amount", "Method", "Status", "Date"]],
+        body: payments.map((payment) => {
+          const date = payment.payment_date || payment.created_at || "";
+          const parsedDate = date ? new Date(date) : null;
+          return [
+            payment.payment_no || `CP${String(payment.id).padStart(6, "0")}`,
+            payment.client_name || payment.user_name || "—",
+            payment.project_name || "—",
+            `Rs. ${Number(payment.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            payment.payment_method || payment.method || "—",
+            (payment.payment_status || "Pending").replace(/_/g, " ").toUpperCase(),
+            parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString("en-GB") : date || "—",
+          ];
+        }),
+        headStyles: { fillColor: [238, 242, 120], textColor: [25, 25, 25] },
+        styles: { fontSize: 8, cellPadding: 2.5 },
+        margin: { left: 14, right: 14 },
+      });
+
+      const finalY = (doc as any).lastAutoTable?.finalY || headerY + 22;
+      let summaryY = finalY + 12;
+      if (summaryY + 34 > doc.internal.pageSize.getHeight() - 14) {
+        doc.addPage();
+        summaryY = 20;
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(`Total Payments: ${payments.length}`, 14, summaryY);
+      doc.text(`Total Amount: Rs. ${totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 14, summaryY + 6);
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(9);
+      doc.text("This is a system generated report.", 14, summaryY + 22);
+      doc.save(`Client_Payments_Export_${new Date().toISOString().split("T")[0]}.pdf`);
       toast.success("Exported successfully", { id: "export" });
     } catch (error) {
+      console.error("Failed to export payments to PDF:", error);
       toast.error("Failed to export PDF", { id: "export" });
     } finally {
       setIsExporting(false);

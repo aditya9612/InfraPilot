@@ -172,7 +172,7 @@ const ManagerReportsPage = () => {
             switch (reportId) {
                 case "daily":
                     blob = format === "PDF"
-                        ? await reportService.exportProjectReportPDF({ project_id: pid, type: "daily", report_date: effectiveEnd })
+                        ? await reportService.exportDailyPDF(pid, effectiveEnd)
                         : await reportService.exportProjectReportExcel({ project_id: pid, type: "daily", report_date: effectiveEnd });
                     break;
                 case "weekly":
@@ -385,10 +385,6 @@ const ManagerReportsPage = () => {
                     break;
                 }
                 default: data = { message: "Advanced summary metrics are being calculated." };
-            }
-
-            if (report.id === "daily" && data) {
-                data = data.dsr !== undefined ? data.dsr : data;
             }
 
             setViewingReport({ name: report.name, data, id: report.id, exportType: report.exportType });

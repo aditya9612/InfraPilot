@@ -252,11 +252,10 @@ export default function PurchaseActionModal({ isOpen, onClose, onSubmit, materia
                 </div>
               </div>
 
-              <div className="bg-slate-900 rounded-[28px] p-6 relative overflow-hidden shadow-xl space-y-4">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl -mr-16 -mt-16" />
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 relative overflow-hidden space-y-3">
                 <div className="flex justify-between items-center relative z-10">
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Inventory Forecast</span>
-                  <span className={`text-sm font-black ${newStock < 10 ? 'text-rose-400' : 'text-primary'}`}>
+                  <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest">Inventory Forecast</span>
+                  <span className={`text-sm font-black ${newStock < 10 ? 'text-rose-600' : 'text-blue-700'}`}>
                     {newStock.toLocaleString()} {material.unit}
                   </span>
                 </div>

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import Modal from "../common/Modal";
 import type { CreateDsrRequest } from "../../types/dsr";
 import { dsrService } from "../../services/dsrService";
+import DSRExtendedSections, { type DSRExtendedFormValues } from "../dsr/DSRExtendedSections";
 import { projectService } from "../../services/projectService";
 import { contractorService } from "../../services/contractorService";
 import toast from "react-hot-toast";
@@ -25,7 +26,7 @@ const NewDSREntryModal = ({
     task_id: null,
     report_date: new Date().toISOString().split("T")[0],
     site_location: "",
-    contractor_id: 1,
+    contractor_id: 0,
     weather: "Sunny",
     work_done: "",
     work_planned: "",
@@ -38,6 +39,20 @@ const NewDSREntryModal = ({
     latitude: 18.5204,
     longitude: 73.8567,
     resolved_address: "",
+    site_engineer_id: null,
+    project_manager_id: null,
+    working_hours: "",
+    shift: "",
+    labour_plans: [],
+    safety_checklist: [],
+    tomorrow_plans: [],
+    today_work_summary: "",
+    pending_work_details: "",
+    reasons_for_delay: "",
+    additional_material_required: "",
+    additional_labour_required: "",
+    tomorrow_priority_work: "",
+    client_pm_remarks: "",
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -57,8 +72,8 @@ const NewDSREntryModal = ({
   const [gpsStatus, setGpsStatus] = useState<
     "idle" | "capturing" | "captured" | "error"
   >("idle");
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [projects, setProjects] = useState<any[]>([]);
@@ -93,15 +108,15 @@ const NewDSREntryModal = ({
   useEffect(() => {
     if (isOpen) {
       captureGPS();
-      setPhotoFile(null);
-      setPhotoPreview(null);
+      setPhotoFiles([]);
+      setPhotoPreviews([]);
       setFormData(prev => ({
         ...prev,
         task_id: null,
         report_date: new Date().toISOString().split("T")[0],
         site_location: "",
-        contractor_id: 1,
-        weather: "Sunny",
+        contractor_id: 0,
+        weather: "",
         work_done: "",
         work_planned: "",
         machinery_used: "",
@@ -110,6 +125,20 @@ const NewDSREntryModal = ({
         issues: "",
         safety_observations: "",
         remarks: "",
+        site_engineer_id: null,
+        project_manager_id: null,
+        working_hours: "",
+        shift: "",
+        labour_plans: [],
+        safety_checklist: [],
+        tomorrow_plans: [],
+        today_work_summary: "",
+        pending_work_details: "",
+        reasons_for_delay: "",
+        additional_material_required: "",
+        additional_labour_required: "",
+        tomorrow_priority_work: "",
+        client_pm_remarks: "",
       }));
 
       const fetchDropdowns = async () => {
@@ -205,17 +234,26 @@ const NewDSREntryModal = ({
       return;
     }
     setIsLoading(true);
-    const tid = toast.loading(photoFile ? "Creating DSR with photo..." : "Creating DSR...");
+    const tid = toast.loading(photoFiles.length > 0 ? "Creating DSR with photo(s)..." : "Creating DSR...");
     try {
-      // Create DSR with photo included in payload
-      const payload: any = { ...formData };
-      if (photoFile) {
-        payload.dsr_image = photoFile;
+      // Create DSR with photo(s) and optional structured Sections 1, 8, 9, 4 & H
+      const cleanLabour = (formData.labour_plans || []).filter((r) => r.labour_category?.trim());
+      const cleanSafety = (formData.safety_checklist || []).filter((r) => r.item?.trim());
+      const cleanTomorrow = (formData.tomorrow_plans || []).filter((r) => r.activity_name?.trim());
+      const payload: any = {
+        ...formData,
+        contractor_id: formData.contractor_id && formData.contractor_id > 0 ? formData.contractor_id : undefined,
+        labour_plans: cleanLabour.length > 0 ? cleanLabour : undefined,
+        safety_checklist: cleanSafety.length > 0 ? cleanSafety : undefined,
+        tomorrow_plans: cleanTomorrow.length > 0 ? cleanTomorrow : undefined,
+      };
+      if (photoFiles.length > 0) {
+        payload.photos = photoFiles;
       }
       await dsrService.createDsr(payload);
 
       toast.success(
-        photoFile ? "DSR entry created with photo!" : "DSR entry created successfully!",
+        photoFiles.length > 0 ? "DSR entry created with photo(s)!" : "DSR entry created successfully!",
         { id: tid }
       );
       onSuccess();
@@ -240,7 +278,7 @@ const NewDSREntryModal = ({
       isOpen={isOpen}
       onClose={onClose}
       title="New DSR Entry"
-      maxWidth="max-w-4xl"
+      maxWidth="max-w-5xl"
       footer={
         <>
           <button type="button" onClick={onClose} disabled={isLoading} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors disabled:opacity-50">
@@ -401,14 +439,20 @@ const NewDSREntryModal = ({
               {errors.report_date && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
             </div>
             <div>
-              <label className={labelClasses}>Contractor Name</label>
+              <label className={labelClasses}>Site Location</label>
+              <input type="text" name="site_location" value={formData.site_location} onChange={handleChange} placeholder="e.g. Pune Site A - Phase 1" className={inputClasses(errors.site_location)} />
+              {errors.site_location && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.site_location}</p>}
+            </div>
+            <div>
+              <label className={labelClasses}>Contractor</label>
               {contractors.length > 0 ? (
                 <select
                   name="contractor_id"
                   value={formData.contractor_id || ""}
-                  onChange={(e) => setFormData(prev => ({ ...prev, contractor_id: Number(e.target.value) || 1 }))}
+                  onChange={(e) => setFormData(prev => ({ ...prev, contractor_id: e.target.value ? Number(e.target.value) : 0 }))}
                   className={inputClasses(errors.contractor_id)}
                 >
+                  <option value="">-- Optional --</option>
                   {contractors.map((c: any) => (
                     <option key={c.id} value={c.id}>
                       {c.name || `Contractor #${c.id}`}
@@ -419,52 +463,67 @@ const NewDSREntryModal = ({
                 <input
                   type="text"
                   readOnly
-                  value={formData.contractor_id ? `Contractor #${formData.contractor_id}` : "Default Contractor"}
+                  value={formData.contractor_id ? `Contractor #${formData.contractor_id}` : "Optional (No Contractors)"}
                   className={`${inputClasses()} bg-slate-50 cursor-not-allowed text-slate-600 font-medium`}
                 />
               )}
               {errors.contractor_id && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.contractor_id}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Site Location</label>
-              <input type="text" name="site_location" value={formData.site_location} onChange={handleChange} placeholder="e.g. Pune Site A - Phase 1" className={inputClasses(errors.site_location)} />
-              {errors.site_location && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.site_location}</p>}
-            </div>
-            <div>
-              <label className={labelClasses}>Weather Condition</label>
-              <select name="weather" value={formData.weather} onChange={handleChange} className={inputClasses(errors.weather)}>
+              <label className={labelClasses}>Weather</label>
+              <select name="weather" value={formData.weather || ""} onChange={handleChange} className={inputClasses(errors.weather)}>
+                <option value="">--</option>
                 <option value="Sunny">Sunny</option>
                 <option value="Rainy">Rainy</option>
                 <option value="Cloudy">Cloudy</option>
                 <option value="Windy">Windy</option>
-                <option value="Foggy">Foggy</option>
-                <option value="Stormy">Stormy</option>
               </select>
             </div>
           </div>
 
-          <div className="mt-4 flex flex-col gap-2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl">
+          {/* GPS Capture & Coordinates (Right below Basic Info, directly above Work Progress) */}
+          <div className="mt-4 flex flex-col gap-3 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className={`w-2.5 h-2.5 rounded-full ${gpsStatus === "captured" ? "bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]" : gpsStatus === "capturing" ? "bg-amber-500 animate-pulse" : "bg-rose-500"}`}></span>
                 <span className="text-[10px] font-black text-slate-800 uppercase tracking-[0.1em]">GPS: {gpsStatus.toUpperCase()}</span>
               </div>
-              <button type="button" onClick={captureGPS} className="text-primary hover:text-blue-700 transition-colors font-black text-[10px] uppercase tracking-widest bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm flex items-center gap-1.5 active:scale-95 transition-all">
+              <button type="button" onClick={captureGPS} className="text-primary hover:text-blue-700 transition-colors font-black text-[10px] uppercase tracking-widest bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm flex items-center gap-1.5 active:scale-95">
                 <RotateCcw className="w-2.5 h-2.5" /> RECAPTURE
               </button>
             </div>
-            {(formData.latitude || formData.longitude) && (
-              <div className="flex flex-col gap-2 mt-1 border-t border-slate-100 pt-2">
-                {(formData.resolved_address || gpsStatus === "capturing" || gpsStatus === "captured") && (
-                  <div className="bg-emerald-50/50 px-3 py-2.5 rounded-xl border border-emerald-100/50">
-                    <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mb-1">LIVE CAPTURED ADDRESS</p>
-                    <p className="text-[11px] font-bold text-slate-700 leading-relaxed min-h-[1.5em]">
-                      {gpsStatus === "capturing" && !formData.resolved_address
-                        ? "Resolving location address..."
-                        : formData.resolved_address || (gpsStatus === "captured" ? "Site location identified (Address details pending...)" : "Awaiting GPS signal...")}
-                    </p>
-                  </div>
-                )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Latitude</label>
+                <input
+                  type="number"
+                  step="any"
+                  name="latitude"
+                  value={formData.latitude ?? ""}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, latitude: e.target.value === "" ? undefined : Number(e.target.value) }))}
+                  className={inputClasses()}
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Longitude</label>
+                <input
+                  type="number"
+                  step="any"
+                  name="longitude"
+                  value={formData.longitude ?? ""}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, longitude: e.target.value === "" ? undefined : Number(e.target.value) }))}
+                  className={inputClasses()}
+                />
+              </div>
+            </div>
+            {(formData.resolved_address || gpsStatus === "capturing" || gpsStatus === "captured") && (
+              <div className="bg-emerald-50/50 px-3 py-2 rounded-xl border border-emerald-100/50">
+                <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mb-0.5">LIVE CAPTURED ADDRESS</p>
+                <p className="text-[11px] font-bold text-slate-700 leading-relaxed min-h-[1.2em]">
+                  {gpsStatus === "capturing" && !formData.resolved_address
+                    ? "Resolving location address..."
+                    : formData.resolved_address || (gpsStatus === "captured" ? "Site location identified" : "Awaiting GPS signal...")}
+                </p>
               </div>
             )}
           </div>
@@ -475,12 +534,12 @@ const NewDSREntryModal = ({
           <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Work Progress</h3>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Work Done Today <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Work Done <span className="text-rose-500">*</span></label>
               <textarea name="work_done" value={formData.work_done} onChange={handleChange} placeholder="Describe work completed today..." rows={3} className={`${inputClasses(errors.work_done)} resize-none`} />
               {errors.work_done && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
             </div>
             <div>
-              <label className={labelClasses}>Work Planned for Tomorrow</label>
+              <label className={labelClasses}>Work Planned</label>
               <textarea name="work_planned" value={formData.work_planned} onChange={handleChange} placeholder="Describe work planned for tomorrow..." rows={2} className={`${inputClasses(errors.work_planned)} resize-none`} />
             </div>
           </div>
@@ -490,31 +549,30 @@ const NewDSREntryModal = ({
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
           <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Resources Used</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
+            <div className="md:col-span-2">
               <label className={labelClasses}>Machinery Used</label>
               <input type="text" name="machinery_used" value={formData.machinery_used} onChange={handleChange} placeholder="e.g. 2 Excavators, 1 Crane" className={inputClasses(errors.machinery_used)} />
               {errors.machinery_used && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.machinery_used}</p>}
             </div>
-            <div className="hidden md:block"></div>
             <div>
               <label className={labelClasses}>Material Received</label>
               <textarea name="material_received" value={formData.material_received} onChange={handleChange} placeholder="Details of materials received today" rows={2} className={`${inputClasses(errors.material_received)} resize-none`} />
               {errors.material_received && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.material_received}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Material Consumed</label>
+              <label className={labelClasses}>Material Used</label>
               <textarea name="material_used" value={formData.material_used} onChange={handleChange} placeholder="Details of materials consumed today" rows={2} className={`${inputClasses(errors.material_used)} resize-none`} />
               {errors.material_used && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.material_used}</p>}
             </div>
           </div>
         </div>
 
-        {/* Issues & Safety */}
+        {/* Issues & Observations */}
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Issues & Safety</h3>
+          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Issues &amp; Observations</h3>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Issues / Delays</label>
+              <label className={labelClasses}>Issues</label>
               <textarea name="issues" value={formData.issues} onChange={handleChange} placeholder="Report any issues or delays..." rows={2} className={`${inputClasses(errors.issues)} resize-none`} />
               {errors.issues && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.issues}</p>}
             </div>
@@ -524,58 +582,97 @@ const NewDSREntryModal = ({
               {errors.safety_observations && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.safety_observations}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Engineer Remarks</label>
+              <label className={labelClasses}>Remarks</label>
               <textarea name="remarks" value={formData.remarks} onChange={handleChange} placeholder="Additional notes..." rows={2} className={`${inputClasses(errors.remarks)} resize-none`} />
               {errors.remarks && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.remarks}</p>}
             </div>
           </div>
         </div>
 
-        {/* Photo Upload */}
+        {/* Extended DPR Sections: Site Leadership & Shift, Labour Planning, Safety Checklist, Tomorrow Planning, Final H Remarks */}
+        <DSRExtendedSections
+          projectId={formData.project_id || projectId}
+          values={formData as DSRExtendedFormValues}
+          onScalarChange={(field, value) => setFormData((prev) => ({ ...prev, [field]: value }))}
+          onLabourPlansChange={(plans) => setFormData((prev) => ({ ...prev, labour_plans: plans }))}
+          onSafetyChecklistChange={(items) => setFormData((prev) => ({ ...prev, safety_checklist: items }))}
+          onTomorrowPlansChange={(plans) => setFormData((prev) => ({ ...prev, tomorrow_plans: plans }))}
+        />
+
+        {/* Photos Upload (multipart/form-data photos) */}
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
           <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2 flex items-center justify-between">
-            Site Photo
-            {photoPreview && (
-              <button type="button" onClick={() => { setPhotoFile(null); setPhotoPreview(null); }} className="text-rose-500 hover:text-rose-600 transition-colors">
-                <XIcon className="w-4 h-4" />
+            <span>Site Photos ({photoFiles.length})</span>
+            {photoPreviews.length > 0 && (
+              <button
+                type="button"
+                onClick={() => { setPhotoFiles([]); setPhotoPreviews([]); }}
+                className="text-xs font-bold text-rose-500 hover:text-rose-600 transition-colors"
+              >
+                Clear All
               </button>
             )}
           </h3>
           <div className="flex flex-col items-center justify-center">
-            {/* Hidden file input — always in DOM so ref stays valid */}
             <input
               type="file"
+              multiple
               ref={fileInputRef}
               className="hidden"
               accept="image/*"
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  setPhotoFile(file);
-                  const reader = new FileReader();
-                  reader.onloadend = () => setPhotoPreview(reader.result as string);
-                  reader.readAsDataURL(file);
+                const selected = Array.from(e.target.files || []);
+                if (selected.length > 0) {
+                  setPhotoFiles((prev) => [...prev, ...selected]);
+                  selected.forEach((file) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                      if (reader.result) {
+                        setPhotoPreviews((prev) => [...prev, reader.result as string]);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  });
                 }
-                // Reset value so same file can be re-selected
                 e.target.value = "";
               }}
             />
-            {photoPreview ? (
-              <div className="relative w-full md:w-1/2 aspect-video rounded-xl overflow-hidden border border-slate-100 shadow-sm group">
-                <img src={photoPreview} alt="Site" className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <button type="button" onClick={() => fileInputRef.current?.click()} className="px-6 py-2 bg-white text-slate-800 rounded-xl text-xs font-bold shadow-xl active:scale-95 transition-all">
-                    Change Photo
-                  </button>
+            {photoPreviews.length > 0 ? (
+              <div className="w-full space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {photoPreviews.map((src, idx) => (
+                    <div key={idx} className="relative aspect-video rounded-xl overflow-hidden border border-slate-200 shadow-sm group">
+                      <img src={src} alt={`Site ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoFiles((prev) => prev.filter((_, i) => i !== idx));
+                          setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                        className="absolute top-1.5 right-1.5 p-1 bg-black/60 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                        title="Remove photo"
+                      >
+                        <XIcon className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
+                >
+                  + Add More Photos
+                </button>
               </div>
             ) : (
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="w-full py-12 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center gap-4 bg-slate-50/50 hover:bg-slate-50 hover:border-primary/50 transition-all group">
-                <div className="p-4 bg-white rounded-full shadow-sm text-slate-400 group-hover:text-primary group-hover:scale-110 transition-all">
-                  <Upload className="w-8 h-8" />
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="w-full py-10 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center gap-3 bg-slate-50/50 hover:bg-slate-50 hover:border-primary/50 transition-all group">
+                <div className="p-3.5 bg-white rounded-full shadow-sm text-slate-400 group-hover:text-primary group-hover:scale-110 transition-all">
+                  <Upload className="w-7 h-7" />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-bold text-slate-600">Upload Site Progress Photo</p>
+                  <p className="text-sm font-bold text-slate-600">Upload Site Progress Photo(s)</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Select one or multiple images (multipart field: photos)</p>
                 </div>
               </button>
             )}

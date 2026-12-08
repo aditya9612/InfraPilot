@@ -5,15 +5,18 @@ import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
 import Pagination from "../../components/common/Pagination";
 import CreateEngineerModal from "../../components/forms/CreateEngineerModal";
+import DPRDetailModal from "../../components/dsr/DPRDetailModal";
 import toast from "react-hot-toast";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import { Eye, Edit2, Trash2, X } from "lucide-react";
 import { userService } from "../../services/userService";
 import { dsrService } from "../../services/dsrService";
+import { reportService } from "../../services/reportService";
+import { sitePhotoService } from "../../services/sitePhotoService";
 import { projectService } from "../../services/projectService";
 import { labourService } from "../../services/labourService";
 import { workProgressService } from "../../services/workProgressService";
-import type { DsrItem } from "../../types/dsr";
+import type { DsrItem, DprFullReport } from "../../types/dsr";
 import SortDropdown from "../../components/common/SortDropdown";
 import { getFullImageUrl } from "../../utils/imageUtils";
 
@@ -33,6 +36,25 @@ const EngineersPage = () => {
   const [dsrLogs, setDsrLogs] = useState<DsrItem[]>([]);
   const [isDsrLoading, setIsDsrLoading] = useState(false);
   const [allProjects, setAllProjects] = useState<any[]>([]);
+  const [selectedFullReport, setSelectedFullReport] = useState<DprFullReport | null>(null);
+  const [selectedFallbackDsr, setSelectedFallbackDsr] = useState<DsrItem | null>(null);
+  const [isDprModalOpen, setIsDprModalOpen] = useState(false);
+  const [isDprLoading, setIsDprLoading] = useState(false);
+
+  const openFullDprModal = async (dsr: DsrItem) => {
+    setSelectedFallbackDsr(dsr);
+    setSelectedFullReport(null);
+    setIsDprModalOpen(true);
+    setIsDprLoading(true);
+    try {
+      const full = await dsrService.getDsrFull(dsr.id);
+      setSelectedFullReport(full);
+    } catch {
+      // Fallback to list row item
+    } finally {
+      setIsDprLoading(false);
+    }
+  };
 
   useEffect(() => {
     const fetchEngineers = async () => {
@@ -633,24 +655,32 @@ const EngineersPage = () => {
                 </div>
               ) : (
                 dsrLogs.map((dsr) => (
-                  <div key={dsr.id} className="bg-slate-50 rounded-2xl p-4 border border-slate-100 hover:border-primary/20 transition-all">
+                  <div
+                    key={dsr.id}
+                    onClick={() => openFullDprModal(dsr)}
+                    className="bg-slate-50 rounded-2xl p-4 border border-slate-100 hover:border-primary/40 hover:bg-blue-50/20 cursor-pointer transition-all"
+                  >
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1">
                         <p className="font-bold text-slate-700 text-sm">DSR #{dsr.id} — {new Date(dsr.report_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
                         <p className="text-xs text-slate-400 mt-0.5">{dsr.site_location || "Unknown site"} {dsr.contractor_name ? `· ${dsr.contractor_name}` : ""}</p>
                       </div>
-                      <span className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${dsr.status === "approved" ? "bg-emerald-100 text-emerald-600"
-                        : dsr.status === "submitted" ? "bg-blue-100 text-blue-600"
-                          : "bg-slate-200 text-slate-600"
+                      <span className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${(dsr.status || "").toLowerCase() === "approved" ? "bg-emerald-100 text-emerald-600"
+                        : (dsr.status || "").toLowerCase() === "checked" ? "bg-indigo-100 text-indigo-700"
+                          : (dsr.status || "").toLowerCase() === "submitted" ? "bg-blue-100 text-blue-600"
+                            : "bg-slate-200 text-slate-600"
                         }`}>{dsr.status || "draft"}</span>
                     </div>
                     {dsr.work_done && (
                       <p className="text-xs text-slate-600 mt-2 line-clamp-2">📌 {dsr.work_done}</p>
                     )}
-                    <div className="flex items-center gap-4 mt-3 text-[10px] text-slate-400 font-semibold uppercase">
-                      {dsr.total_labour !== undefined && <span>👷 {dsr.total_labour} Labour</span>}
-                      {dsr.weather && <span>🌤 {dsr.weather}</span>}
-                      {dsr.created_by_name && <span>By: {dsr.created_by_name}</span>}
+                    <div className="flex items-center justify-between gap-4 mt-3 text-[10px] text-slate-400 font-semibold uppercase">
+                      <div className="flex items-center gap-3">
+                        {dsr.total_labour !== undefined && <span>👷 {dsr.total_labour} Labour</span>}
+                        {dsr.weather && <span>🌤 {dsr.weather}</span>}
+                        {dsr.created_by_name && <span>By: {dsr.created_by_name}</span>}
+                      </div>
+                      <span className="text-primary font-bold flex items-center gap-1"><Eye className="w-3 h-3" /> Full DPR</span>
                     </div>
                   </div>
                 ))
@@ -659,6 +689,50 @@ const EngineersPage = () => {
           </div>
         </div>
       )}
+
+      <DPRDetailModal
+        isOpen={isDprModalOpen}
+        onClose={() => {
+          setIsDprModalOpen(false);
+          setSelectedFullReport(null);
+        }}
+        report={selectedFullReport}
+        fallbackDsr={selectedFallbackDsr}
+        isLoading={isDprLoading}
+        onCheckDsr={async (id, remarks) => {
+          await dsrService.checkDsr(id, remarks);
+          toast.success("DSR Checked (PM Verification)");
+          await fetchDsrLogs();
+          if (selectedFallbackDsr) await openFullDprModal(selectedFallbackDsr);
+        }}
+        onApproveDsr={async (id, remarks) => {
+          await dsrService.approveDsr(id, remarks);
+          toast.success("DSR Approved & Locked");
+          await fetchDsrLogs();
+          if (selectedFallbackDsr) await openFullDprModal(selectedFallbackDsr);
+        }}
+        onRejectDsr={async (id, remarks) => {
+          await dsrService.rejectDsr(id, remarks);
+          toast.success("DSR Returned to Draft");
+          await fetchDsrLogs();
+          if (selectedFallbackDsr) await openFullDprModal(selectedFallbackDsr);
+        }}
+        onDownloadPdf={async (pid, reportDate) => {
+          const blob = await reportService.exportDailyPDF(pid, reportDate);
+          const url = window.URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.setAttribute("download", `DPR_Report_${pid}_${reportDate}.pdf`);
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.URL.revokeObjectURL(url);
+        }}
+        onPhotoClick={(photo) => {
+          const resolved = sitePhotoService.resolveUrl(photo.url);
+          if (resolved) window.open(resolved, "_blank");
+        }}
+      />
     </>
   );
 };

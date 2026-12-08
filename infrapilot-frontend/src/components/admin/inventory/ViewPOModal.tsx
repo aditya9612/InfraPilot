@@ -185,9 +185,13 @@ const ViewPOModal: React.FC<ViewPOModalProps> = ({
                 {linkedInwards.map((rec) => (
                   <div key={rec.id} className="px-4 py-3 flex items-center justify-between text-xs">
                     <div>
-                      <p className="font-bold text-slate-900">{rec.receipt_no} — Challan: {rec.challan_no}</p>
+                      <p className="font-bold text-slate-900">
+                        {rec.receipt_no}
+                        {rec.challan_no && rec.challan_no !== "—" ? ` — Challan: ${rec.challan_no}` : ""}
+                      </p>
                       <p className="text-slate-500">
-                        Site: {projectMap[rec.receiving_project_id] || `Site #${rec.receiving_project_id}`} • Date: {rec.delivery_date}
+                        Site: {projectMap[rec.receiving_project_id] || `Site #${rec.receiving_project_id}`}
+                        {rec.delivery_date && rec.delivery_date !== "—" ? ` • Date: ${rec.delivery_date}` : ""}
                       </p>
                     </div>
                     <div className="text-right">

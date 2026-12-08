@@ -210,6 +210,10 @@ const ActivityDetailModal = ({ isOpen, onClose, activity, onEdit: _onEdit }: Act
               <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Engineer Name</p>
               <p className="text-sm font-bold text-slate-700 break-words" title={engineerName}>{isLoadingEngineer ? <span className="animate-pulse">Loading...</span> : engineerName}</p>
             </div>
+            <div className="min-w-0 col-span-2">
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Site Location / Area</p>
+              <p className="text-sm font-bold text-slate-700 break-words">{activity.location || "—"}</p>
+            </div>
           </div>
         </div>
 

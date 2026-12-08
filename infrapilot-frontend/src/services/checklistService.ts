@@ -15,12 +15,22 @@ export interface ChecklistItemEntry {
     item: string;
 }
 
+export interface ChecklistItemStatus {
+    item: string;
+    status: string | boolean;
+    remarks?: string;
+    source?: string;
+}
+
 export interface ChecklistLog {
     id: number;
     project_id: number;
     checklist_id: number;
+    checklist_item_id?: number | null;
+    log_date?: string | null;
     status: string;
     remarks: string;
+    item_statuses?: ChecklistItemStatus[] | null;
     created_at?: string;
     checklist_name?: string;
 }
@@ -48,8 +58,11 @@ export interface AddItemRequest {
 export interface ExecuteChecklistRequest {
     project_id: number;
     checklist_id: number;
+    checklist_item_id?: number | null;
+    log_date?: string | null;
     status: string;
     remarks: string;
+    item_statuses?: ChecklistItemStatus[];
 }
 
 
@@ -92,10 +105,11 @@ export const checklistService = {
         return response.data;
     },
 
-    listLogs: async (projectId?: number): Promise<ChecklistLogResponse> => {
-        const response = await api.get('/checklists/logs', {
-            params: projectId ? { project_id: projectId } : {}
-        });
+    listLogs: async (projectId?: number, logDate?: string): Promise<ChecklistLogResponse> => {
+        const params: Record<string, any> = {};
+        if (projectId) params.project_id = projectId;
+        if (logDate) params.log_date = logDate;
+        const response = await api.get('/checklists/logs', { params });
         return response.data;
     },
 

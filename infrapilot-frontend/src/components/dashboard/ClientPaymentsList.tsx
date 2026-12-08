@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { clientPaymentService, type ClientPayment } from "../../services/clientPaymentService";
 import { CheckCircle, Download, Search, RefreshCcw, XCircle, Eye } from "lucide-react";
 import toast from "react-hot-toast";
@@ -18,7 +18,7 @@ const ClientPaymentsList = () => {
     const [currentPage, setCurrentPage] = useState(0);
     const PAGE_SIZE = 10;
 
-    const fetchPayments = async () => {
+    const fetchPayments = useCallback(async () => {
         if (!selectedProjectId) return;
         setLoading(true);
         try {
@@ -32,11 +32,11 @@ const ClientPaymentsList = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [selectedProjectId]);
 
     useEffect(() => {
         fetchPayments();
-    }, [selectedProjectId]);
+    }, [fetchPayments, methodFilter, statusFilter]);
 
     const handleVerify = async (id: number, action: "approve" | "reject") => {
         try {
@@ -145,10 +145,12 @@ const ClientPaymentsList = () => {
                     </select>
                     <button
                         onClick={fetchPayments}
-                        className="p-2 border border-slate-200 text-slate-500 rounded-lg hover:bg-slate-50 transition-all"
+                        disabled={loading}
+                        className="inline-flex items-center gap-2 px-3 py-2 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                         title="Refresh Payments"
                     >
-                        <RefreshCcw className="w-4 h-4" />
+                        <RefreshCcw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                        <span className="text-sm font-semibold">Refresh</span>
                     </button>
                 </div>
             </div>

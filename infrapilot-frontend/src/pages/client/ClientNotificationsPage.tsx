@@ -4,7 +4,7 @@ import Navbar from "../../components/common/Navbar";
 import Modal from "../../components/common/Modal";
 import Pagination from "../../components/common/Pagination";
 import {
-  Bell, CheckCheck, Eye,
+  Bell, Eye,
   CheckCircle, AlertCircle, Info, Search
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -86,35 +86,14 @@ const ClientNotificationsPage = () => {
   const [viewingNotif, setViewingNotif] = useState<SysNotification | null>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
 
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [markingAllRead, setMarkingAllRead] = useState(false);
-
   const handleSetFilter = (f: FilterType) => {
     setFilter(f);
     setCurrentPage(0);
-    setSelectedIds([]);
   };
 
   const handleSetSearchQuery = (q: string) => {
     setSearchQuery(q);
     setCurrentPage(0);
-    setSelectedIds([]);
-  };
-
-  const handleToggleSelectAll = (pagedNotifs: SysNotification[]) => {
-    const pagedIds = pagedNotifs.map(n => n.id);
-    const allSelected = pagedIds.every(id => selectedIds.includes(id));
-    if (allSelected) {
-      setSelectedIds(prev => prev.filter(id => !pagedIds.includes(id)));
-    } else {
-      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedIds])));
-    }
-  };
-
-  const handleToggleSelect = (id: number) => {
-    setSelectedIds(prev =>
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    );
   };
 
   /* ── Fetch (System Notifications only - No Task alerts) ───────────────── */
@@ -190,24 +169,6 @@ const ClientNotificationsPage = () => {
     markRead(notif);
   };
 
-  const handleMarkSelectedRead = async () => {
-    if (selectedIds.length === 0) return;
-    setMarkingAllRead(true);
-    try {
-      const selectedToMark = notifications.filter(n => selectedIds.includes(n.id) && !n.is_read);
-      if (selectedToMark.length > 0) {
-        await Promise.allSettled(selectedToMark.map(n => markSysRead(n.id)));
-      }
-      setNotifications(prev => prev.map(n => selectedIds.includes(n.id) ? { ...n, is_read: true } : n));
-      toast.success("Selected notifications marked as read.");
-      setSelectedIds([]);
-    } catch {
-      toast.error("Failed to mark selected read.");
-    } finally {
-      setMarkingAllRead(false);
-    }
-  };
-
   /* ── Derived lists ──────────────────────────────────────────────────── */
   const sortedNotifs = [...notifications].sort((a, b) => {
     return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -240,18 +201,6 @@ const ClientNotificationsPage = () => {
           <div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight">Notification Center</h1>
             <p className="text-slate-500 text-sm">View all your alerts, approvals, and system messages.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {selectedIds.length > 0 && (
-              <button
-                disabled={markingAllRead}
-                onClick={handleMarkSelectedRead}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <CheckCheck className="w-4 h-4" />
-                {markingAllRead ? "Processing..." : `Mark Selected Read (${selectedIds.length})`}
-              </button>
-            )}
           </div>
         </div>
 
@@ -329,14 +278,6 @@ const ClientNotificationsPage = () => {
             <table className="w-full text-left">
               <thead>
                 <tr className="bg-slate-100/80 text-slate-900 font-black text-[11px] uppercase tracking-wider border-b border-slate-200">
-                  <th className="px-6 py-4 w-12 text-center">
-                    <input
-                      type="checkbox"
-                      checked={pagedNotifs.length > 0 && pagedNotifs.every(n => selectedIds.includes(n.id))}
-                      onChange={() => handleToggleSelectAll(pagedNotifs)}
-                      className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer"
-                    />
-                  </th>
                   <th className="px-6 py-4 w-44">TYPE</th>
                   <th className="px-6 py-4 min-w-[200px]">TITLE</th>
                   <th className="px-6 py-4 min-w-[280px]">MESSAGE</th>
@@ -348,14 +289,14 @@ const ClientNotificationsPage = () => {
                 {loading ? (
                   Array(5).fill(0).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td colSpan={6} className="px-6 py-6 border-b border-slate-50">
+                      <td colSpan={5} className="px-6 py-6 border-b border-slate-50">
                         <div className="h-4 bg-slate-100 rounded w-full" />
                       </td>
                     </tr>
                   ))
                 ) : filteredNotifs.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={5}>
                       <div className="p-20 text-center">
                         <Bell className="w-12 h-12 text-slate-200 mx-auto mb-4" />
                         <p className="text-slate-400 font-bold text-lg">No Notifications</p>
@@ -372,14 +313,6 @@ const ClientNotificationsPage = () => {
 
                     return (
                       <tr key={notif.id} className={`hover:bg-slate-50/50 transition-colors group ${!notif.is_read ? "bg-primary/[0.01]" : ""}`}>
-                        <td className="px-6 py-4 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(notif.id)}
-                            onChange={() => handleToggleSelect(notif.id)}
-                            className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer"
-                          />
-                        </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${

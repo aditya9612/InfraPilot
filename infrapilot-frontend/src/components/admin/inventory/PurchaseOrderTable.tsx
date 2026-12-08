@@ -54,6 +54,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
       <table className="w-full text-left whitespace-nowrap">
         <thead>
           <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+            <th className="px-5 py-4 font-bold text-slate-800">PO No.</th>
             <th className="px-5 py-4 font-bold text-slate-800">PO Type</th>
             <th className="px-5 py-4 font-bold text-slate-800">Site / Scope</th>
             <th className="px-5 py-4 font-bold text-slate-800">Materials</th>
@@ -96,6 +97,9 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
             return (
               <tr key={po.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="px-5 py-4">
+                  <span className="font-mono text-xs font-black text-primary">{po.po_number || `PO-${String(po.id).padStart(4, "0")}`}</span>
+                </td>
+                <td className="px-5 py-4">
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                       isCommon ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-700"
@@ -119,7 +123,7 @@ const PurchaseOrderTable: React.FC<PurchaseOrderTableProps> = ({
                   )}
                   {po.overrun_reason && (
                     <div className="mt-1 flex flex-wrap gap-1">
-                      <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold" title={po.overrun_reason}>
+                      <span className="block max-w-[260px] px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold whitespace-normal break-words line-clamp-2" title={po.overrun_reason}>
                         Overrun Reason: {po.overrun_reason}
                       </span>
                     </div>

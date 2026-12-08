@@ -15,6 +15,7 @@ import { sitePhotoService } from "../../services/sitePhotoService";
 import { financeService } from "../../services/financeService";
 import { quotationService } from "../../services/quotationService";
 import type { Document } from "../../types/document";
+import type { SitePhoto } from "../../types/sitePhoto";
 import { getFullImageUrl } from "../../utils/imageUtils";
 
 
@@ -48,7 +49,6 @@ function OverviewTab({ client, onSaveNotes }: any) {
                 />
             </div>
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-                <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Status</h3>
                 <div className="flex items-center gap-3 pt-1">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Status</span>
                     <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${client.status === "Active" ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
@@ -101,12 +101,12 @@ function LedgerTab({ client }: { client: any }) {
                 </div>
                 <table className="w-full text-sm text-left">
                     <thead>
-                        <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-50">
-                            <th className="px-6 py-3">Invoice No</th>
-                            <th className="px-6 py-3">Date</th>
-                            <th className="px-6 py-3">Amount</th>
-                            <th className="px-6 py-3">Status</th>
-                            <th className="px-6 py-3 text-right">Action</th>
+                        <tr className="bg-slate-50/50 text-slate-600 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
+                            <th className="px-6 py-3 font-black">Invoice No</th>
+                            <th className="px-6 py-3 font-black">Date</th>
+                            <th className="px-6 py-3 font-black">Amount</th>
+                            <th className="px-6 py-3 font-black">Status</th>
+                            <th className="px-6 py-3 text-right font-black">Action</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
@@ -155,8 +155,10 @@ function LedgerTab({ client }: { client: any }) {
 // ─── Documents Tab ────────────────────────────────────────────────────────────
 const DOC_CATEGORIES = ["Contract", "Agreement", "Invoice", "Site Photo", "Other"];
 
+type ClientPortfolioDocument = Document & { source?: "site-photo" };
+
 function DocumentsTab({ client }: { client: any }) {
-    const [docs, setDocs] = useState<Document[]>([]);
+    const [docs, setDocs] = useState<ClientPortfolioDocument[]>([]);
     const [category, setCategory] = useState("Contract");
     const [isLoading, setIsLoading] = useState(true);
     const [folderId, setFolderId] = useState<number | null>(null);
@@ -206,9 +208,37 @@ function DocumentsTab({ client }: { client: any }) {
 
             setFolderId(specificFolder.id);
 
-            // 3. List docs in that folder
-            const docsRes = await documentService.listDocuments({ parent_id: specificFolder.id, project_id: client.project_id || 1 });
-            setDocs(docsRes.items || []);
+            // 3. Merge folder documents with site photos, which are stored by the site-photo service.
+            const projectId = client.project_id || 1;
+            const [docsRes, photosRes] = await Promise.all([
+                documentService.listDocuments({ parent_id: specificFolder.id, project_id: projectId }),
+                sitePhotoService.getPhotos({ project_id: projectId, activity_tag: "Site Photo" }),
+            ]);
+            const sitePhotoDocs: ClientPortfolioDocument[] = photosRes.items
+                .filter((photo) =>
+                    photo.activity_tag?.toLowerCase() === "site photo" &&
+                    (!photo.project_id || Number(photo.project_id) === Number(projectId))
+                )
+                .map((photo) => {
+                    const extendedPhoto = photo as SitePhoto & { file_name?: string; uploaded_at?: string };
+                    return {
+                        id: photo.id,
+                        project_id: photo.project_id || projectId,
+                        title: extendedPhoto.file_name || photo.description?.replace(/^Client site photo:\s*/i, "") || `Site Photo ${photo.id}`,
+                        document_type: "Site Photo",
+                        file_url: photo.url || photo.photo_url || null,
+                        file_size: null,
+                        version: "1.0",
+                        status: "APPROVED",
+                        is_folder: false,
+                        parent_id: specificFolder.id,
+                        uploaded_by_user_id: client.id,
+                        uploaded_at: extendedPhoto.uploaded_at || photo.date || new Date().toISOString(),
+                        remarks: photo.description || "Site Photo",
+                        source: "site-photo" as const,
+                    };
+                });
+            setDocs([...(docsRes.items || []), ...sitePhotoDocs]);
         } catch (err) {
             console.error("Failed to sync client documents", err);
             toast.error("Failed to sync documents");
@@ -266,7 +296,7 @@ function DocumentsTab({ client }: { client: any }) {
                 const uploadedPhoto = await sitePhotoService.uploadPhoto(photoData);
 
                 // Add to document view list
-                const newDocItem: Document = {
+                const newDocItem: ClientPortfolioDocument = {
                     id: uploadedPhoto.id || Date.now(),
                     project_id: client.project_id || 1,
                     title: file.name,
@@ -279,7 +309,8 @@ function DocumentsTab({ client }: { client: any }) {
                     parent_id: folderId,
                     uploaded_by_user_id: client.id,
                     uploaded_at: new Date().toISOString(),
-                    remarks: "Site Photo"
+                    remarks: "Site Photo",
+                    source: "site-photo"
                 };
                 setDocs(prev => [newDocItem, ...prev]);
                 toast.success("Uploaded successfully", { id: toastId });
@@ -303,11 +334,15 @@ function DocumentsTab({ client }: { client: any }) {
         e.target.value = "";
     };
 
-    const handleDelete = async (id: number) => {
+    const handleDelete = async (doc: ClientPortfolioDocument) => {
         const toastId = toast.loading("Removing...");
         try {
-            await documentService.deleteDocument(id);
-            setDocs(prev => prev.filter(d => d.id !== id));
+            if (doc.source === "site-photo") {
+                await sitePhotoService.deletePhoto(doc.id);
+            } else {
+                await documentService.deleteDocument(doc.id);
+            }
+            setDocs(prev => prev.filter(d => d.id !== doc.id || d.source !== doc.source));
             toast.success("Removed", { id: toastId });
         } catch (err) {
             toast.error("Deletion failed", { id: toastId });
@@ -368,16 +403,16 @@ function DocumentsTab({ client }: { client: any }) {
                 ) : (
                     <table className="w-full text-sm text-left">
                         <thead>
-                            <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-50">
-                                <th className="px-6 py-3">File Name</th>
-                                <th className="px-6 py-3">Category</th>
-                                <th className="px-6 py-3">Date</th>
-                                <th className="px-6 py-3 text-right">Action</th>
+                            <tr className="bg-slate-50/50 text-slate-600 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
+                                <th className="px-6 py-3 font-black">File Name</th>
+                                <th className="px-6 py-3 font-black">Category</th>
+                                <th className="px-6 py-3 font-black">Date</th>
+                                <th className="px-6 py-3 text-right font-black">Action</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
-                            {paginatedDocs.map((d: Document) => (
-                                <tr key={d.id} className="hover:bg-slate-50/50 transition-colors">
+                            {paginatedDocs.map((d) => (
+                                <tr key={`${d.source || "document"}-${d.id}`} className="hover:bg-slate-50/50 transition-colors">
                                     <td className="px-6 py-3 font-semibold text-slate-700 flex items-center gap-2">
                                         <FileText className="w-4 h-4 text-primary" /> {d.title}
                                     </td>
@@ -397,7 +432,7 @@ function DocumentsTab({ client }: { client: any }) {
                                                 <Download className="w-4 h-4" />
                                             </button>
                                             <button
-                                                onClick={() => handleDelete(d.id)}
+                                                onClick={() => handleDelete(d)}
                                                 className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors"
                                                 title="Delete"
                                             >

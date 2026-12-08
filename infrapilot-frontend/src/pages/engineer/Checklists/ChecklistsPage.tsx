@@ -24,7 +24,7 @@ import {
 import Pagination from "../../../components/common/Pagination";
 
 import { checklistService } from "../../../services/checklistService";
-import type { ChecklistItem, ChecklistItemEntry, ChecklistLog } from "../../../services/checklistService";
+import type { ChecklistItem, ChecklistItemEntry, ChecklistItemStatus, ChecklistLog } from "../../../services/checklistService";
 import { projectService } from "../../../services/projectService";
 import { useProject } from "../../../context/ProjectContext";
 
@@ -46,6 +46,7 @@ const ChecklistsPage = () => {
     // UI States
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
+    const [logDateFilter, setLogDateFilter] = useState("");
 
     // Interactive StatCard Filter
     const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Pending" | "Done" | "Active" | "Inactive">("All");
@@ -82,6 +83,11 @@ const ChecklistsPage = () => {
     const [addItemText, setAddItemText] = useState("");
     const [executeStatus, setExecuteStatus] = useState<"Done" | "Pending">("Done");
     const [executeRemarks, setExecuteRemarks] = useState("");
+    const [executeLogDate, setExecuteLogDate] = useState(() => new Date().toISOString().split("T")[0]);
+    const [executeItemId, setExecuteItemId] = useState("");
+    const [executeItems, setExecuteItems] = useState<ChecklistItemEntry[]>([]);
+    const [isLoadingExecuteItems, setIsLoadingExecuteItems] = useState(false);
+    const [executeItemStatuses, setExecuteItemStatuses] = useState<ChecklistItemStatus[]>([]);
 
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [currentChecklistItems, setCurrentChecklistItems] = useState<ChecklistItemEntry[]>([]);
@@ -123,7 +129,7 @@ const ChecklistsPage = () => {
         try {
             const [clRes, logsRes] = await Promise.all([
                 checklistService.listChecklists(projectId),
-                checklistService.listLogs(projectId)
+                checklistService.listLogs(projectId, logDateFilter || undefined)
             ]);
 
             // Merge with local storage created checklists to support mock/virtual fallback persistence
@@ -152,7 +158,7 @@ const ChecklistsPage = () => {
         } catch (err) {
             toast.error("Failed to sync checklist vault");
         }
-    }, [projectId]);
+    }, [projectId, logDateFilter]);
 
     useEffect(() => {
         fetchData();
@@ -501,6 +507,74 @@ const ChecklistsPage = () => {
         }
     };
 
+    const openExecuteModal = async (cl: ChecklistItem) => {
+        setSelectedChecklist(cl);
+        const defaultDate = logDateFilter || new Date().toISOString().split("T")[0];
+        setExecuteLogDate(defaultDate);
+        setExecuteItemId("");
+        setExecuteStatus("Done");
+        setExecuteRemarks("");
+        setExecuteItems([]);
+        setExecuteItemStatuses([]);
+        setIsExecuteModalOpen(true);
+        setIsLoadingExecuteItems(true);
+        try {
+            const items = await checklistService.getItems(cl.id).catch(() => []);
+            const safeItems = Array.isArray(items) ? items : [];
+            setExecuteItems(safeItems);
+
+            const matchingLog = [...logs]
+                .sort((a, b) => b.id - a.id)
+                .find((l) => l.checklist_id === cl.id && (!defaultDate || (l.log_date || l.created_at?.slice(0, 10)) === defaultDate));
+
+            if (matchingLog?.remarks) setExecuteRemarks(matchingLog.remarks);
+            if (matchingLog?.status) {
+                const s = matchingLog.status.toUpperCase();
+                setExecuteStatus(s === "DONE" || s === "PASSED" ? "Done" : "Pending");
+            }
+
+            if (safeItems.length > 0) {
+                const existingMap = new Map<string, ChecklistItemStatus>();
+                (matchingLog?.item_statuses || []).forEach((st) => {
+                    if (st.item) existingMap.set(st.item.toLowerCase(), st);
+                });
+                setExecuteItemStatuses(
+                    safeItems.map((it) => {
+                        const existing = existingMap.get(it.item.toLowerCase());
+                        const normalizedStatus =
+                            existing?.status === true
+                                ? "Pass"
+                                : existing?.status === false
+                                ? "Fail"
+                                : existing?.status
+                                ? String(existing.status)
+                                : "Pass";
+                        return {
+                            item: it.item,
+                            status: normalizedStatus,
+                            remarks: existing?.remarks || "",
+                            source: existing?.source || cl.name,
+                        };
+                    })
+                );
+            } else if (matchingLog?.item_statuses?.length) {
+                setExecuteItemStatuses(
+                    matchingLog.item_statuses.map((st) => ({
+                        ...st,
+                        status:
+                            st.status === true
+                                ? "Pass"
+                                : st.status === false
+                                ? "Fail"
+                                : String(st.status || "Pass"),
+                    }))
+                );
+            }
+        } finally {
+            setIsLoadingExecuteItems(false);
+        }
+    };
+
     const handleExecuteChecklist = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedChecklist) {
@@ -516,11 +590,23 @@ const ChecklistsPage = () => {
         }
         setIsSubmitting(true);
         try {
+            const cleanedStatuses = executeItemStatuses
+                .filter((row) => row.item?.trim())
+                .map((row) => ({
+                    item: row.item.trim(),
+                    status: row.status !== undefined && row.status !== "" ? row.status : "Pass",
+                    remarks: row.remarks?.trim() || undefined,
+                    source: row.source || selectedChecklist.name,
+                }));
+
             await checklistService.executeChecklist({
                 project_id: Number(projectId),
                 checklist_id: Number(selectedChecklist.id),
+                checklist_item_id: executeItemId ? Number(executeItemId) : undefined,
+                log_date: executeLogDate || undefined,
                 status: executeStatus.toUpperCase(),
-                remarks: executeRemarks
+                remarks: executeRemarks,
+                item_statuses: cleanedStatuses.length > 0 ? cleanedStatuses : undefined,
             });
             toast.success("Checklist executed successfully!");
             await fetchData();
@@ -814,7 +900,7 @@ const ChecklistsPage = () => {
                                             <span className="text-[10px] font-bold uppercase tracking-widest">Manage Items</span>
                                         </button>
                                         <button
-                                            onClick={() => { setSelectedChecklist(cl); setIsExecuteModalOpen(true); }}
+                                            onClick={() => openExecuteModal(cl)}
                                             className="flex flex-col items-center gap-2 p-3 bg-primary text-white rounded-2xl transition-all shadow-lg shadow-primary/20 hover:bg-blue-600 font-inter active:scale-95"
                                             title="Execute Audit"
                                         >
@@ -856,7 +942,15 @@ const ChecklistsPage = () => {
                                     className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
                                 />
                             </div>
-                            <div className="flex items-center gap-3 font-inter">
+                            <div className="flex flex-wrap items-center gap-3 font-inter">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden sm:block">Log Date:</span>
+                                <input
+                                    type="date"
+                                    value={logDateFilter}
+                                    onChange={(e) => setLogDateFilter(e.target.value)}
+                                    className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-inter"
+                                    title="Filter checklist logs by date"
+                                />
                                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden sm:block">Filter:</span>
                                 <select
                                     value={activeStatFilter}
@@ -869,8 +963,8 @@ const ChecklistsPage = () => {
                                     <option value="Done">DONE</option>
                                     <option value="Pending">PENDING</option>
                                 </select>
-                                {activeStatFilter !== "All" && (
-                                    <button onClick={() => setActiveStatFilter("All")} className="p-2.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-colors font-inter" title="Reset Filter">
+                                {(activeStatFilter !== "All" || logDateFilter !== "") && (
+                                    <button onClick={() => { setActiveStatFilter("All"); setLogDateFilter(""); }} className="p-2.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-colors font-inter" title="Reset Filters">
                                         <RotateCcw className="w-4 h-4" />
                                     </button>
                                 )}
@@ -914,10 +1008,17 @@ const ChecklistsPage = () => {
                                                         </span>
                                                     </td>
                                                     <td className="px-6 py-4 font-inter">
-                                                        <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border font-inter ${isDone ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-amber-50 text-amber-600 border-amber-100'
-                                                            }`}>
-                                                            {isDone ? 'DONE' : 'PENDING'}
-                                                        </span>
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border font-inter ${isDone ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-amber-50 text-amber-600 border-amber-100'
+                                                                }`}>
+                                                                {isDone ? 'DONE' : 'PENDING'}
+                                                            </span>
+                                                            {latestLog?.item_statuses && latestLog.item_statuses.length > 0 && (
+                                                                <span className="text-[10px] font-semibold text-slate-500">
+                                                                    {latestLog.item_statuses.filter((i) => i.status === true || String(i.status || "").toLowerCase() === "pass").length}/{latestLog.item_statuses.length} Items Passed
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                     <td className="px-6 py-4 font-inter">
                                                         <div className="flex items-center gap-2 font-inter max-w-xs">
@@ -929,8 +1030,8 @@ const ChecklistsPage = () => {
                                                     </td>
                                                     <td className="px-6 py-4 text-right font-inter">
                                                         <div className="flex flex-col items-end font-inter">
-                                                            <span className="text-xs font-bold text-slate-800 font-inter">{latestLog?.created_at ? new Date(latestLog.created_at).toLocaleDateString() : "Not Audited"}</span>
-                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">Timestamp</span>
+                                                            <span className="text-xs font-bold text-slate-800 font-inter">{latestLog?.log_date || (latestLog?.created_at ? new Date(latestLog.created_at).toLocaleDateString() : "Not Audited")}</span>
+                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">{latestLog?.log_date ? "Log Date" : "Timestamp"}</span>
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-4 text-center font-inter">
@@ -1412,8 +1513,8 @@ const ChecklistsPage = () => {
             <Modal
                 isOpen={isExecuteModalOpen}
                 onClose={() => setIsExecuteModalOpen(false)}
-                title="Edit Execute"
-                maxWidth="max-w-lg"
+                title="Execute Checklist"
+                maxWidth="max-w-2xl"
                 footer={
                     <div className="flex items-center justify-end gap-3 font-inter">
                         <button
@@ -1429,30 +1530,35 @@ const ChecklistsPage = () => {
                             disabled={isSubmitting}
                             className="h-10 px-6 bg-emerald-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-md shadow-emerald-600/25 hover:bg-emerald-700 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap flex items-center justify-center"
                         >
-                            {isSubmitting ? "Syncing..." : "Edit Execute"}
+                            {isSubmitting ? "Saving..." : "Save Execution"}
                         </button>
                     </div>
                 }
             >
-                <div className="p-6 space-y-8 font-inter">
-                    <div className="p-6 bg-primary rounded-2xl border border-primary/20 text-white shadow-2xl relative overflow-hidden font-inter">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
-                        <div className="relative z-10 font-inter">
-                            <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest mb-2 font-inter">Active Protocol Execution</p>
-                            <p className="text-lg font-bold tracking-tight font-inter">{selectedChecklist?.name}</p>
+                <div className="p-6 space-y-5 font-inter">
+                    <div className="p-4 bg-primary rounded-2xl border border-primary/20 text-white shadow-lg relative overflow-hidden font-inter">
+                        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 font-inter">
+                            <div>
+                                <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest font-inter">Active Protocol Execution</p>
+                                <p className="text-lg font-bold tracking-tight font-inter">{selectedChecklist?.name}</p>
+                            </div>
+                            <span className="text-[10px] font-bold bg-white/15 px-3 py-1 rounded-lg uppercase tracking-wider">
+                                Project #{projectId} · Checklist #{selectedChecklist?.id}
+                            </span>
                         </div>
                     </div>
 
+                    {/* 1. status */}
                     <div className="font-inter">
-                        <label className={labelClasses}>Operational Compliance Status</label>
+                        <label className={labelClasses}>Status <span className="text-rose-500">*</span></label>
                         <div className="flex gap-3 font-inter">
                             {["Done", "Pending"].map((s) => (
                                 <button
                                     key={s}
                                     type="button"
                                     onClick={() => setExecuteStatus(s as any)}
-                                    className={`flex-1 py-4 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all border font-inter ${executeStatus === s
-                                        ? (s === "Done" ? "bg-emerald-600 border-emerald-600 text-white shadow-xl shadow-emerald-200 scale-[1.02]" : "bg-amber-500 border-yellow-500 text-white shadow-xl shadow-yellow-200 scale-[1.02]")
+                                    className={`flex-1 py-3 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all border font-inter ${executeStatus === s
+                                        ? (s === "Done" ? "bg-emerald-600 border-emerald-600 text-white shadow-lg shadow-emerald-200" : "bg-amber-500 border-amber-500 text-white shadow-lg shadow-amber-200")
                                         : "bg-white border-slate-200 text-slate-400 hover:bg-slate-50"
                                         }`}
                                 >
@@ -1462,19 +1568,145 @@ const ChecklistsPage = () => {
                         </div>
                     </div>
 
+                    {/* 2. remarks */}
                     <div className="font-inter">
-                        <label className={labelClasses}>
-                            Field Audit Intelligence Remarks
-                        </label>
+                        <label className={labelClasses}>Remarks</label>
                         <textarea
-                            rows={4}
+                            rows={2}
                             value={executeRemarks}
                             onChange={(e) => {
                                 setExecuteRemarks(e.target.value);
                             }}
-                            placeholder=""
+                            placeholder="Overall compliance notes..."
                             className={`${inputClasses} resize-none font-bold`}
                         />
+                    </div>
+
+                    {/* 3 & 4. checklist_item_id & log_date */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-inter">
+                        <div>
+                            <label className={labelClasses}>Checklist Item (Optional)</label>
+                            <select
+                                value={executeItemId}
+                                onChange={(e) => setExecuteItemId(e.target.value)}
+                                className={inputClasses}
+                            >
+                                <option value="">Entire Checklist / Multi-Item Matrix</option>
+                                {executeItems.map((it) => (
+                                    <option key={it.id} value={it.id}>
+                                        {it.item}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className={labelClasses}>Log Date</label>
+                            <input
+                                type="date"
+                                value={executeLogDate}
+                                max={new Date().toISOString().split("T")[0]}
+                                onChange={(e) => setExecuteLogDate(e.target.value)}
+                                className={inputClasses}
+                            />
+                        </div>
+                    </div>
+
+                    {/* 5. item_statuses: [{ item, status, remarks, source }] */}
+                    <div className="font-inter">
+                        <div className="flex items-center justify-between mb-2">
+                            <label className={labelClasses}>Item Statuses (item, status, remarks, source)</label>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setExecuteItemStatuses((prev) => [
+                                        ...prev,
+                                        { item: "", status: "Pass", remarks: "", source: selectedChecklist?.name || "Checklist" },
+                                    ])
+                                }
+                                className="text-[11px] font-bold text-primary hover:underline"
+                            >
+                                + Add Check Item
+                            </button>
+                        </div>
+                        {isLoadingExecuteItems ? (
+                            <p className="text-xs text-slate-400 py-3">Loading checklist items...</p>
+                        ) : executeItemStatuses.length === 0 ? (
+                            <p className="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3">
+                                No sub-items configured for this checklist. Click &quot;+ Add Check Item&quot; or save overall status.
+                            </p>
+                        ) : (
+                            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                                {executeItemStatuses.map((row, idx) => (
+                                    <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                        <div className="md:col-span-4">
+                                            <label className="block text-[9px] font-bold text-slate-400 uppercase mb-1">Item</label>
+                                            <input
+                                                type="text"
+                                                value={row.item}
+                                                onChange={(e) => {
+                                                    const v = e.target.value;
+                                                    setExecuteItemStatuses((prev) => prev.map((r, i) => (i === idx ? { ...r, item: v } : r)));
+                                                }}
+                                                placeholder="Checklist item..."
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                                            />
+                                        </div>
+                                        <div className="md:col-span-2">
+                                            <label className="block text-[9px] font-bold text-slate-400 uppercase mb-1">Status</label>
+                                            <select
+                                                value={row.status === true ? "Pass" : row.status === false ? "Fail" : String(row.status || "Pass")}
+                                                onChange={(e) => {
+                                                    const v = e.target.value;
+                                                    setExecuteItemStatuses((prev) => prev.map((r, i) => (i === idx ? { ...r, status: v } : r)));
+                                                }}
+                                                className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-primary"
+                                            >
+                                                <option value="Pass">Pass</option>
+                                                <option value="Fail">Fail</option>
+                                                <option value="Pending">Pending</option>
+                                                <option value="N/A">N/A</option>
+                                            </select>
+                                        </div>
+                                        <div className="md:col-span-3">
+                                            <label className="block text-[9px] font-bold text-slate-400 uppercase mb-1">Remarks</label>
+                                            <input
+                                                type="text"
+                                                value={row.remarks || ""}
+                                                onChange={(e) => {
+                                                    const v = e.target.value;
+                                                    setExecuteItemStatuses((prev) => prev.map((r, i) => (i === idx ? { ...r, remarks: v } : r)));
+                                                }}
+                                                placeholder="Item remarks..."
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 outline-none focus:border-primary"
+                                            />
+                                        </div>
+                                        <div className="md:col-span-3 flex items-center gap-1.5">
+                                            <div className="flex-1">
+                                                <label className="block text-[9px] font-bold text-slate-400 uppercase mb-1">Source</label>
+                                                <input
+                                                    type="text"
+                                                    value={row.source || ""}
+                                                    onChange={(e) => {
+                                                        const v = e.target.value;
+                                                        setExecuteItemStatuses((prev) => prev.map((r, i) => (i === idx ? { ...r, source: v } : r)));
+                                                    }}
+                                                    placeholder="Source..."
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 outline-none focus:border-primary"
+                                                />
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setExecuteItemStatuses((prev) => prev.filter((_, i) => i !== idx))}
+                                                className="p-1.5 mt-4 text-slate-400 hover:text-rose-500 rounded-lg"
+                                                title="Remove row"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
             </Modal>

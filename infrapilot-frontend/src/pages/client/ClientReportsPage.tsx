@@ -10,6 +10,8 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import toast from "react-hot-toast";
 import Modal from "../../components/common/Modal";
+import FullDPRView from "../../components/dsr/FullDPRView";
+import type { DprFullReport } from "../../types/dsr";
 
 const OverviewCard = ({ title, value, sub, active, red, onClick }: any) => (
   <div
@@ -90,6 +92,7 @@ const ReportCard = ({ level, title, desc, stats, size, time, onPDF, onExcel, onV
 const ClientReportsPage = () => {
   const { projectId } = useClientProjectId();
   const [dailyReport, setDailyReport] = useState<any>(null);
+  const [fullDailyReport, setFullDailyReport] = useState<DprFullReport | null>(null);
   const [weeklyProgress, setWeeklyProgress] = useState<any>(null);
   const [materialSummary, setMaterialSummary] = useState<any>(null);
   const [issueSummary, setIssueSummary] = useState<any>(null);
@@ -285,6 +288,7 @@ const ClientReportsPage = () => {
       setLabourSummary(resolvedLabour);
 
       // ── DAILY ──────────────────────────────────────────────────────────────
+      setFullDailyReport(daily || null);
       const dsrList = Array.isArray(projectDsrs) ? projectDsrs : (projectDsrs?.items || projectDsrs?.data || []);
       const matchedDsr = dsrList.find((d: any) => d.date === reportDate || d.created_at?.startsWith(reportDate) || d.report_date === reportDate) || (dsrList.length > 0 ? dsrList[0] : null);
 
@@ -477,10 +481,11 @@ const ClientReportsPage = () => {
           level: "DAILY",
           description: dailyReport
             ? (dailyReport.work_done || "Full summary of today's site operations — labour deployed, work completed, materials consumed, and any issues logged.")
-            : "Daily operations report has not yet been filed for this date.",
+            : "Auto-calculated Daily Progress Report (Sections 1–11) generated from site records.",
           size: "1.2 MB",
           time: "Today, 08:30 AM",
-          status: dailyReport ? "VERIFIED / READY" : "UNAVAILABLE",
+          status: (dailyReport || fullDailyReport) ? "VERIFIED / READY" : "UNAVAILABLE",
+          rawDaily: fullDailyReport,
           metrics: [
             { label: "TOTAL LABOUR", value: dailyReport ? `${dailyReport?.total_labour ?? 0} Labour` : "0 Labour", color: "text-blue-600" },
             { label: "SKILLED FORCE", value: dailyReport ? (dailyReport?.skilled_labour ?? 0) : 0 },
@@ -930,17 +935,22 @@ const ClientReportsPage = () => {
     const toastId = "daily-pdf";
     toast.loading("Exporting Daily Report PDF...", { id: toastId });
     try {
-      // GET /api/v1/reports/project/export/pdf
-      const now = new Date();
-      const blob = await reportService.exportProjectReportPDF({
-        project_id: Number(projectId),
-        type: 'daily',
-        report_date: targetDate,
-        start_date: targetDate,
-        end_date: targetDate,
-        month: now.getMonth() + 1,
-        year: now.getFullYear()
-      });
+      // GET /api/v1/reports/daily/export/pdf (auto-calculated Sections 1-11 PDF)
+      let blob: Blob;
+      try {
+        blob = await reportService.exportDailyPDF(Number(projectId), targetDate);
+      } catch {
+        const now = new Date();
+        blob = await reportService.exportProjectReportPDF({
+          project_id: Number(projectId),
+          type: 'daily',
+          report_date: targetDate,
+          start_date: targetDate,
+          end_date: targetDate,
+          month: now.getMonth() + 1,
+          year: now.getFullYear()
+        });
+      }
       const url = window.URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
       const link = document.createElement("a");
       link.href = url;
@@ -1362,171 +1372,60 @@ const ClientReportsPage = () => {
     }
   };
 
+  const getCurrentReportExportParams = () => {
+    const now = new Date();
+    const today = now.toISOString().split("T")[0];
+    const startDate = reportStartDate || today;
+    const endDate = reportEndDate || today;
+    const selectedType = (frequency === "All Cycles" ? activeTab : frequency).toLowerCase();
+    const type = ["daily", "weekly", "monthly", "quarterly"].includes(selectedType)
+      ? selectedType
+      : "monthly";
+    const [yearValue, monthValue] = startDate.split("-").map(Number);
+    const year = yearValue || now.getFullYear();
+    const month = monthValue || now.getMonth() + 1;
+
+    return {
+      project_id: Number(projectId),
+      type,
+      report_date: startDate,
+      start_date: startDate,
+      end_date: endDate,
+      month,
+      year,
+      ...(type === "quarterly" ? { quarter: Math.ceil(month / 3) } : {}),
+    };
+  };
+
   const handleExportProjectPDF = async () => {
     if (!projectId) return;
+    toast.loading("Exporting Reports PDF...", { id: "exec-pdf" });
     try {
-      toast.loading("Generating Operational Reports Register...", { id: "exec-pdf" });
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const primaryBlue = [15, 23, 42]; // #0F172A
-
-      // --- HEADER ---
-      doc.setTextColor(100, 100, 100);
-      doc.setFontSize(8);
-      doc.setFont("helvetica", "bold");
-      doc.text("INFRAPILOT OPERATIONAL INTELLIGENCE", 14, 15);
-
-      doc.setTextColor(primaryBlue[0], primaryBlue[1], primaryBlue[2]);
-      doc.setFontSize(22);
-      doc.text("Operational Reports Register", 14, 25);
-
-      doc.setTextColor(120, 120, 120);
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      doc.text("Exported document listing site status, performance audits, and resource metrics.", 14, 32);
-
-      doc.setTextColor(primaryBlue[0], primaryBlue[1], primaryBlue[2]);
-      doc.setFontSize(9);
-      doc.setFont("helvetica", "bold");
-      const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase();
-      doc.text(`AS OF: ${today}`, 14, 42);
-
-      doc.setDrawColor(230, 230, 230);
-      doc.line(14, 50, pageWidth - 14, 50);
-
-      // --- CARDS ---
-      let currentY = 60;
-
-      const filteredReports = allReports.filter(report => {
-        const matchesSearch =
-          report.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          report.level.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesFrequency = frequency === "All Cycles" || report.frequency === frequency;
-        if (activeTab === "issues" && report.title !== "Issue Report") return false;
-        return matchesSearch && matchesFrequency;
-      });
-
-      filteredReports.forEach((report) => {
-        // Page break if card exceeds page
-        if (currentY > 230) {
-          doc.addPage();
-          currentY = 20;
-        }
-
-        // Card Container
-        doc.setDrawColor(240, 240, 240);
-        doc.setFillColor(255, 255, 255);
-        doc.roundedRect(14, currentY, pageWidth - 28, 60, 4, 4, 'FD');
-
-        // Icon Badge (Geometric)
-        const iconColor =
-          report.colorClass.includes('orange') ? [249, 115, 22] :
-            report.colorClass.includes('blue') ? [37, 99, 235] :
-              report.colorClass.includes('yellow') ? [202, 138, 4] :
-                report.colorClass.includes('red') ? [220, 38, 38] :
-                  [217, 119, 6];
-
-        doc.setFillColor(iconColor[0], iconColor[1], iconColor[2]);
-        doc.roundedRect(20, currentY + 10, 12, 12, 3, 3, 'F');
-
-        // Metadata (Level & Size)
-        doc.setTextColor(150, 150, 150);
-        doc.setFontSize(8);
-        doc.setFont("helvetica", "bold");
-        doc.text(report.level, 40, currentY + 12);
-        doc.text(report.size, pageWidth - 22, currentY + 12, { align: "right" });
-
-        // Title
-        doc.setTextColor(primaryBlue[0], primaryBlue[1], primaryBlue[2]);
-        doc.setFontSize(14);
-        doc.text(report.title, 40, currentY + 20);
-
-        // Description
-        doc.setTextColor(140, 140, 140);
-        doc.setFontSize(8);
-        doc.setFont("helvetica", "normal");
-        const splitDesc = doc.splitTextToSize(report.desc, pageWidth - 60);
-        doc.text(splitDesc, 20, currentY + 30);
-
-        // Divider
-        doc.setDrawColor(245, 245, 245);
-        doc.line(20, currentY + 38, pageWidth - 20, currentY + 38);
-
-        // Stats Row
-        let statX = 20;
-        const statSpacing = (pageWidth - 40) / 4;
-        report.stats.forEach(stat => {
-          doc.setTextColor(120, 120, 120);
-          doc.setFontSize(7);
-          doc.setFont("helvetica", "bold");
-          doc.text(stat.label.toUpperCase(), statX, currentY + 45);
-
-          doc.setTextColor(primaryBlue[0], primaryBlue[1], primaryBlue[2]);
-          doc.setFontSize(8); // Reduced slightly for better fit
-          const statValue = stat.value.toString();
-          const splitStatValue = doc.splitTextToSize(statValue, statSpacing - 5);
-          doc.text(splitStatValue, statX, currentY + 51);
-          statX += statSpacing;
-        });
-
-        // Small Divider for footer
-        doc.setDrawColor(245, 245, 245);
-        doc.line(20, currentY + 55, pageWidth - 20, currentY + 55);
-
-        // Generated Time (Mockup style)
-        doc.setTextColor(150, 150, 150);
-        doc.setFontSize(7);
-        doc.setFont("helvetica", "bold");
-        doc.text(`Generated: ${report.time}`, 25, currentY + 59);
-
-        currentY += 65; // spacing for next card
-      });
-
-      // Footer page numbers
-      const totalPages = (doc as any).internal.getNumberOfPages();
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setFontSize(8);
-        doc.setTextColor(150, 150, 150);
-        doc.text(`about:blank`, 14, 285);
-        doc.text(`${i}/${totalPages}`, pageWidth - 14, 285, { align: "right" });
-      }
-
-      doc.save(`Operational_Reports_Register_${new Date().toISOString().split('T')[0]}.pdf`);
-      toast.success("Operational Register PDF downloaded!", { id: "exec-pdf" });
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to generate Operational Register", { id: "exec-pdf" });
+      const blob = await reportService.exportProjectReportPDF(getCurrentReportExportParams());
+      downloadFile(blob, `Operational_Reports_${new Date().toISOString().split("T")[0]}.pdf`, "application/pdf");
+      toast.success("Reports PDF downloaded!", { id: "exec-pdf" });
+    } catch (error: any) {
+      console.error("Reports PDF export failed:", error);
+      const detail = error?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to export Reports PDF", { id: "exec-pdf" });
     }
   };
 
   const handleExportProjectExcel = async () => {
     if (!projectId) return;
+    toast.loading("Exporting Reports Excel...", { id: "exec-excel" });
     try {
-      toast.loading("Compiling Operational Dataset...", { id: "exec-excel" });
-      const filteredReports = allReports.filter(report => {
-        const matchesSearch =
-          report.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          report.level.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesFrequency = frequency === "All Cycles" || report.frequency === frequency;
-        if (activeTab === "issues" && report.title !== "Issue Report") return false;
-        return matchesSearch && matchesFrequency;
-      });
-      
-      const summaryData = filteredReports.map(r => ({
-        Level: r.level,
-        Report_Type: r.title,
-        Description: r.desc,
-        Timestamp: r.time,
-        Status: "Verified",
-        ...r.stats.reduce((acc, s) => ({ ...acc, [s.label.replace(/\s/g, '_')]: s.value }), {})
-      }));
-
-      generateCSV(summaryData, `Operational_Register_Summary_${new Date().toISOString().split('T')[0]}.csv`);
-      toast.success("Operational Summary downloaded!", { id: "exec-excel" });
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to export summary dataset", { id: "exec-excel" });
+      const blob = await reportService.exportProjectReportExcel(getCurrentReportExportParams());
+      downloadFile(
+        blob,
+        `Operational_Reports_${new Date().toISOString().split("T")[0]}.xlsx`,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      toast.success("Reports Excel downloaded!", { id: "exec-excel" });
+    } catch (error: any) {
+      console.error("Reports Excel export failed:", error);
+      const detail = error?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to export Reports Excel", { id: "exec-excel" });
     }
   };
 
@@ -1714,9 +1613,22 @@ const ClientReportsPage = () => {
       <Modal
         isOpen={showInsight}
         onClose={() => setShowInsight(false)}
-        title="Report Insight"
-        maxWidth="max-w-2xl"
+        title={selectedInsight?.rawDaily ? "Full Daily Progress Report (Sections 1–11)" : "Report Insight"}
+        maxWidth={selectedInsight?.rawDaily ? "max-w-5xl" : "max-w-2xl"}
       >
+        {selectedInsight?.rawDaily ? (
+          <div className="p-2">
+            <FullDPRView report={selectedInsight.rawDaily} />
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setShowInsight(false)}
+                className="px-6 py-2.5 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200 transition-all"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="font-inter">
           {/* Main Blue Card */}
           <div className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-[2.5rem] p-10 text-white shadow-xl shadow-blue-200/50 relative overflow-hidden mb-12">
@@ -1806,6 +1718,7 @@ const ClientReportsPage = () => {
             </button>
           </div>
         </div>
+        )}
       </Modal>
 
       {/* ── Daily PDF Filter Modal ─────────────────────────────────── */}

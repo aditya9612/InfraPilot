@@ -3,8 +3,10 @@ import Modal from "../common/Modal";
 import type { DsrItem, UpdateDsrRequest } from "../../types/dsr";
 import { dsrService } from "../../services/dsrService";
 import { contractorService } from "../../services/contractorService";
+import { projectService } from "../../services/projectService";
 import toast from "react-hot-toast";
-import { RotateCcw } from "lucide-react";
+import { Lock, RotateCcw } from "lucide-react";
+import DSRExtendedSections, { type DSRExtendedFormValues } from "../dsr/DSRExtendedSections";
 
 interface EditDSRModalProps {
   isOpen: boolean;
@@ -14,19 +16,33 @@ interface EditDSRModalProps {
 }
 
 const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) => {
-  const [formData, setFormData] = useState<UpdateDsrRequest>({});
+  const [formData, setFormData] = useState<UpdateDsrRequest>({
+    labour_plans: [],
+    safety_checklist: [],
+    tomorrow_plans: [],
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [contractors, setContractors] = useState<any[]>([]);
+  const [tasks, setTasks] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<
     "idle" | "capturing" | "captured" | "error"
   >("idle");
+  const [changedScalars, setChangedScalars] = useState<Set<string>>(new Set());
+  const [labourPlansDirty, setLabourPlansDirty] = useState(false);
+  const [safetyChecklistDirty, setSafetyChecklistDirty] = useState(false);
+  const [tomorrowPlansDirty, setTomorrowPlansDirty] = useState(false);
+
+  const isLocked = ["approved", "verified"].includes((dsr?.status || "").toLowerCase());
 
   useEffect(() => {
     if (isOpen && dsr?.project_id) {
       contractorService.getContractorsByProject(dsr.project_id)
         .then(cList => setContractors(Array.isArray(cList) ? cList : []))
         .catch(() => {});
+      projectService.getTasks(dsr.project_id)
+        .then(tData => setTasks(Array.isArray(tData) ? tData : (tData?.items || [])))
+        .catch(() => setTasks([]));
     }
   }, [isOpen, dsr?.project_id]);
 
@@ -35,6 +51,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       setFormData({
         report_date: dsr.report_date,
         project_id: dsr.project_id,
+        task_id: dsr.task_id ?? null,
         site_location: dsr.site_location,
         contractor_id: dsr.contractor_id,
         weather: dsr.weather,
@@ -49,12 +66,33 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         latitude: dsr.latitude,
         longitude: dsr.longitude,
         resolved_address: dsr.resolved_address,
+        site_engineer_id: dsr.site_engineer_id ?? null,
+        project_manager_id: dsr.project_manager_id ?? null,
+        working_hours: dsr.working_hours || "",
+        shift: dsr.shift || "",
+        labour_plans: Array.isArray(dsr.labour_plans) ? dsr.labour_plans : [],
+        safety_checklist: Array.isArray(dsr.safety_checklist) ? dsr.safety_checklist : [],
+        tomorrow_plans: Array.isArray(dsr.tomorrow_plans) ? dsr.tomorrow_plans : [],
+        today_work_summary: dsr.today_work_summary || "",
+        pending_work_details: dsr.pending_work_details || "",
+        reasons_for_delay: dsr.reasons_for_delay || "",
+        additional_material_required: dsr.additional_material_required || "",
+        additional_labour_required: dsr.additional_labour_required || "",
+        tomorrow_priority_work: dsr.tomorrow_priority_work || "",
+        client_pm_remarks: dsr.client_pm_remarks || "",
       });
+      setChangedScalars(new Set());
+      setLabourPlansDirty(false);
+      setSafetyChecklistDirty(false);
+      setTomorrowPlansDirty(false);
+      setErrors({});
       if (dsr.latitude && dsr.longitude) {
         setGpsStatus("captured");
+      } else {
+        setGpsStatus("idle");
       }
     }
-  }, [dsr]);
+  }, [dsr, isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -83,9 +121,23 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
               resolved_address: address,
               site_location: address,
             }));
+            setChangedScalars((prev) => {
+              const next = new Set(prev);
+              next.add("latitude");
+              next.add("longitude");
+              next.add("resolved_address");
+              next.add("site_location");
+              return next;
+            });
             setGpsStatus("captured");
           } catch (err) {
             setFormData((prev) => ({ ...prev, latitude, longitude }));
+            setChangedScalars((prev) => {
+              const next = new Set(prev);
+              next.add("latitude");
+              next.add("longitude");
+              return next;
+            });
             setGpsStatus("captured");
             toast.error("Location captured, but address resolution failed.");
           }
@@ -102,11 +154,29 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
     }
   };
 
+  const markScalarDirty = (field: string) => {
+    setChangedScalars((prev) => {
+      if (prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.add(field);
+      return next;
+    });
+  };
+
+  const handleExtendedScalarChange = (field: keyof DSRExtendedFormValues, value: any) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    markScalarDirty(String(field));
+  };
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: name === "contractor_id" ? Number(value) : value }));
+    setFormData((prev) => ({
+      ...prev,
+      [name]: (name === "contractor_id" || name === "task_id") ? (value ? Number(value) : null) : value,
+    }));
+    markScalarDirty(name);
     if (errors[name]) {
       setErrors((prev) => {
         const { [name]: _, ...rest } = prev;
@@ -118,7 +188,6 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
   const validate = () => {
     const errs: Record<string, string> = {};
     if (!formData.report_date) errs.report_date = "Report Date is required";
-    if (!formData.weather) errs.weather = "Weather Condition is required";
     if (!formData.work_done || !formData.work_done.trim()) errs.work_done = "Work Done Today is required";
     // Project ID is implicit in the context/submission for DSR
     setErrors(errs);
@@ -127,20 +196,73 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLocked) {
+      toast.error("Approved DPR records are locked and cannot be edited.");
+      return;
+    }
     if (!validate()) {
       toast.error("Please fill in all required fields correctly.");
       return;
     }
     if (!dsr) return;
+
+    // Build safe partial update payload so untouched server fields / arrays are NEVER overwritten
+    const payload: UpdateDsrRequest = {};
+    changedScalars.forEach((key) => {
+      (payload as any)[key] = (formData as any)[key];
+    });
+    if (labourPlansDirty) {
+      payload.labour_plans = (formData.labour_plans || [])
+        .filter((r) => r.labour_category?.trim())
+        .map((r) => ({
+          labour_type_id: r.labour_type_id || undefined,
+          labour_category: r.labour_category.trim(),
+          required_count: Number(r.required_count) || 0,
+          present_count: r.present_count !== undefined && r.present_count !== null ? Number(r.present_count) : undefined,
+          remarks: r.remarks || undefined,
+        }));
+    }
+    if (safetyChecklistDirty) {
+      payload.safety_checklist = (formData.safety_checklist || [])
+        .filter((r) => r.item?.trim())
+        .map((r) => ({
+          item: r.item.trim(),
+          status: r.status,
+          remarks: r.remarks || undefined,
+          source: r.source || undefined,
+        }));
+    }
+    if (tomorrowPlansDirty) {
+      payload.tomorrow_plans = (formData.tomorrow_plans || [])
+        .filter((r) => r.activity_name?.trim())
+        .map((r) => ({
+          activity_name: r.activity_name.trim(),
+          location: r.location || undefined,
+          target_quantity:
+            r.target_quantity !== undefined && r.target_quantity !== null && r.target_quantity !== ""
+              ? Number(r.target_quantity)
+              : undefined,
+          unit: r.unit || undefined,
+          responsible_person_id: r.responsible_person_id || undefined,
+          responsible_person_name: r.responsible_person_name || undefined,
+        }));
+    }
+
+    if (Object.keys(payload).length === 0) {
+      toast("No changes detected.");
+      onClose();
+      return;
+    }
+
     setIsLoading(true);
     const tid = toast.loading("Updating DSR...");
     try {
-      await dsrService.updateDsr(dsr.id, formData);
+      await dsrService.updateDsr(dsr.id, payload);
       toast.success("DSR entry updated successfully!", { id: tid });
       onSuccess();
-    } catch (error) {
+    } catch (error: any) {
       console.error("DSR update error:", error);
-      toast.error("Failed to update DSR", { id: tid });
+      toast.error(error?.response?.data?.detail || "Failed to update DSR", { id: tid });
     } finally {
       setIsLoading(false);
     }
@@ -158,37 +280,66 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       isOpen={isOpen}
       onClose={onClose}
       title="Edit DSR Entry"
-      maxWidth="max-w-4xl"
+      maxWidth="max-w-5xl"
       footer={
         <>
           <button type="button" onClick={onClose} disabled={isLoading} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors disabled:opacity-50">
             Cancel
           </button>
-          <button form="edit-dsr-form" type="submit" disabled={isLoading} className={`px-8 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all flex items-center gap-2 ${isLoading ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}>
-            {isLoading ? "Saving..." : "Edit DSR Entry"}
+          <button form="edit-dsr-form" type="submit" disabled={isLoading || isLocked} className={`px-8 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all flex items-center gap-2 ${(isLoading || isLocked) ? 'opacity-60 cursor-not-allowed' : 'active:scale-95'}`}>
+            {isLocked ? "Locked (Approved)" : isLoading ? "Saving..." : "Save Changes"}
           </button>
         </>
       }
     >
       <form id="edit-dsr-form" onSubmit={handleSubmit} noValidate className="space-y-6">
+        {isLocked && (
+          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center gap-3 text-emerald-800 text-xs font-bold">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>This Daily Progress Report is Approved and locked. Approved records cannot be edited or deleted.</span>
+          </div>
+        )}
+        <fieldset disabled={isLocked} className="space-y-6 disabled:opacity-80">
         {/* Basic Info */}
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
           <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Basic Information</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className={labelClasses}>Task</label>
+              <select
+                name="task_id"
+                value={formData.task_id ?? ""}
+                onChange={handleChange}
+                className={inputClasses(errors.task_id)}
+              >
+                <option value="">-- Optional --</option>
+                {tasks.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.task_name || t.title || `Task #${t.id}`}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className={labelClasses}>Report Date <span className="text-rose-500">*</span></label>
               <input required type="date" name="report_date" max={new Date().toISOString().split("T")[0]} value={formData.report_date || ""} onChange={handleChange} className={inputClasses(errors.report_date)} />
               {errors.report_date && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.report_date}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Contractor Name</label>
+              <label className={labelClasses}>Site Location</label>
+              <input type="text" name="site_location" value={formData.site_location || ""} onChange={handleChange} placeholder="e.g. Tower A - Basement" className={inputClasses(errors.site_location)} />
+              {errors.site_location && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.site_location}</p>}
+            </div>
+            <div>
+              <label className={labelClasses}>Contractor</label>
               {contractors.length > 0 ? (
                 <select
                   name="contractor_id"
                   value={formData.contractor_id || ""}
-                  onChange={(e) => setFormData(prev => ({ ...prev, contractor_id: Number(e.target.value) || 1 }))}
+                  onChange={handleChange}
                   className={inputClasses(errors.contractor_id)}
                 >
+                  <option value="">-- Optional --</option>
                   {contractors.map((c: any) => (
                     <option key={c.id} value={c.id}>
                       {c.name || `Contractor #${c.id}`}
@@ -206,47 +357,60 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
               {errors.contractor_id && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.contractor_id}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Site Location</label>
-              <input type="text" name="site_location" value={formData.site_location || ""} onChange={handleChange} placeholder="e.g. Tower A - Basement" className={inputClasses(errors.site_location)} />
-              {errors.site_location && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.site_location}</p>}
-            </div>
-            <div>
-              <label className={labelClasses}>Weather Condition <span className="text-rose-500">*</span></label>
-              <select required name="weather" value={formData.weather || "Sunny"} onChange={handleChange} className={inputClasses(errors.weather)}>
-                <option value="">Select Weather</option>
+              <label className={labelClasses}>Weather</label>
+              <select name="weather" value={formData.weather || ""} onChange={handleChange} className={inputClasses(errors.weather)}>
+                <option value="">--</option>
                 <option value="Sunny">Sunny</option>
                 <option value="Rainy">Rainy</option>
                 <option value="Cloudy">Cloudy</option>
                 <option value="Windy">Windy</option>
-                <option value="Foggy">Foggy</option>
-                <option value="Stormy">Stormy</option>
               </select>
             </div>
           </div>
 
-          {/* GPS Section */}
-          <div className="mt-4 flex flex-col gap-2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl">
+          {/* GPS Capture & Coordinates (Right below Basic Info, directly above Work Progress) */}
+          <div className="mt-4 flex flex-col gap-3 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className={`w-2.5 h-2.5 rounded-full ${gpsStatus === "captured" ? "bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]" : gpsStatus === "capturing" ? "bg-amber-500 animate-pulse" : "bg-rose-500"}`}></span>
                 <span className="text-[10px] font-black text-slate-800 uppercase tracking-[0.1em]">GPS: {gpsStatus.toUpperCase()}</span>
               </div>
-              <button type="button" onClick={captureGPS} className="text-primary hover:text-blue-700 transition-colors font-black text-[10px] uppercase tracking-widest bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm flex items-center gap-1.5 active:scale-95 transition-all">
+              <button type="button" onClick={captureGPS} className="text-primary hover:text-blue-700 transition-colors font-black text-[10px] uppercase tracking-widest bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm flex items-center gap-1.5 active:scale-95">
                 <RotateCcw className="w-2.5 h-2.5" /> RECAPTURE
               </button>
             </div>
-            {(formData.latitude || formData.longitude) && (
-              <div className="flex flex-col gap-2 mt-1 border-t border-slate-100 pt-2">
-                {(formData.resolved_address || gpsStatus === "capturing" || gpsStatus === "captured") && (
-                  <div className="bg-emerald-50/50 px-3 py-2.5 rounded-xl border border-emerald-100/50">
-                    <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mb-1">LIVE CAPTURED ADDRESS</p>
-                    <p className="text-[11px] font-bold text-slate-700 leading-relaxed min-h-[1.5em]">
-                      {gpsStatus === "capturing" && !formData.resolved_address
-                        ? "Resolving location address..."
-                        : formData.resolved_address || (gpsStatus === "captured" ? "Site location identified (Address details pending...)" : "Awaiting GPS signal...")}
-                    </p>
-                  </div>
-                )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Latitude</label>
+                <input
+                  type="number"
+                  step="any"
+                  name="latitude"
+                  value={formData.latitude ?? ""}
+                  onChange={(e) => handleExtendedScalarChange("latitude" as any, e.target.value === "" ? undefined : Number(e.target.value))}
+                  className={inputClasses()}
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Longitude</label>
+                <input
+                  type="number"
+                  step="any"
+                  name="longitude"
+                  value={formData.longitude ?? ""}
+                  onChange={(e) => handleExtendedScalarChange("longitude" as any, e.target.value === "" ? undefined : Number(e.target.value))}
+                  className={inputClasses()}
+                />
+              </div>
+            </div>
+            {(formData.resolved_address || gpsStatus === "capturing" || gpsStatus === "captured") && (
+              <div className="bg-emerald-50/50 px-3 py-2 rounded-xl border border-emerald-100/50">
+                <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mb-0.5">LIVE CAPTURED ADDRESS</p>
+                <p className="text-[11px] font-bold text-slate-700 leading-relaxed min-h-[1.2em]">
+                  {gpsStatus === "capturing" && !formData.resolved_address
+                    ? "Resolving location address..."
+                    : formData.resolved_address || (gpsStatus === "captured" ? "Site location identified" : "Awaiting GPS signal...")}
+                </p>
               </div>
             )}
           </div>
@@ -257,12 +421,12 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
           <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Work Progress</h3>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Work Done Today <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Work Done <span className="text-rose-500">*</span></label>
               <textarea name="work_done" value={formData.work_done || ""} onChange={handleChange} rows={3} className={`${inputClasses(errors.work_done)} resize-none`} />
               {errors.work_done && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.work_done}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Work Planned for Tomorrow</label>
+              <label className={labelClasses}>Work Planned</label>
               <textarea name="work_planned" value={formData.work_planned || ""} onChange={handleChange} rows={2} className={`${inputClasses(errors.work_planned)} resize-none`} />
             </div>
           </div>
@@ -283,7 +447,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
               {errors.material_received && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.material_received}</p>}
             </div>
             <div>
-              <label className={labelClasses}>Material Consumed</label>
+              <label className={labelClasses}>Material Used</label>
               <textarea name="material_used" value={formData.material_used || ""} onChange={handleChange} placeholder="Details of materials consumed today" rows={2} className={`${inputClasses(errors.material_used)} resize-none`} />
               {errors.material_used && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.material_used}</p>}
             </div>
@@ -292,10 +456,10 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
 
         {/* Issues & Observations */}
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Issues & Observations</h3>
+          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Issues &amp; Observations</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className={labelClasses}>Issues / Delays</label>
+              <label className={labelClasses}>Issues</label>
               <textarea name="issues" value={formData.issues || ""} onChange={handleChange} placeholder="Report any issues or delays..." rows={2} className={`${inputClasses(errors.issues)} resize-none`} />
               {errors.issues && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.issues}</p>}
             </div>
@@ -304,13 +468,34 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
               <textarea name="safety_observations" value={formData.safety_observations || ""} onChange={handleChange} placeholder="Any safety concerns or observations..." rows={2} className={`${inputClasses(errors.safety_observations)} resize-none`} />
               {errors.safety_observations && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.safety_observations}</p>}
             </div>
-            <div>
-              <label className={labelClasses}>Engineer Remarks</label>
+            <div className="md:col-span-2">
+              <label className={labelClasses}>Remarks</label>
               <textarea name="remarks" value={formData.remarks || ""} onChange={handleChange} placeholder="Additional notes..." rows={2} className={`${inputClasses(errors.remarks)} resize-none`} />
               {errors.remarks && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.remarks}</p>}
             </div>
           </div>
         </div>
+
+        {/* Extended DPR Sections: Site Leadership & Shift, Labour Planning, Safety Checklist, Tomorrow Planning, Final H Remarks */}
+        <DSRExtendedSections
+          projectId={formData.project_id || dsr?.project_id || 0}
+          values={formData as DSRExtendedFormValues}
+          onScalarChange={handleExtendedScalarChange}
+          onLabourPlansChange={(plans) => {
+            setFormData((prev) => ({ ...prev, labour_plans: plans }));
+            setLabourPlansDirty(true);
+          }}
+          onSafetyChecklistChange={(items) => {
+            setFormData((prev) => ({ ...prev, safety_checklist: items }));
+            setSafetyChecklistDirty(true);
+          }}
+          onTomorrowPlansChange={(plans) => {
+            setFormData((prev) => ({ ...prev, tomorrow_plans: plans }));
+            setTomorrowPlansDirty(true);
+          }}
+          readOnly={isLocked}
+        />
+        </fieldset>
       </form>
     </Modal>
   );

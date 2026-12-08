@@ -1,14 +1,16 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Eye, ClipboardCheck, RefreshCw, X, CheckCircle2, AlertTriangle, Loader2, ShieldAlert, KeyRound } from "lucide-react";
 import toast from "react-hot-toast";
 import type { DailyStockRecord } from "../../../types/material";
 import { sanitizeStringNumberChange } from "../../../utils/numberInput";
 import { materialService } from "../../../services/materialService";
+import { userService } from "../../../services/userService";
 import { formatValuationCurrency } from "../../../utils/stockValuationUtils";
 
 interface DailyStockTableProps {
   records: DailyStockRecord[];
   projectMap: Record<number, string>;
+  materialMap?: Record<number, string>;
   maskPrices?: boolean;
   onViewDetails?: (dsrId: number) => Promise<DailyStockRecord>;
   onReview?: (dsrId: number, payload: { review_outcome: string; review_notes?: string | null }) => Promise<void>;
@@ -26,6 +28,7 @@ const REVIEW_OUTCOMES = [
 const DailyStockTable: React.FC<DailyStockTableProps> = ({
   records,
   projectMap,
+  materialMap = {},
   maskPrices = false,
   onViewDetails,
   onReview,
@@ -35,6 +38,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
 }) => {
   const [detailRecord, setDetailRecord] = useState<DailyStockRecord | null>(null);
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null);
+  const [userNameById, setUserNameById] = useState<Record<number, string>>({});
 
   const [reviewTarget, setReviewTarget] = useState<DailyStockRecord | null>(null);
   const [reviewOutcome, setReviewOutcome] = useState<string>("ACCEPTED_WITHOUT_ADJUSTMENT");
@@ -45,6 +49,46 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
   const [newPhysicalCount, setNewPhysicalCount] = useState<string>("0");
   const [recountNotes, setRecountNotes] = useState<string>("");
   const [recountSubmitting, setRecountSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    userService
+      .getAllUsers(100, 0)
+      .then((response: unknown) => {
+        const asRecord = (value: unknown): Record<string, unknown> | null =>
+          value !== null && typeof value === "object" && !Array.isArray(value)
+            ? (value as Record<string, unknown>)
+            : null;
+        const responseRecord = asRecord(response);
+        const nestedData = asRecord(responseRecord?.data);
+        const usersValue: unknown = Array.isArray(response)
+          ? response
+          : responseRecord?.items ??
+            responseRecord?.users ??
+            responseRecord?.results ??
+            nestedData?.items ??
+            nestedData?.users ??
+            nestedData ??
+            [];
+        if (!Array.isArray(usersValue)) return;
+        const users: unknown[] = usersValue;
+        const names: Record<number, string> = {};
+        users.forEach((userValue) => {
+          const user = asRecord(userValue);
+          if (!user) return;
+          const id = Number(user.user_id ?? user.id);
+          const name = String(user.full_name || user.name || "").trim();
+          if (Number.isFinite(id) && id > 0 && name) names[id] = name;
+        });
+        if (active) setUserNameById(names);
+      })
+      .catch((error) => {
+        console.error("Failed to load daily stock user names:", error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const getSourceBadge = (source: DailyStockRecord["entry_source"]) => {
     switch (source) {
@@ -95,7 +139,17 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
         material_name:
           detailed.material_name && !detailed.material_name.startsWith("Material #")
             ? detailed.material_name
-            : rec.material_name,
+            : materialMap[Number(detailed.material_id || detailed.material_master_id || rec.material_id)] || rec.material_name,
+        recorded_by_name:
+          detailed.recorded_by_name ||
+          userNameById[Number(detailed.recorded_by_id)] ||
+          rec.recorded_by_name ||
+          null,
+        reviewed_by_name:
+          detailed.reviewed_by_name ||
+          userNameById[Number(detailed.reviewed_by_id)] ||
+          rec.reviewed_by_name ||
+          null,
         unit: detailed.unit || rec.unit,
       });
     } catch (err: any) {
@@ -489,12 +543,20 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
                   <span className="font-bold text-slate-900">{detailRecord.review_outcome || "Pending Review"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Recorded By ID</span>
-                  <span className="font-bold text-slate-900">{detailRecord.recorded_by_id ?? "—"}</span>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Recorded By</span>
+                  <span className="font-bold text-slate-900">
+                    {detailRecord.recorded_by_name ||
+                      userNameById[Number(detailRecord.recorded_by_id)] ||
+                      (detailRecord.recorded_by_id ? "Unknown User" : "—")}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Reviewed By ID</span>
-                  <span className="font-bold text-slate-900">{detailRecord.reviewed_by_id ?? "—"}</span>
+                  <span className="text-slate-400 font-bold uppercase block text-[10px]">Reviewed By</span>
+                  <span className="font-bold text-slate-900">
+                    {detailRecord.reviewed_by_name ||
+                      userNameById[Number(detailRecord.reviewed_by_id)] ||
+                      (detailRecord.reviewed_by_id ? "Unknown User" : "—")}
+                  </span>
                 </div>
                 <div>
                   <span className="text-slate-400 font-bold uppercase block text-[10px]">Remarks</span>
@@ -543,7 +605,7 @@ const DailyStockTable: React.FC<DailyStockTableProps> = ({
               <button
                 type="button"
                 onClick={() => setDetailRecord(null)}
-                className="px-5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
+                className="px-5 py-2 rounded-xl bg-primary hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors"
               >
                 Close
               </button>

@@ -4,6 +4,7 @@ import type {
   CreateDsrRequest,
   UpdateDsrRequest,
   DsrResponse,
+  DprFullReport,
   DsrPhoto,
   DsrMapPoint,
   LabourTrend,
@@ -30,9 +31,10 @@ export const dsrService = {
    * while all other fields remain as query params.
    */
   async createDsr(data: CreateDsrRequest): Promise<DsrItem> {
-    const { 
-      dsr_image, total_labour, skilled_labour, unskilled_labour, resolved_address, 
-      ...payload 
+    const {
+      dsr_image, photos, total_labour, skilled_labour, unskilled_labour, resolved_address,
+      safety_checklist, tomorrow_plans, labour_plans,
+      ...payload
     } = data;
 
     // Defensively ensure weather is a valid value
@@ -40,18 +42,45 @@ export const dsrService = {
       payload.weather = "Sunny";
     }
 
-    // Convert empty strings and 0 for optional foreign keys to null
-    const finalPayload: any = { ...payload };
+    const finalPayload: Record<string, any> = { ...payload };
+
+    if (Array.isArray(safety_checklist) && safety_checklist.length > 0 && !finalPayload.safety_checklist_json) {
+      finalPayload.safety_checklist_json = JSON.stringify(safety_checklist);
+    }
+    if (Array.isArray(tomorrow_plans) && tomorrow_plans.length > 0 && !finalPayload.tomorrow_plans_json) {
+      finalPayload.tomorrow_plans_json = JSON.stringify(tomorrow_plans);
+    }
+    if (Array.isArray(labour_plans) && labour_plans.length > 0 && !finalPayload.labour_plans_json) {
+      finalPayload.labour_plans_json = JSON.stringify(labour_plans);
+    }
+
+    // Omit empty optional values and zero FK IDs so FastAPI treats them cleanly as optional None
     Object.keys(finalPayload).forEach(key => {
-      if (finalPayload[key] === "" || (key === "contractor_id" && finalPayload[key] === 0)) {
-        finalPayload[key] = null;
+      const val = finalPayload[key];
+      if (val === undefined || val === null || val === "") {
+        delete finalPayload[key];
+      } else if (
+        ["contractor_id", "task_id", "site_engineer_id", "project_manager_id"].includes(key) &&
+        Number(val) === 0
+      ) {
+        delete finalPayload[key];
       }
     });
 
-    // If a photo is attached: send file as FormData body + all fields as query params
-    if (dsr_image instanceof File) {
+    const uploadFiles: File[] = [];
+    if (Array.isArray(photos) && photos.length > 0) {
+      photos.forEach((f) => {
+        if (f instanceof File) uploadFiles.push(f);
+      });
+    }
+    if (dsr_image instanceof File && !uploadFiles.includes(dsr_image)) {
+      uploadFiles.push(dsr_image);
+    }
+
+    // If photo(s) attached: send multipart/form-data `photos` + query params
+    if (uploadFiles.length > 0) {
       const form = new FormData();
-      form.append("photos", dsr_image); // Swapped dsr_image with photos based on swagger
+      uploadFiles.forEach((file) => form.append("photos", file));
       // Do NOT set Content-Type — interceptor auto-sets multipart boundary
       const response = await api.post<DsrItem>("/dsr", form, { params: finalPayload });
       return response.data;
@@ -100,24 +129,36 @@ export const dsrService = {
   },
 
   /**
+   * Get full auto-calculated Sections 1-11 DPR for a DSR
+   * GET /api/v1/dsr/{id}/full
+   */
+  async getDsrFull(id: number): Promise<DprFullReport> {
+    const response = await api.get<DprFullReport>(`/dsr/${id}/full`);
+    return response.data;
+  },
+
+  /**
    * Update DSR
    * PUT /api/v1/dsr/{id}
    */
   async updateDsr(id: number, data: UpdateDsrRequest): Promise<DsrItem> {
-    const { 
-      dsr_image, resolved_address, total_labour, skilled_labour, unskilled_labour, 
-      ...payload 
+    const {
+      dsr_image, resolved_address, total_labour, skilled_labour, unskilled_labour,
+      ...payload
     } = data;
 
     if (payload.weather && !["Sunny", "Rainy", "Cloudy", "Windy", "Foggy", "Stormy"].includes(payload.weather)) {
       payload.weather = "Sunny";
     }
 
-    // Convert empty strings and 0 for optional foreign keys to null
-    const finalPayload: any = { ...payload };
-    Object.keys(finalPayload).forEach(key => {
-      if (finalPayload[key] === "" || (key === "contractor_id" && finalPayload[key] === 0)) {
-        finalPayload[key] = null;
+    // Build partial JSON body: omit undefined fields so child lists aren't touched unnecessarily
+    const finalPayload: Record<string, any> = {};
+    Object.entries(payload).forEach(([key, val]) => {
+      if (val === undefined) return;
+      if (["contractor_id", "task_id", "site_engineer_id", "project_manager_id"].includes(key)) {
+        finalPayload[key] = (val === "" || val === null || Number(val) === 0) ? null : Number(val);
+      } else {
+        finalPayload[key] = val === "" ? null : val;
       }
     });
 
@@ -141,26 +182,38 @@ export const dsrService = {
    * Submit DSR (Draft → Submitted)
    * PUT /api/v1/dsr/{id}/submit
    */
-  async submitDsr(id: number): Promise<{ message: string }> {
-    const response = await api.put<{ message: string }>(`/dsr/${id}/submit`, {});
+  async submitDsr(id: number): Promise<DsrItem | { message: string }> {
+    const response = await api.put<DsrItem | { message: string }>(`/dsr/${id}/submit`, {});
     return response.data;
   },
 
   /**
-   * Approve DSR (Submitted → Approved)
+   * PM Check DSR (Submitted → Checked)
+   * PUT /api/v1/dsr/{id}/check
+   */
+  async checkDsr(id: number, remarks?: string): Promise<DsrItem | { message: string }> {
+    const body = remarks?.trim() ? { remarks: remarks.trim() } : {};
+    const response = await api.put<DsrItem | { message: string }>(`/dsr/${id}/check`, body);
+    return response.data;
+  },
+
+  /**
+   * Approve DSR (Submitted/Checked → Approved)
    * PUT /api/v1/dsr/{id}/approve
    */
-  async approveDsr(id: number): Promise<{ message: string }> {
-    const response = await api.put<{ message: string }>(`/dsr/${id}/approve`, {});
+  async approveDsr(id: number, remarks?: string): Promise<DsrItem | { message: string }> {
+    const body = remarks?.trim() ? { remarks: remarks.trim() } : {};
+    const response = await api.put<DsrItem | { message: string }>(`/dsr/${id}/approve`, body);
     return response.data;
   },
 
   /**
-   * Reject DSR (Submitted → Draft/Rejected)
+   * Reject DSR (Submitted/Checked → Draft reset)
    * PUT /api/v1/dsr/{id}/reject
    */
-  async rejectDsr(id: number): Promise<{ message: string }> {
-    const response = await api.put<{ message: string }>(`/dsr/${id}/reject`, {});
+  async rejectDsr(id: number, remarks?: string): Promise<DsrItem | { message: string }> {
+    const body = remarks?.trim() ? { remarks: remarks.trim() } : {};
+    const response = await api.put<DsrItem | { message: string }>(`/dsr/${id}/reject`, body);
     return response.data;
   },
 

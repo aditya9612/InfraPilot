@@ -447,7 +447,9 @@ export interface DailyStockRecord {
   version?: number;
   review_outcome?: string | null;
   recorded_by_id?: number;
+  recorded_by_name?: string | null;
   reviewed_by_id?: number | null;
+  reviewed_by_name?: string | null;
   reviewed_at?: string | null;
   remarks?: string | null;
   idempotency_key?: string;

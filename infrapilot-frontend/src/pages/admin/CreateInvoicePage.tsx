@@ -59,6 +59,14 @@ const getTodayDateString = () => {
   return `${year}-${month}-${day}`;
 };
 
+const normalizeProjectType = (value: string | null | undefined) => {
+  const projectType = (value || "")
+    .trim()
+    .replace(/^projecttype[.:]\s*/i, "")
+    .replace(/[_-]+/g, " ");
+  return projectType.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+};
+
 const CreateInvoicePage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -242,7 +250,7 @@ const CreateInvoicePage = () => {
       if (selectedProject) {
         setProjectDetails({
           name: selectedProject.project_name || "",
-          type: (selectedProject as any).project_type || selectedProject.type || "Commercial",
+          type: normalizeProjectType((selectedProject as any).project_type || selectedProject.type || "Commercial"),
           siteAddress: selectedProject.site_address || (selectedProject as any).site_location || "",
           workOrderNo: (selectedProject as any).boq_no || (selectedProject as any).work_order_no || "",
           engineer: (selectedProject as any).engineer_name || "Er. Tejas Dhande"
@@ -345,7 +353,7 @@ const CreateInvoicePage = () => {
 
           setProjectDetails({
             name: q.project_name || "",
-            type: q.project_type || "",
+            type: normalizeProjectType(q.project_type),
             engineer: q.engineer_name || "",
             siteAddress: q.site_address || "",
             workOrderNo: q.work_order_no || ""
@@ -668,6 +676,27 @@ const CreateInvoicePage = () => {
       toast.error("Invalid UPI ID format (e.g. payal123@ybl)");
     }
 
+    const bankName = paymentDetails.bank_name.trim();
+    const ifscCode = paymentDetails.ifsc_code.trim().toUpperCase();
+    const accountNumber = paymentDetails.account_number.trim();
+    const isBankTransfer = paymentDetails.payment_mode.toLowerCase() === "bank transfer";
+    const bankNameRegex = /^[A-Za-z0-9][A-Za-z0-9&.,'()\/-]*(?:\s+[A-Za-z0-9&.,'()\/-]+)*$/;
+    if (isBankTransfer && !bankName) {
+      newErrors.bank_name = "Bank Name is required for bank transfers";
+    } else if (bankName && (bankName.length < 2 || bankName.length > 100 || !/[A-Za-z]/.test(bankName) || !bankNameRegex.test(bankName))) {
+      newErrors.bank_name = "Enter a valid bank name";
+    }
+    if (isBankTransfer && !ifscCode) {
+      newErrors.ifsc_code = "IFSC Code is required for bank transfers";
+    } else if (ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) {
+      newErrors.ifsc_code = "Enter a valid 11-character IFSC code";
+    }
+    if (isBankTransfer && !accountNumber) {
+      newErrors.account_number = "Account Number is required for bank transfers";
+    } else if (accountNumber && !/^\d{9,18}$/.test(accountNumber)) {
+      newErrors.account_number = "Account Number must contain 9 to 18 digits";
+    }
+
     const todayStr = getTodayDateString();
     const currentDueDate = paymentDetails.due_date || invoiceDetails.dueDate;
     if (currentDueDate && currentDueDate < todayStr) {
@@ -677,7 +706,7 @@ const CreateInvoicePage = () => {
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      if (newErrors.upi_id || newErrors.dueDate) {
+      if (newErrors.upi_id || newErrors.dueDate || newErrors.bank_name || newErrors.ifsc_code || newErrors.account_number) {
         setActiveTab("payment");
       } else {
         const hasClientErrors = newErrors.clientName || newErrors.clientMobile || newErrors.clientEmail;
@@ -685,6 +714,7 @@ const CreateInvoicePage = () => {
       }
       return;
     }
+    setErrors({});
 
     try {
       setIsSaving(true);
@@ -701,7 +731,7 @@ const CreateInvoicePage = () => {
         project_id: selectedProjectId,
 
         project_name: projectDetails.name,
-        project_type: projectDetails.type,
+        project_type: normalizeProjectType(projectDetails.type),
         project_start_date: projectStartEnd.start || null,
         project_end_date: projectStartEnd.end || null,
         engineer_name: projectDetails.engineer || "Er. Tejas Dhande",
@@ -1035,7 +1065,7 @@ const CreateInvoicePage = () => {
     // 2. Map Project Details
     setProjectDetails({
       name: q.project_name || "",
-      type: q.project_type || "Gravity Wall",
+      type: normalizeProjectType(q.project_type || "Gravity Wall"),
       engineer: q.engineer_name || "",
       siteAddress: q.site_address || "",
       workOrderNo: q.work_order_no || ""
@@ -2502,32 +2532,62 @@ const CreateInvoicePage = () => {
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest mb-1.5">Bank Name</label>
+                          <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest mb-1.5">
+                            Bank Name {paymentDetails.payment_mode === "Bank Transfer" && <span className="text-rose-500">*</span>}
+                          </label>
                           <input
                             type="text"
                             value={paymentDetails.bank_name}
-                            onChange={(e) => setPaymentDetails({ ...paymentDetails, bank_name: e.target.value })}
-                            className="w-full px-4 py-2 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold outline-none focus:bg-white focus:border-indigo-400"
+                            maxLength={100}
+                            aria-invalid={Boolean(errors.bank_name)}
+                            onChange={(e) => {
+                              setPaymentDetails({ ...paymentDetails, bank_name: e.target.value });
+                              if (errors.bank_name) setErrors(prev => ({ ...prev, bank_name: "" }));
+                            }}
+                            className={`w-full px-4 py-2 bg-slate-50 border rounded-xl text-sm font-bold outline-none focus:bg-white focus:border-indigo-400 ${
+                              errors.bank_name ? "border-rose-400 bg-rose-50/20" : "border-slate-100"
+                            }`}
                           />
+                          {errors.bank_name && <p className="mt-1 text-[10px] font-bold text-rose-500">{errors.bank_name}</p>}
                         </div>
                         <div>
-                          <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest mb-1.5">IFSC Code</label>
+                          <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest mb-1.5">
+                            IFSC Code {paymentDetails.payment_mode === "Bank Transfer" && <span className="text-rose-500">*</span>}
+                          </label>
                           <input
                             type="text"
+                            maxLength={11}
                             value={paymentDetails.ifsc_code}
-                            onChange={(e) => setPaymentDetails({ ...paymentDetails, ifsc_code: e.target.value })}
-                            className="w-full px-4 py-2 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold outline-none focus:bg-white focus:border-indigo-400"
+                            aria-invalid={Boolean(errors.ifsc_code)}
+                            onChange={(e) => {
+                              setPaymentDetails({ ...paymentDetails, ifsc_code: e.target.value.toUpperCase() });
+                              if (errors.ifsc_code) setErrors(prev => ({ ...prev, ifsc_code: "" }));
+                            }}
+                            className={`w-full px-4 py-2 bg-slate-50 border rounded-xl text-sm font-bold uppercase outline-none focus:bg-white focus:border-indigo-400 ${
+                              errors.ifsc_code ? "border-rose-400 bg-rose-50/20" : "border-slate-100"
+                            }`}
                           />
+                          {errors.ifsc_code && <p className="mt-1 text-[10px] font-bold text-rose-500">{errors.ifsc_code}</p>}
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest mb-1.5">Account Number</label>
+                        <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest mb-1.5">
+                          Account Number {paymentDetails.payment_mode === "Bank Transfer" && <span className="text-rose-500">*</span>}
+                        </label>
                         <input
                           type="text"
+                          inputMode="numeric"
                           value={paymentDetails.account_number}
-                          onChange={(e) => setPaymentDetails({ ...paymentDetails, account_number: e.target.value })}
-                          className="w-full px-4 py-2 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold outline-none font-mono tracking-wider focus:bg-white focus:border-indigo-400"
+                          aria-invalid={Boolean(errors.account_number)}
+                          onChange={(e) => {
+                            setPaymentDetails({ ...paymentDetails, account_number: e.target.value });
+                            if (errors.account_number) setErrors(prev => ({ ...prev, account_number: "" }));
+                          }}
+                          className={`w-full px-4 py-2 bg-slate-50 border rounded-xl text-sm font-bold outline-none font-mono tracking-wider focus:bg-white focus:border-indigo-400 ${
+                            errors.account_number ? "border-rose-400 bg-rose-50/20" : "border-slate-100"
+                          }`}
                         />
+                        {errors.account_number && <p className="mt-1 text-[10px] font-bold text-rose-500">{errors.account_number}</p>}
                       </div>
                     </div>
                     <div className="space-y-4">

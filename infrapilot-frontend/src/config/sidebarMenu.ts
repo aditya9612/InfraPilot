@@ -144,6 +144,11 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
           path: "/admin/approvals",
           icon: "list",
         },
+        {
+          label: "DSR / DPR Approvals",
+          path: "/admin/approvals/dsr",
+          icon: "clipboard",
+        },
       ],
     },
     {
@@ -289,6 +294,18 @@ export const sidebarMenus: Record<Role, MenuItem[]> = {
       label: "Approvals",
       path: "/manager/approvals",
       icon: "check-circle",
+      subNav: [
+        {
+          label: "Approval Requests",
+          path: "/manager/approvals",
+          icon: "list",
+        },
+        {
+          label: "DSR / DPR Verification",
+          path: "/manager/approvals/dsr",
+          icon: "clipboard",
+        },
+      ],
     },
     { label: "Reports", path: "/manager/reports", icon: "bar-chart" },
     { label: "Chat", path: "/chat", icon: "message-circle" },

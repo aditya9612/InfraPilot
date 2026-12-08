@@ -1002,6 +1002,32 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
 
     const resolveCell = (row: any, k: string): string | number => {
       const val = row[k];
+      if ((k === "opening_stock" || k === "opening_balance") && Number(val) === 0) {
+        const closingStock =
+          row.closing_stock ?? row.closing_balance ?? row.current_stock ?? row.remaining_balance;
+        const inwardQty =
+          row.total_inward ??
+          row.total_inward_quantity ??
+          row.total_purchased ??
+          row.total_purchased_quantity ??
+          row.quantity_purchased ??
+          row.inward_qty ??
+          row.inward_quantity ??
+          0;
+        const outwardQty =
+          row.total_outward ??
+          row.total_outward_quantity ??
+          row.total_used ??
+          row.total_used_quantity ??
+          row.quantity_used ??
+          row.outward_qty ??
+          row.outward_quantity ??
+          0;
+        const adjustments = row.net_adjustments ?? row.adjustment_qty ?? row.total_adjustments ?? 0;
+        if (closingStock !== undefined && (Number(inwardQty) !== 0 || Number(outwardQty) !== 0 || Number(adjustments) !== 0)) {
+          return Number(closingStock) - Number(inwardQty) + Number(outwardQty) - Number(adjustments);
+        }
+      }
       if (k === "project_id" || k === "project_name" || k === "site_name" || k === "site") {
         return resolveAssociatedSitesForRow(row);
       }
@@ -1472,7 +1498,7 @@ const AdminMaterialReportsModal: React.FC<AdminMaterialReportsModalProps> = ({
                               ) : (
                                 <>
                                 <div className="overflow-x-auto">
-                                  <table className="w-full text-left text-xs whitespace-nowrap">
+                                  <table className="w-full min-w-max text-left text-xs whitespace-nowrap">
                                     <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
                                       <tr>
                                         {visibleKeys.map((k) => (

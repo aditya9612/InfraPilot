@@ -698,7 +698,7 @@ export const paymentService = {
      * Download Payment Receipt
      * GET /api/v1/client-payments/{payment_id}/receipt
      */
-    async downloadPaymentReceipt(paymentId: string | number): Promise<void> {
+    async downloadPaymentReceipt(paymentId: number): Promise<void> {
         const response = await api.get(`client-payments/${paymentId}/receipt`, {
             responseType: "blob",
         });

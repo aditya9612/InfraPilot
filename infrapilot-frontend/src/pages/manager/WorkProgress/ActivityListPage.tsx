@@ -152,7 +152,8 @@ const ActivityListPage = () => {
 
     const filtered = data.filter(a =>
       (searchTerm === "" || a.activity_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (a.boq_code && String(a.boq_code).toLowerCase().includes(searchTerm.toLowerCase()))) &&
+        (a.boq_code && String(a.boq_code).toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (a.location && a.location.toLowerCase().includes(searchTerm.toLowerCase()))) &&
       (filterStatus === "All Status" || a.status === filterStatus)
     );
     return [...filtered].sort((a, b) => b.id - a.id);
@@ -527,6 +528,7 @@ const ActivityListPage = () => {
               <thead>
                 <tr className="bg-slate-100 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
                   <th className="px-6 py-4 font-inter">Activity Name</th>
+                  <th className="px-6 py-4 font-inter">Location</th>
                   <th className="px-6 py-4 font-inter">Logistics</th>
 
                   <th className="px-6 py-4 font-inter">Timeline</th>
@@ -546,6 +548,9 @@ const ActivityListPage = () => {
                   <tr key={a.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                     <td className="px-6 py-4 font-inter">
                       <p className="font-bold text-slate-800 text-sm font-inter">{a.activity_name}</p>
+                    </td>
+                    <td className="px-6 py-4 font-inter">
+                      <span className="text-xs font-semibold text-slate-600 font-inter">{a.location || "—"}</span>
                     </td>
                     <td className="px-6 py-4 font-inter">
                       <div className="flex flex-col font-inter">

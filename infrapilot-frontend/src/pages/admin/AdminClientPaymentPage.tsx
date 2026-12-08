@@ -26,6 +26,7 @@ import {
 
 interface ClientPayment {
   paymentId: string;
+  id?: number | string;
   invoiceNo: string;
   clientName: string;
   clientEmail: string;
@@ -92,6 +93,7 @@ const mapApiPayment = (p: any, paidInvoicesSet?: Set<string>): ClientPayment => 
 
   return {
     paymentId: p.payment_no || (p.payment_id != null ? String(p.payment_id) : (p.id != null ? String(p.id) : "—")),
+    id: p.id ?? p.payment_id,
     invoiceNo: p.invoice_no || p.invoiceNo || (p.invoice_id ? `INV-${String(p.invoice_id).padStart(6, '0')}` : "—"),
     clientName: p.user_name || p.clientName || p.client_name || p.client || "Client",
     clientEmail: p.clientEmail || p.client_email || p.email || "client@example.com",
@@ -1044,7 +1046,11 @@ const AdminClientPaymentPage = () => {
     const t = toast.loading("Downloading Receipt...");
     try {
       // Try backend API first (GET /api/v1/client-payments/{payment_id}/receipt)
-      await paymentService.downloadPaymentReceipt(p.paymentId);
+      const paymentRecordId = Number(p.id);
+      if (!Number.isSafeInteger(paymentRecordId) || paymentRecordId <= 0) {
+        throw new Error("A numeric payment record ID is required to fetch the receipt.");
+      }
+      await paymentService.downloadPaymentReceipt(paymentRecordId);
       toast.success("Receipt Downloaded", { id: t });
     } catch {
       // Fallback: generate receipt locally with jsPDF

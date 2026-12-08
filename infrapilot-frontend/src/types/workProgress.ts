@@ -16,6 +16,7 @@ export interface ActivityItem {
   end_date: string;
   work_order_id?: number | null;
   discipline?: string | null;
+  location?: string | null;
   updated_at?: string;
 }
 
@@ -49,6 +50,7 @@ export interface CreateActivityRequest {
   engineer_id?: number | null;
   start_date: string;
   end_date: string;
+  location?: string | null;
 }
 
 export interface UpdateActivityRequest {
@@ -57,6 +59,7 @@ export interface UpdateActivityRequest {
   engineer_id?: number | null;
   start_date: string;
   end_date: string;
+  location?: string | null;
 }
 
 export interface DailyProgressRequest {

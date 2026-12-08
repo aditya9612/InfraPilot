@@ -3,8 +3,12 @@ import Navbar from "../../../components/common/Navbar";
 import Pagination from "../../../components/common/Pagination";
 import { dsrService } from "../../../services/dsrService";
 import { reportService } from "../../../services/reportService";
+import { sitePhotoService } from "../../../services/sitePhotoService";
+import DPRDetailModal from "../../../components/dsr/DPRDetailModal";
+import Modal from "../../../components/common/Modal";
+import type { DprFullReport } from "../../../types/dsr";
 import { useClientProjectId } from "../../../hooks/useClientProjectId";
-import { Search, MapPin, ChevronDown, ChevronUp, Download, ImageIcon, Trash2, X, Maximize2, RefreshCw, FileDown, Eye, Calendar, FileText, FileSpreadsheet, Package, AlertCircle } from "lucide-react";
+import { Search, ChevronDown, ChevronUp, Download, ImageIcon, Trash2, X, Maximize2, RefreshCw, Eye, FileText, FileSpreadsheet, CheckCircle2, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
 const ClientDSRSummaryPage = () => {
@@ -12,6 +16,11 @@ const ClientDSRSummaryPage = () => {
   const [filteredReports, setFilteredReports] = useState<any[]>([]);
   const [selectedPhoto, setSelectedPhoto] = useState<{id: number, url: string} | null>(null);
   const [selectedReportForView, setSelectedReportForView] = useState<any | null>(null);
+  const [selectedFullReport, setSelectedFullReport] = useState<DprFullReport | null>(null);
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const [clientActionModal, setClientActionModal] = useState<{ type: "approve" | "reject"; report: any } | null>(null);
+  const [clientActionRemarks, setClientActionRemarks] = useState("");
+  const [isActing, setIsActing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [totalCount, setTotalCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -130,6 +139,7 @@ const ClientDSRSummaryPage = () => {
     total: totalCount || reports.length,
     drafts: reports.filter(r => r.status?.toLowerCase() === 'draft' || !r.status).length,
     submitted: reports.filter(r => r.status?.toLowerCase() === 'submitted').length,
+    checked: reports.filter(r => r.status?.toLowerCase() === 'checked').length,
     approved: reports.filter(r => r.status?.toLowerCase() === 'approved' || r.status?.toLowerCase() === 'verified').length
   };
 
@@ -309,6 +319,97 @@ const ClientDSRSummaryPage = () => {
     }
   };
 
+  const handleOpenFullDpr = async (report: any) => {
+    setSelectedReportForView(report);
+    setSelectedFullReport(null);
+    setIsDetailLoading(true);
+    try {
+      const full = await dsrService.getDsrFull(report.id);
+      setSelectedFullReport(full);
+    } catch {
+      try {
+        const single = await dsrService.getDsrById(report.id);
+        setSelectedReportForView({ ...report, ...single });
+      } catch {
+        // Fallback to list row item
+      }
+    } finally {
+      setIsDetailLoading(false);
+    }
+  };
+
+  const handleClientApprovalAction = async (
+    type: "approve" | "reject",
+    reportId: number,
+    remarks?: string
+  ) => {
+    const tid = toast.loading(type === "approve" ? "Approving report..." : "Returning report to Draft...");
+    setIsActing(true);
+    try {
+      if (type === "approve") {
+        await dsrService.approveDsr(reportId, remarks);
+        toast.success("Daily Progress Report Approved & Locked!", { id: tid });
+      } else {
+        await dsrService.rejectDsr(reportId, remarks);
+        toast.success("Report rejected and returned to Draft", { id: tid });
+      }
+
+      setReports((prev) =>
+        prev.map((r) => {
+          if (r.id !== reportId) return r;
+          if (type === "approve") {
+            return { ...r, status: "Approved", approved_remarks: remarks?.trim() || r.approved_remarks };
+          }
+          return {
+            ...r,
+            status: "Draft",
+            checked_by_id: null,
+            checked_by_name: null,
+            checked_at: null,
+            checked_remarks: null,
+            rejection_remarks: remarks?.trim() || r.rejection_remarks,
+          };
+        })
+      );
+
+      setClientActionModal(null);
+      setClientActionRemarks("");
+      fetchDsrData();
+
+      if (selectedReportForView?.id === reportId) {
+        try {
+          const full = await dsrService.getDsrFull(reportId);
+          setSelectedFullReport(full);
+          if (full?.dsr) setSelectedReportForView({ ...selectedReportForView, ...full.dsr });
+        } catch {
+          // ignore
+        }
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Approval action failed", { id: tid });
+    } finally {
+      setIsActing(false);
+    }
+  };
+
+  const handleSingleDailyPdf = async (pid: number, reportDate: string) => {
+    const tid = toast.loading("Generating Full DPR PDF...");
+    try {
+      const blob = await reportService.exportDailyPDF(pid || projectId || 0, reportDate);
+      const url = window.URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `DPR_Report_${reportDate}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Full DPR PDF downloaded!", { id: tid });
+    } catch {
+      toast.error("Failed to download PDF", { id: tid });
+    }
+  };
+
   return (
     <>
       <Navbar title="Site Updates" breadcrumb={["InfraPilot", "Client", "Site Updates", "DSR Suite"]} />
@@ -387,11 +488,12 @@ const ClientDSRSummaryPage = () => {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 font-inter">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5 mb-10 font-inter">
           {[
             { label: "TOTAL LOGS", value: stats.total, sub: "All Time Records", color: "text-slate-800", filter: "ALL STATUS" },
             { label: "DRAFT REPORTS", value: stats.drafts, sub: "Pending Submission", color: "text-slate-800", filter: "DRAFT" },
-            { label: "SUBMITTED REPORTS", value: stats.submitted, sub: "Pending Audit", color: "text-blue-600", filter: "SUBMITTED" },
+            { label: "SUBMITTED REPORTS", value: stats.submitted, sub: "Awaiting PM Check", color: "text-blue-600", filter: "SUBMITTED" },
+            { label: "CHECKED REPORTS", value: stats.checked, sub: "PM Verified • Client Sign-off", color: "text-indigo-600", filter: "CHECKED" },
             { label: "APPROVED REPORTS", value: stats.approved, sub: "Verified & Approved", color: "text-emerald-500", filter: "APPROVED" },
           ].map((card, i) => (
             <div 
@@ -457,6 +559,7 @@ const ClientDSRSummaryPage = () => {
                   <option>ALL STATUS</option>
                   <option>DRAFT</option>
                   <option>SUBMITTED</option>
+                  <option>CHECKED</option>
                   <option>APPROVED</option>
                 </select>
                 <ChevronDown className="absolute right-5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
@@ -529,16 +632,23 @@ const ClientDSRSummaryPage = () => {
                       </div>
                     </td>
                     <td className="px-6 py-6 text-center">
-                      <div className="flex items-center justify-center">
+                      <div className="flex flex-col items-center justify-center gap-1">
                         <span className={`inline-block px-3.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-[0.15em] border ${
                           report.status?.toLowerCase() === 'submitted' 
                           ? 'bg-blue-50 text-blue-600 border-blue-100' 
-                          : report.status?.toLowerCase() === 'approved'
+                          : report.status?.toLowerCase() === 'checked'
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                          : report.status?.toLowerCase() === 'approved' || report.status?.toLowerCase() === 'verified'
                           ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
                           : 'bg-slate-50 text-slate-500 border-slate-200'
                         }`}>
                           {report.status?.toUpperCase() || 'DRAFT'}
                         </span>
+                        {report.checked_by_name && (
+                          <span className="text-[10px] font-semibold text-indigo-600 truncate max-w-[130px]">
+                            Checked: {report.checked_by_name}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-6 text-center">
@@ -569,14 +679,38 @@ const ClientDSRSummaryPage = () => {
                         </div>
                     </td>
                     <td className="px-6 py-6 text-center">
-                       <div className="flex items-center justify-center">
+                       <div className="flex items-center justify-center gap-1.5">
                           <button 
-                            onClick={() => setSelectedReportForView(report)}
+                            onClick={() => handleOpenFullDpr(report)}
                             className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50/80 rounded-xl transition-all active:scale-95 cursor-pointer"
-                            title="View Intelligence Insights"
+                            title="View Full Auto-Calculated DPR (Sections 1-11)"
                           >
                             <Eye className="w-5 h-5" />
                           </button>
+                          {(report.status?.toLowerCase() === "submitted" || report.status?.toLowerCase() === "checked") && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setClientActionRemarks("");
+                                  setClientActionModal({ type: "approve", report });
+                                }}
+                                className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 cursor-pointer"
+                                title="Approve DPR"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setClientActionRemarks("");
+                                  setClientActionModal({ type: "reject", report });
+                                }}
+                                className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-all active:scale-95 cursor-pointer"
+                                title="Reject & Return to Draft"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                        </div>
                     </td>
                   </tr>
@@ -596,241 +730,78 @@ const ClientDSRSummaryPage = () => {
         </div>
       </div>
 
-      {/* View Intelligence Insights Modal - DSR Intelligence Insight */}
-      {selectedReportForView && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e293b]/70 backdrop-blur-md p-4 animate-in fade-in transition-all"
-          onClick={() => setSelectedReportForView(null)}
-        >
-          <div
-            className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] font-inter"
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="px-6 py-5 flex items-center justify-between border-b border-slate-100 shrink-0">
-              <h3 className="text-base font-black text-slate-800 tracking-tight">DSR Intelligence Insight</h3>
+      {/* Full 11-Section DPR View & Client Approve/Reject Modal */}
+      <DPRDetailModal
+        isOpen={selectedReportForView !== null}
+        onClose={() => {
+          setSelectedReportForView(null);
+          setSelectedFullReport(null);
+        }}
+        report={selectedFullReport}
+        fallbackDsr={selectedReportForView}
+        isLoading={isDetailLoading}
+        onApproveDsr={async (id, remarks) => {
+          await handleClientApprovalAction("approve", id, remarks);
+        }}
+        onRejectDsr={async (id, remarks) => {
+          await handleClientApprovalAction("reject", id, remarks);
+        }}
+        onDownloadPdf={handleSingleDailyPdf}
+        onPhotoClick={(photo) => {
+          const resolved = sitePhotoService.resolveUrl(photo.url) || photo.url;
+          if (resolved) setSelectedPhoto({ id: photo.id, url: resolved });
+        }}
+      />
+
+      {/* Client Quick Approve/Reject Remarks Dialog */}
+      <Modal
+        isOpen={clientActionModal !== null}
+        onClose={() => !isActing && setClientActionModal(null)}
+        title={clientActionModal?.type === "approve" ? "Approve Daily Progress Report" : "Reject & Return DPR to Draft"}
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              disabled={isActing}
+              onClick={() => setClientActionModal(null)}
+              className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            {clientActionModal && (
               <button
-                onClick={() => setSelectedReportForView(null)}
-                className="text-slate-300 hover:text-slate-600 transition-colors"
+                type="button"
+                disabled={isActing}
+                onClick={() => handleClientApprovalAction(clientActionModal.type, clientActionModal.report.id, clientActionRemarks)}
+                className={`px-5 py-2 text-xs font-bold text-white rounded-xl shadow-sm transition-all ${
+                  clientActionModal.type === "approve" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"
+                }`}
               >
-                <X className="w-5 h-5" />
+                {isActing ? "Processing..." : clientActionModal.type === "approve" ? "Confirm Approval" : "Reject to Draft"}
               </button>
-            </div>
-
-            {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar">
-              <div className="p-6 space-y-6">
-
-                {/* Blue Hero Card */}
-                <div className="bg-blue-600 rounded-2xl p-5 text-white relative overflow-hidden">
-                  <div className="flex items-start gap-4">
-                    {/* Avatar */}
-                    <div className="relative shrink-0">
-                      <div className="w-16 h-16 rounded-xl bg-blue-500/50 flex items-center justify-center text-2xl font-black text-white overflow-hidden">
-                        {selectedReportForView.gallery?.[0]?.url
-                          ? <img src={selectedReportForView.gallery[0].url} className="w-full h-full object-cover" alt="" />
-                          : (selectedReportForView.business_id?.[0] || "D").toUpperCase()
-                        }
-                      </div>
-                      <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-orange-400 border-2 border-blue-600" />
-                    </div>
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <h2 className="text-lg font-black leading-tight">
-                          {selectedReportForView.business_id || `DSR0${selectedReportForView.id}`}
-                        </h2>
-                        <span className="px-2 py-0.5 bg-white/20 rounded-md text-[9px] font-black uppercase tracking-widest">
-                          {selectedReportForView.status?.toUpperCase() || "SUBMITTED"}
-                        </span>
-                      </div>
-                      <div className="flex items-start gap-4 text-blue-200 text-xs font-bold mb-3">
-                        <span className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                          <Calendar className="w-3.5 h-3.5 shrink-0" />
-                          {selectedReportForView.formattedDate || (selectedReportForView.report_date ? new Date(selectedReportForView.report_date).toLocaleDateString('en-GB') : "N/A")}
-                        </span>
-                        <span className="flex items-start gap-1">
-                          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                          <span>{selectedReportForView.site_location || ""}</span>
-                        </span>
-                      </div>
-                      <span className="inline-block px-4 py-1.5 bg-white/20 border border-white/20 rounded-lg text-[10px] font-black uppercase tracking-widest">
-                        WEATHER: {selectedReportForView.weather?.toUpperCase() || "SUNNY"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Site Documentation - kept as-is */}
-                <div className="space-y-3">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                    SITE DOCUMENTATION ({selectedReportForView.gallery?.length || 0})
-                  </h4>
-                  <div className="rounded-2xl overflow-hidden border border-slate-100 shadow-sm bg-slate-50 group">
-                    {selectedReportForView.gallery?.[0] ? (
-                      <div className="aspect-[4/2.5] relative">
-                        <img src={selectedReportForView.gallery[0].url} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" alt="Primary Site View" />
-                        <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <button
-                            onClick={() => setSelectedPhoto(selectedReportForView.gallery[0])}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-white/95 hover:bg-white text-slate-800 rounded-full text-xs font-black uppercase tracking-widest shadow-xl transition-all hover:scale-105 active:scale-95"
-                          >
-                            <Eye className="w-4 h-4" />
-                            View
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="aspect-[4/2] flex flex-col items-center justify-center text-slate-300 gap-4">
-                        <ImageIcon className="w-10 h-10 stroke-[1.5]" />
-                        <p className="text-xs font-black uppercase tracking-widest">No primary imagery available</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Operational Intelligence */}
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center">
-                      <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                      </svg>
-                    </div>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Operational Intelligence</p>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Weather Condition</p>
-                      <p className="text-sm font-black text-slate-800">{selectedReportForView.weather || "Sunny"}</p>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Contractor</p>
-                      <p className="text-sm font-black text-blue-600">{selectedReportForView.contractor_name || "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Created By</p>
-                      <p className="text-sm font-black text-slate-800">{selectedReportForView.created_by_name || selectedReportForView.created_by || selectedReportForView.engineer_name || "—"}</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Personnel</p>
-                    <p className="text-2xl font-black text-slate-800">{selectedReportForView.total_labour || 0}</p>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight">
-                      {selectedReportForView.skilled_labour || 0} Skilled • {selectedReportForView.unskilled_labour || 0} Unskilled
-                    </p>
-                  </div>
-                </div>
-
-                {/* Work Narrative */}
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center">
-                      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                      </svg>
-                    </div>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Work Narrative</p>
-                  </div>
-
-                  <div>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Work Completed Today</p>
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
-                      <p className="text-sm text-slate-700 font-medium">
-                        {selectedReportForView.work_done || "No work activity recorded."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Work Planned</p>
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
-                      <p className="text-sm text-slate-700 font-medium">
-                        {selectedReportForView.work_planned || "No future plan documented."}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Resource Logistics */}
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center">
-                      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                      </svg>
-                    </div>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Resource Logistics</p>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Material Received</p>
-                      <p className="text-sm font-black text-slate-800">{selectedReportForView.material_received || "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Material Used</p>
-                      <p className="text-sm font-black text-slate-800">{selectedReportForView.material_used || "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Machinery Used</p>
-                      <p className="text-sm font-black text-slate-800">{selectedReportForView.machinery_used || "—"}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Constraints & Observations */}
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-rose-50 flex items-center justify-center">
-                      <AlertCircle className="w-4 h-4 text-rose-500" />
-                    </div>
-                    <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest">Constraints & Observations</p>
-                  </div>
-
-                  <div>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Issues</p>
-                    <div className="bg-rose-50 border border-rose-100 rounded-xl px-4 py-3">
-                      <p className="text-sm text-rose-500 font-medium">
-                        {selectedReportForView.issues || selectedReportForView.constraints || "no issue found"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Safety Observations</p>
-                    <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
-                      <p className="text-sm text-amber-600 font-medium">
-                        {selectedReportForView.safety_observations || selectedReportForView.safety_observation || selectedReportForView.safety || "no safety observation found"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Remarks</p>
-                    <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3">
-                      <p className="text-sm text-blue-600 font-medium">
-                        {selectedReportForView.remarks || "NO remark found"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Dismiss Button */}
-                <button
-                  onClick={() => setSelectedReportForView(null)}
-                  className="w-full py-4 bg-blue-600 text-white text-sm font-black tracking-widest rounded-2xl hover:bg-blue-700 transition-all active:scale-[0.98] shadow-lg shadow-blue-500/20"
-                >
-                  Dismiss Report
-                </button>
-
-              </div>
-            </div>
+            )}
+          </div>
+        }
+      >
+        <div className="p-6 space-y-4">
+          <p className="text-xs text-slate-600 font-semibold">
+            {clientActionModal?.report.business_id || `DSR #${clientActionModal?.report.id}`} • {clientActionModal?.report.report_date}
+          </p>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              {clientActionModal?.type === "reject" ? "Rejection Reason (Optional)" : "Client Approval Remarks (Optional)"}
+            </label>
+            <textarea
+              rows={3}
+              value={clientActionRemarks}
+              onChange={(e) => setClientActionRemarks(e.target.value)}
+              placeholder={clientActionModal?.type === "reject" ? "Reason for sending back to draft..." : "Optional client feedback..."}
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary resize-none"
+            />
           </div>
         </div>
-      )}
+      </Modal>
 
 
       {/* Lightbox Modal */}

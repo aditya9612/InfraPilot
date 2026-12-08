@@ -429,6 +429,20 @@ const CreatePOModal: React.FC<CreatePOModalProps> = ({
               </select>
             </div>
 
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                PO Number
+              </label>
+              <input
+                type="text"
+                value=""
+                placeholder="Generated automatically after saving"
+                readOnly
+                disabled
+                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-500 cursor-not-allowed"
+              />
+            </div>
+
             {/* 2. supplier_id */}
             <div className="min-w-0">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">

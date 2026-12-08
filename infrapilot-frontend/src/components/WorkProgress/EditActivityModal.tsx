@@ -30,7 +30,8 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
     work_order_id: undefined,
     start_date: "",
     end_date: "",
-    engineer_id: undefined
+    engineer_id: undefined,
+    location: ""
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -92,7 +93,8 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
         work_order_id: activity.work_order_id || undefined,
         start_date: activity.start_date || "",
         end_date: activity.end_date || "",
-        engineer_id: activity.engineer_id || undefined
+        engineer_id: activity.engineer_id || undefined,
+        location: activity.location || ""
       });
     }
   }, [activity]);
@@ -232,7 +234,7 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
           <h3 className="text-base font-bold text-slate-800 mb-4 border-b border-slate-100 pb-3 flex items-center justify-between">
             Re-Assignment
           </h3>
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={labelClasses}>Assigned Site Engineer</label>
               <select
@@ -250,6 +252,20 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
               </select>
               <p className="mt-1 text-[10px] text-slate-400 font-medium ml-1 italic font-inter">
                 Update the engineer responsible for this activity.
+              </p>
+            </div>
+            <div>
+              <label className={labelClasses}>Site Location / Zone</label>
+              <input
+                type="text"
+                name="location"
+                value={formData.location || ""}
+                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                placeholder="e.g. Tower A - Floor 3"
+                className={inputClasses()}
+              />
+              <p className="mt-1 text-[10px] text-slate-400 font-medium ml-1 italic font-inter">
+                Optional block, tower, or work area label.
               </p>
             </div>
           </div>

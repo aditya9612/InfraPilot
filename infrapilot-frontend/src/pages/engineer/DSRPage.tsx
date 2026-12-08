@@ -3,20 +3,21 @@ import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import NewDSREntryModal from "../../components/dashboard/NewDSREntryModal";
 import EditDSRModal from "../../components/dashboard/EditDSRModal";
-import Modal from "../../components/common/Modal";
+import DPRDetailModal from "../../components/dsr/DPRDetailModal";
+import DsrRecordDetailsModal from "../../components/dsr/DsrRecordDetailsModal";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import toast from "react-hot-toast";
 import {
-    FileText,
     Activity,
     Search,
+    ClipboardList,
 
     Edit2,
     Eye,
+    Loader2,
     MapPin,
     AlertCircle,
     Briefcase,
-    Calendar,
     Image as ImageIcon,
     RotateCcw,
     FileDown,
@@ -31,12 +32,15 @@ import { reportService } from "../../services/reportService";
 import { useProject } from "../../context/ProjectContext";
 import { sitePhotoService } from "../../services/sitePhotoService";
 import { projectService } from "../../services/projectService";
-import type { DsrItem, LabourTrend, ContractorAnalytics, IssueAnalytics } from "../../types/dsr";
+import { contractorService } from "../../services/contractorService";
+import { userService } from "../../services/userService";
+import type { DsrItem, DprFullReport, LabourTrend, ContractorAnalytics, IssueAnalytics } from "../../types/dsr";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const statusBadge: Record<string, string> = {
     Draft: "bg-slate-100 text-slate-500",
     Submitted: "bg-blue-100 text-primary",
+    Checked: "bg-indigo-100 text-indigo-700",
     Approved: "bg-emerald-100 text-success",
     Verified: "bg-emerald-100 text-success",
     Rejected: "bg-red-100 text-red-600",
@@ -52,7 +56,7 @@ const DSRPage = () => {
     const projectId = selectedProjectId || 0;
 
     // Filter state for StatCards
-    const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Draft" | "Submitted" | "Approved">("All");
+    const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Draft" | "Submitted" | "Checked" | "Approved">("All");
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(10);
 
@@ -61,7 +65,12 @@ const DSRPage = () => {
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [selectedDsr, setSelectedDsr] = useState<DsrItem | null>(null);
+    const [selectedDsrDetails, setSelectedDsrDetails] = useState<DsrItem | null>(null);
+    const [detailsLoadingId, setDetailsLoadingId] = useState<number | null>(null);
+    const [selectedFullReport, setSelectedFullReport] = useState<DprFullReport | null>(null);
     const [loadingId, setLoadingId] = useState<number | null>(null);
+    const [dsrToDelete, setDsrToDelete] = useState<number | null>(null);
+    const [isDeletingDsr, setIsDeletingDsr] = useState(false);
     const [photoToDelete, setPhotoToDelete] = useState<number | null>(null);
     const [isDeletingPhoto, setIsDeletingPhoto] = useState(false);
     const [activeListPhotoPopup, setActiveListPhotoPopup] = useState<{ dsrId: number; photo: { id: number; url: string } } | null>(null);
@@ -163,8 +172,9 @@ const DSRPage = () => {
                 limit: 100,
                 offset: 0
             });
+            const rawItems = Array.isArray(response) ? response : (Array.isArray(response?.items) ? response.items : []);
             // Strictly enforce project isolation on the frontend
-            const apiData = response.items.filter((item: any) => Number(item.project_id) === Number(projectId));
+            const apiData = rawItems.filter((item: any) => Number(item.project_id) === Number(projectId));
 
             const itemsWithPhotos = apiData.map((item: any) => {
                 let photos: any[] = [];
@@ -205,9 +215,9 @@ const DSRPage = () => {
                 dsrService.getContractorAnalytics(projectId).catch(() => []),
                 dsrService.getIssueAnalytics(projectId).catch(() => null)
             ]);
-            setLabourTrend(labour);
-            setContractorAnalytics(contractor);
-            setIssueAnalytics(issues);
+            setLabourTrend(Array.isArray(labour) ? labour : []);
+            setContractorAnalytics(Array.isArray(contractor) ? contractor : []);
+            setIssueAnalytics(issues && typeof issues === "object" ? issues : null);
         } catch (e) {
             console.error("Failed to fetch analytics", e);
         }
@@ -223,37 +233,200 @@ const DSRPage = () => {
         projectService.getTasks(projectId, { limit: 100 }).then((res: any) => {
             const items: any[] = Array.isArray(res) ? res : (res?.items || []);
             const map: Record<number, string> = {};
-            items.forEach((t: any) => { if (t.id && t.title) map[t.id] = t.title; });
+            items.forEach((t: any) => {
+                const taskId = Number(t.id ?? t.task_id);
+                const taskName = t.title || t.task_name || t.name;
+                if (taskId > 0 && taskName) map[taskId] = String(taskName);
+            });
             setTasksMap(map);
         }).catch(() => { /* non-critical */ });
     }, [projectId]);
 
+    const resolveDsrNames = async (record: DsrItem, fallback?: DsrItem): Promise<DsrItem> => {
+        const resolved: DsrItem = { ...fallback, ...record };
+        const aliases = resolved as DsrItem & Record<string, unknown>;
+        const readBackendName = (value: unknown): string | undefined => {
+            if (typeof value === "string") {
+                const name = value.trim();
+                return name && !/^\d+$/.test(name) ? name : undefined;
+            }
+            if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+            const person = value as Record<string, unknown>;
+            const fullName = [person.first_name, person.last_name]
+                .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+                .join(" ");
+            return readBackendName(
+                person.full_name || person.name || person.display_name || person.project_name ||
+                person.contractor_name || person.task_name || person.title || fullName
+            );
+        };
+        const readBackendId = (value: unknown): number | undefined => {
+            const candidate = value && typeof value === "object" && !Array.isArray(value)
+                ? (value as Record<string, unknown>).id
+                : value;
+            const id = Number(candidate);
+            return Number.isInteger(id) && id > 0 ? id : undefined;
+        };
+        resolved.project_name = resolved.project_name || readBackendName(aliases.project);
+        resolved.company_name = resolved.company_name || readBackendName(aliases.company);
+        resolved.contractor_name = resolved.contractor_name || readBackendName(aliases.contractor);
+        resolved.task_name = resolved.task_name || readBackendName(aliases.task);
+        resolved.site_engineer_name = resolved.site_engineer_name || readBackendName(aliases.site_engineer);
+        resolved.project_manager_name = resolved.project_manager_name || readBackendName(aliases.project_manager);
+        resolved.created_by_name =
+            resolved.created_by_name || readBackendName(aliases.created_by) || readBackendName(aliases.prepared_by);
+        resolved.checked_by_name = resolved.checked_by_name || readBackendName(aliases.checked_by);
+        resolved.approved_by_name = resolved.approved_by_name || readBackendName(aliases.approved_by);
+        resolved.rejected_by_name = resolved.rejected_by_name || readBackendName(aliases.rejected_by);
+        const contractorId = resolved.contractor_id ?? readBackendId(aliases.contractor_id) ?? readBackendId(aliases.contractor);
+        const projectPromise =
+            !resolved.project_name && resolved.project_id
+                ? projectService.getProjectById(resolved.project_id).catch((error) => {
+                    console.error("Failed to resolve DSR project name:", error);
+                    return null;
+                })
+                : Promise.resolve(null);
+        const contractorsPromise =
+            !resolved.contractor_name && contractorId && resolved.project_id
+                ? contractorService.getContractorsByProject(resolved.project_id).catch((error) => {
+                    console.error("Failed to resolve DSR contractor name:", error);
+                    return [];
+                })
+                : Promise.resolve([]);
+        const userNameFields = [
+            { id: resolved.site_engineer_id ?? readBackendId(aliases.site_engineer), nameKey: "site_engineer_name" },
+            { id: resolved.project_manager_id ?? readBackendId(aliases.project_manager), nameKey: "project_manager_name" },
+            { id: resolved.created_by_id ?? readBackendId(aliases.created_by) ?? readBackendId(aliases.prepared_by), nameKey: "created_by_name" },
+            { id: resolved.checked_by_id ?? readBackendId(aliases.checked_by), nameKey: "checked_by_name" },
+            { id: resolved.approved_by_id ?? readBackendId(aliases.approved_by), nameKey: "approved_by_name" },
+            { id: resolved.rejected_by_id ?? readBackendId(aliases.rejected_by), nameKey: "rejected_by_name" },
+        ] as const;
+        const missingUserIds = Array.from(
+            new Set(
+                userNameFields
+                    .filter(({ id, nameKey }) => id && !resolved[nameKey])
+                    .map(({ id }) => Number(id))
+            )
+        );
+        const usersPromise = Promise.allSettled(
+            missingUserIds.map((userId) => userService.getUserById(userId))
+        );
+        const [project, contractors, userResults] = await Promise.all([
+            projectPromise,
+            contractorsPromise,
+            usersPromise,
+        ]);
+        if (project) {
+            resolved.project_name = project.project_name || project.name || project.title || null;
+            resolved.company_name = resolved.company_name || project.company_name || null;
+        }
+        if (contractors.length > 0 && contractorId) {
+            const contractor = contractors.find(
+                (item) =>
+                    Number(item.id) === Number(contractorId) ||
+                    item.code === String(contractorId)
+            );
+            if (contractor?.name) resolved.contractor_name = contractor.name;
+        }
+        const userNamesById = new Map<number, string>();
+        userResults.forEach((result, index) => {
+            if (result.status === "fulfilled") {
+                const user = result.value;
+                const name = user?.full_name || user?.name;
+                if (name) userNamesById.set(missingUserIds[index], String(name));
+            } else {
+                console.error(`Failed to resolve DSR user ${missingUserIds[index]}:`, result.reason);
+            }
+        });
+        userNameFields.forEach(({ id, nameKey }) => {
+            if (id && !resolved[nameKey]) {
+                resolved[nameKey] = userNamesById.get(Number(id)) || null;
+            }
+        });
+        if (!resolved.task_name && resolved.task_id) {
+            resolved.task_name = tasksMap[Number(resolved.task_id)] || null;
+        }
+        return resolved;
+    };
+
     const handleView = async (id: number) => {
         setLoadingId(id);
         try {
-            const data = await dsrService.getDsrById(id);
-            let photos: any[] = [];
-            if (data.photos && Array.isArray(data.photos)) {
-                photos = data.photos.map((p: any) => ({
-                    id: p.id,
-                    url: p.file_url || p.url || p.photo_url
-                })).filter((p: any) => p.url);
-            } else if ((data as any).dsr_image) {
-                photos = [{ id: 0, url: (data as any).dsr_image }];
+            const [fullResult, detailResult] = await Promise.allSettled([
+                dsrService.getDsrFull(id),
+                dsrService.getDsrById(id),
+            ]);
+            const fullReport: DprFullReport | null =
+                fullResult.status === "fulfilled" ? fullResult.value : null;
+            const latestDsr: DsrItem | null =
+                detailResult.status === "fulfilled" ? detailResult.value : null;
+            if (fullResult.status === "rejected") {
+                console.error("Failed to load full DPR details:", fullResult.reason);
             }
+            if (detailResult.status === "rejected") {
+                console.error("Failed to load latest DSR details:", detailResult.reason);
+            }
+            const data: DsrItem | null = latestDsr || fullReport?.dsr || null;
 
-            setSelectedDsr({ ...data, photos });
+            if (data) {
+                const currentDsr = await resolveDsrNames(data, fullReport?.dsr || undefined);
+                let photos: any[] = [];
+                if (currentDsr.photos && Array.isArray(currentDsr.photos)) {
+                    photos = currentDsr.photos.map((p: any) => ({
+                        id: p.id,
+                        url: p.file_url || p.url || p.photo_url
+                    })).filter((p: any) => p.url);
+                } else if ((currentDsr as any).dsr_image) {
+                    photos = [{ id: 0, url: (currentDsr as any).dsr_image }];
+                }
+                const normalizedData = { ...currentDsr, photos };
+                setSelectedDsr(normalizedData);
+                setSelectedFullReport(fullReport ? { ...fullReport, dsr: normalizedData } : null);
+            } else {
+                const localItem = dsrList.find(item => item.id === id) || null;
+                setSelectedDsr(localItem);
+                setSelectedFullReport(fullReport);
+            }
             setIsDetailOpen(true);
         } catch (error) {
             const localItem = dsrList.find(item => item.id === id);
             if (localItem) {
                 setSelectedDsr(localItem);
+                setSelectedFullReport(null);
                 setIsDetailOpen(true);
             } else {
                 toast.error("Failed to load project ledger details");
             }
         } finally {
             setLoadingId(null);
+        }
+    };
+
+    const handleFetchDsrDetails = async (id: number) => {
+        setDetailsLoadingId(id);
+        try {
+            const details = await dsrService.getDsrById(id);
+            setSelectedDsrDetails(await resolveDsrNames(details));
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : error?.message || "Failed to fetch DSR details.");
+        } finally {
+            setDetailsLoadingId(null);
+        }
+    };
+
+    const handleDeleteDsrConfirm = async () => {
+        if (!dsrToDelete) return;
+        setIsDeletingDsr(true);
+        try {
+            await dsrService.deleteDsr(dsrToDelete);
+            toast.success("DSR entry deleted successfully");
+            setDsrToDelete(null);
+            fetchDsr();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.detail || "Failed to delete DSR");
+        } finally {
+            setIsDeletingDsr(false);
         }
     };
 
@@ -330,6 +503,8 @@ const DSRPage = () => {
             data = data.filter(d => d.status === "Draft");
         } else if (activeStatFilter === "Submitted") {
             data = data.filter(d => d.status === "Submitted");
+        } else if (activeStatFilter === "Checked") {
+            data = data.filter(d => d.status === "Checked");
         } else if (activeStatFilter === "Approved") {
             data = data.filter(d => d.status === "Approved" || d.status === "Verified");
         }
@@ -347,6 +522,7 @@ const DSRPage = () => {
         const total = filteredList.length;
         const draftCount = filteredList.filter(d => d.status === "Draft").length;
         const submittedCount = filteredList.filter(d => d.status === "Submitted").length;
+        const checkedCount = filteredList.filter(d => d.status === "Checked").length;
         const approvedCount = filteredList.filter(d => d.status === "Approved" || d.status === "Verified").length;
         const totalLabour = filteredList.reduce((sum, d) => sum + (d.total_labour || 0), 0);
 
@@ -354,6 +530,7 @@ const DSRPage = () => {
             total,
             draftCount,
             submittedCount,
+            checkedCount,
             approvedCount,
             totalLabour
         };
@@ -426,7 +603,7 @@ const DSRPage = () => {
                 </div>
 
                 {/* ── Summary Stats with Interactive Filtering ───────────────────────────── */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
                     {[
                         {
                             title: "Total Logs",
@@ -445,14 +622,21 @@ const DSRPage = () => {
                         {
                             title: "Submitted Reports",
                             value: stats.submittedCount.toString(),
-                            sub: "Pending Audit",
+                            sub: "Awaiting PM Check",
                             accent: "text-blue-500",
                             status: "Submitted",
                         },
                         {
+                            title: "Checked Reports",
+                            value: stats.checkedCount.toString(),
+                            sub: "Awaiting Approval",
+                            accent: "text-indigo-600",
+                            status: "Checked",
+                        },
+                        {
                             title: "Approved Reports",
                             value: stats.approvedCount.toString(),
-                            sub: "Verified & Approved",
+                            sub: "Verified & Locked",
                             accent: "text-emerald-500",
                             status: "Approved",
                         },
@@ -620,6 +804,7 @@ const DSRPage = () => {
                                         <option value="All">All Status</option>
                                         <option value="Draft">Draft</option>
                                         <option value="Submitted">Submitted</option>
+                                        <option value="Checked">Checked (PM)</option>
                                         <option value="Approved">Approved</option>
                                     </select>
 
@@ -665,7 +850,7 @@ const DSRPage = () => {
                                                                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-inter">{dsr.report_type || "Daily Ledger"}</span>
                                                                 {dsr.task_id && (
                                                                     <span className="text-[10px] text-primary font-bold mt-0.5 truncate max-w-[160px] font-inter">
-                                                                        📌 {tasksMap[dsr.task_id] || `Task #${dsr.task_id}`}
+                                                                        📌 {tasksMap[Number(dsr.task_id)] || "Task unavailable"}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -686,9 +871,21 @@ const DSRPage = () => {
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-4">
-                                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-widest uppercase ${dsr.status ? statusBadge[dsr.status] : "bg-slate-100 text-slate-500"} font-inter`}>
-                                                                {dsr.status}
-                                                            </span>
+                                                            <div className="flex flex-col items-start gap-1">
+                                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-widest uppercase ${dsr.status ? statusBadge[dsr.status] : "bg-slate-100 text-slate-500"} font-inter`}>
+                                                                    {dsr.status}
+                                                                </span>
+                                                                {dsr.checked_by_name && (
+                                                                    <span className="text-[10px] font-semibold text-indigo-600 truncate max-w-[140px]">
+                                                                        Checked: {dsr.checked_by_name}
+                                                                    </span>
+                                                                )}
+                                                                {dsr.status === "Draft" && dsr.rejection_remarks && (
+                                                                    <span className="text-[10px] font-semibold text-rose-600 truncate max-w-[150px]" title={dsr.rejection_remarks}>
+                                                                        Returned: {dsr.rejection_remarks}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </td>
 
                                                         <td className="px-6 py-4">
@@ -800,24 +997,64 @@ const DSRPage = () => {
                                                                     </div>
                                                                 )}
                                                                 <button
-                                                                    onClick={() => handleView(dsr.id)}
-                                                                    className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all font-inter"
-                                                                    disabled={loadingId === dsr.id}
-                                                                    title="View Details"
+                                                                    type="button"
+                                                                    onClick={() => handleFetchDsrDetails(dsr.id)}
+                                                                    disabled={detailsLoadingId === dsr.id}
+                                                                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 rounded-xl text-[11px] font-bold transition-all disabled:cursor-wait disabled:opacity-60 font-inter"
+                                                                    title="GET /api/v1/dsr/{id} — fetch and view this DSR record"
+                                                                    aria-label={`Fetch DSR details for report ${dsr.id}`}
                                                                 >
-                                                                    {loadingId === dsr.id ? (
-                                                                        <div className="w-4 h-4 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+                                                                    {detailsLoadingId === dsr.id ? (
+                                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                                                     ) : (
-                                                                        <Eye className="w-4 h-4" />
+                                                                        <ClipboardList className="w-3.5 h-3.5" />
                                                                     )}
+                                                                    Details
                                                                 </button>
                                                                 <button
-                                                                    onClick={() => handleEdit(dsr.id)}
-                                                                    className="p-2 text-slate-400 hover:text-primary hover:bg-slate-50 rounded-xl transition-all font-inter"
-                                                                    title="Modify Record"
+                                                                    onClick={() => handleView(dsr.id)}
+                                                                    className="flex items-center gap-1.5 px-3 py-1.5 text-primary bg-blue-50 hover:bg-blue-100 border border-blue-100 rounded-xl text-[11px] font-bold transition-all font-inter"
+                                                                    disabled={loadingId === dsr.id}
+                                                                    title="Fetch latest DSR (GET /dsr/{id}) and full DPR (GET /dsr/{id}/full)"
                                                                 >
-                                                                    <Edit2 className="w-4 h-4" />
+                                                                    {loadingId === dsr.id ? (
+                                                                        <div className="w-3.5 h-3.5 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+                                                                    ) : (
+                                                                        <Eye className="w-3.5 h-3.5" />
+                                                                    )}
+                                                                    Full DPR
                                                                 </button>
+                                                                {(() => {
+                                                                    const isApproved = ["approved", "verified"].includes((dsr.status || "").toLowerCase());
+                                                                    return (
+                                                                        <>
+                                                                            <button
+                                                                                onClick={() => handleEdit(dsr.id)}
+                                                                                disabled={isApproved}
+                                                                                className={`p-2 rounded-xl transition-all font-inter ${
+                                                                                    isApproved
+                                                                                        ? "text-slate-300 cursor-not-allowed opacity-50"
+                                                                                        : "text-slate-400 hover:text-primary hover:bg-slate-50"
+                                                                                }`}
+                                                                                title={isApproved ? "Approved DSR cannot be edited" : "Modify Record"}
+                                                                            >
+                                                                                <Edit2 className="w-4 h-4" />
+                                                                            </button>
+                                                                            <button
+                                                                                onClick={() => setDsrToDelete(dsr.id)}
+                                                                                disabled={isApproved}
+                                                                                className={`p-2 rounded-xl transition-all font-inter ${
+                                                                                    isApproved
+                                                                                        ? "text-slate-300 cursor-not-allowed opacity-50"
+                                                                                        : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                                                                }`}
+                                                                                title={isApproved ? "Approved DSR cannot be deleted" : "Delete DSR"}
+                                                                            >
+                                                                                <Trash2 className="w-4 h-4" />
+                                                                            </button>
+                                                                        </>
+                                                                    );
+                                                                })()}
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -849,195 +1086,66 @@ const DSRPage = () => {
                 )}
             </PageTransition>
 
-            {/* ── Detail Modal ────────────────────────────────── */}
-            <Modal
+            {/* ── Full Auto-Calculated DPR Detail Modal (Sections 1-11) ── */}
+            <DPRDetailModal
                 isOpen={isDetailOpen}
-                onClose={() => setIsDetailOpen(false)}
-                title="DSR Intelligence Insight"
-                maxWidth="max-w-xl"
-            >
-                {selectedDsr && (
-                    <div className="p-6 font-inter text-inter italic-none">
-                        {/* ── Header Information ────────────────── */}
-                        <div className="bg-primary rounded-2xl p-8 mb-8 text-white shadow-xl relative overflow-hidden font-inter">
-                            {/* Decorative blur elements */}
-                            <div className="absolute top-[-20px] right-[-20px] w-32 h-32 bg-white/10 rounded-full blur-xl pointer-events-none" />
-                            <div className="absolute bottom-[-40px] left-[-40px] w-40 h-40 bg-white/5 rounded-full blur-xl pointer-events-none" />
+                onClose={() => {
+                    setIsDetailOpen(false);
+                    setSelectedFullReport(null);
+                }}
+                report={selectedFullReport}
+                fallbackDsr={selectedDsr}
+                isLoading={loadingId !== null}
+                tasksMap={tasksMap}
+                onSubmitDsr={async (id) => {
+                    await handleSubmitDsr(id);
+                    await handleView(id);
+                }}
+                onDownloadPdf={async (pid, reportDate) => {
+                    const toastId = toast.loading("Generating Full DPR PDF...");
+                    try {
+                        const blob = await reportService.exportDailyPDF(pid || projectId || 0, reportDate);
+                        const url = window.URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.setAttribute("download", `DPR_Report_${reportDate}.pdf`);
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        window.URL.revokeObjectURL(url);
+                        toast.success("Full DPR PDF downloaded!", { id: toastId });
+                    } catch {
+                        toast.error("Failed to download PDF", { id: toastId });
+                    }
+                }}
+                onPhotoClick={(photo) => {
+                    if (photo.id > 0) {
+                        handleDeletePhoto(photo.id);
+                    } else {
+                        const resolved = sitePhotoService.resolveUrl(photo.url);
+                        if (resolved) window.open(resolved, "_blank");
+                    }
+                }}
+            />
 
-                            <div className="relative z-10 flex items-center gap-6 font-inter">
-                                <div className="w-20 h-20 bg-blue-400/30 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/20 relative font-inter shadow-inner">
-                                    <div className="w-full h-full rounded-2xl overflow-hidden flex items-center justify-center">
-                                        {selectedDsr.photos && selectedDsr.photos.length > 0 ? (
-                                            <img
-                                                src={sitePhotoService.resolveUrl(selectedDsr.photos[0].url) || ""}
-                                                alt="Site avatar"
-                                                className="w-full h-full object-cover"
-                                            />
-                                        ) : selectedDsr.dsr_image ? (
-                                            <img
-                                                src={sitePhotoService.resolveUrl(selectedDsr.dsr_image) || ""}
-                                                alt="Site avatar"
-                                                className="w-full h-full object-cover"
-                                            />
-                                        ) : (
-                                            <span className="text-3xl font-bold font-inter font-black">D</span>
-                                        )}
-                                    </div>
-                                    <div className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-4 border-primary text-[8px] font-black z-20
-                                        ${selectedDsr.status === 'Approved' || selectedDsr.status === 'Verified' ? 'bg-emerald-500' : selectedDsr.status === 'Rejected' ? 'bg-rose-500' : 'bg-amber-500'} animate-pulse`}
-                                    />
-                                </div>
-                                <div className="flex-1 font-inter">
-                                    <div className="flex flex-wrap items-center gap-3 mb-2 font-inter">
-                                        <h3 className="text-2xl font-bold tracking-tight font-inter">{selectedDsr.business_id || `DSR-${selectedDsr.id}`}</h3>
-                                        <span className="px-2 py-0.5 bg-white/20 rounded-lg text-[10px] font-bold uppercase tracking-widest font-inter">
-                                            {selectedDsr.status}
-                                        </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-4 text-white/60 mb-4 font-inter text-xs font-medium">
-                                        <span className="flex items-center gap-1.5">
-                                            <Calendar className="w-3.5 h-3.5 text-white/80" />
-                                            {selectedDsr.report_date}
-                                        </span>
-                                        <span className="flex items-center gap-1.5">
-                                            <MapPin className="w-3.5 h-3.5 text-white/80" />
-                                            {selectedDsr.site_location}
-                                        </span>
-                                    </div>
-                                    <div className="px-3 py-1 bg-white/20 rounded-full inline-block font-inter">
-                                        <span className="text-[10px] font-bold uppercase tracking-widest font-inter">WEATHER: {selectedDsr.weather?.toUpperCase()}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+            <DsrRecordDetailsModal
+                record={selectedDsrDetails}
+                tasksMap={tasksMap}
+                onClose={() => setSelectedDsrDetails(null)}
+            />
 
-
-                        <div className="space-y-8 mb-10">
-                            {/* Operational Intelligence style section */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-6">
-                                    <div className="p-2 bg-blue-50 rounded-lg text-primary">
-                                        <Briefcase className="w-4 h-4" />
-                                    </div>
-                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Operational Intelligence</p>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-6">
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Weather Condition</p>
-                                        <p className="text-sm font-bold text-slate-800">{selectedDsr.weather}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Contractor</p>
-                                        <p className="text-sm font-bold text-primary">{selectedDsr.contractor_name || "N/A"}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Created By</p>
-                                        <p className="text-sm font-bold text-slate-800">{selectedDsr.created_by_name || "N/A"}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Marked Task</p>
-                                        <p className="text-sm font-bold text-slate-800">
-                                            {selectedDsr.task_id
-                                                ? (tasksMap[selectedDsr.task_id] || `Task #${selectedDsr.task_id}`)
-                                                : "N/A"}
-                                        </p>
-                                    </div>
-                                    <div className="sm:col-span-2 lg:col-span-1">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Total Personnel</p>
-                                        <p className="text-sm font-bold text-slate-800 mb-1">{selectedDsr.total_labour || 0}</p>
-                                        <p className="text-[10px] font-bold text-slate-500">{selectedDsr.skilled_labour || 0} Skilled • {selectedDsr.unskilled_labour || 0} Unskilled</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Work Narrative style section */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-6">
-                                    <div className="p-2 bg-blue-50 rounded-lg text-primary">
-                                        <Activity className="w-4 h-4" />
-                                    </div>
-                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Work Narrative</p>
-                                </div>
-                                <div className="grid grid-cols-1 gap-6">
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Work Completed Today</p>
-                                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-sm text-slate-600 leading-relaxed font-medium">
-                                            "{selectedDsr.work_done}"
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Work Planned</p>
-                                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-sm text-slate-600 leading-relaxed font-medium">
-                                            "{selectedDsr.work_planned || "No upcoming plans reported"}"
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Resource Logistics style section */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-6">
-                                    <div className="p-2 bg-blue-50 rounded-lg text-primary">
-                                        <FileText className="w-4 h-4" />
-                                    </div>
-                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Resource Logistics</p>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-6">
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Material Received</p>
-                                        <p className="text-sm font-bold text-slate-800">{selectedDsr.material_received || "Nil"}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Material Used</p>
-                                        <p className="text-sm font-bold text-slate-800">{selectedDsr.material_used || "Nil"}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Machinery Used</p>
-                                        <p className="text-sm font-bold text-slate-800">{selectedDsr.machinery_used || "Nil"}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Issues section */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-6">
-                                    <div className="p-2 bg-rose-50 rounded-lg text-rose-500">
-                                        <AlertCircle className="w-4 h-4" />
-                                    </div>
-                                    <p className="text-[11px] font-bold text-rose-500 uppercase tracking-widest">Constraints & Observations</p>
-                                </div>
-                                <div className="space-y-4">
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Issues</p>
-                                        <div className="p-4 bg-rose-50 rounded-2xl border border-rose-100 text-sm text-rose-600 font-medium">
-                                            {selectedDsr.issues || "No operational constraints reported today."}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Safety Observations</p>
-                                        <div className="p-4 bg-amber-50 rounded-2xl border border-amber-100 text-sm text-amber-600 font-medium">
-                                            {selectedDsr.safety_observations || "No safety observations."}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Remarks</p>
-                                        <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 text-sm text-blue-600 font-medium">
-                                            {selectedDsr.remarks || "No additional remarks."}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={() => setIsDetailOpen(false)}
-                            className="w-full py-4 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95"
-                        >
-                            Dismiss Report
-                        </button>
-                    </div>
-                )}
-            </Modal>
+            {/* ── Delete DSR Confirm Modal ─────────────────────────────────── */}
+            <ConfirmModal
+                isOpen={dsrToDelete !== null}
+                onClose={() => setDsrToDelete(null)}
+                onConfirm={handleDeleteDsrConfirm}
+                title="Delete DSR Entry"
+                message="Are you sure you want to delete this DSR record? Approved records are permanently protected."
+                confirmText="Delete DSR"
+                cancelText="Cancel"
+                type="danger"
+                isLoading={isDeletingDsr}
+            />
 
             {/* ── Form Modals ────────────────────────────────── */}
             <NewDSREntryModal

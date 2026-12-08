@@ -6,7 +6,8 @@ import ApprovalDetailsModal from "../../components/dashboard/ApprovalDetailsModa
 import Modal from "../../components/common/Modal";
 import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
-import { Eye, Check, X, Loader2, Plus, Download } from "lucide-react";
+import { Eye, Check, X, Loader2, Plus, Download, ClipboardCheck } from "lucide-react";
+import { Link } from "react-router-dom";
 import SortDropdown from "../../components/common/SortDropdown";
 import { approvalService } from "../../services/approvalService";
 import type { ApprovalItem } from "../../services/approvalService";
@@ -304,7 +305,13 @@ const ApprovalsPage = () => {
             <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Approval Requests</h1>
             <p className="text-slate-500 text-sm">Review and authorize site requests across all categories with unified filtering.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/admin/approvals/dsr"
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-sm font-bold shadow-sm hover:bg-indigo-100 transition-all active:scale-95"
+            >
+              <ClipboardCheck className="w-4 h-4" /> DSR / DPR Approvals
+            </Link>
             <button
               onClick={handleExport}
               className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-bold shadow-sm hover:bg-slate-50 transition-all active:scale-95"

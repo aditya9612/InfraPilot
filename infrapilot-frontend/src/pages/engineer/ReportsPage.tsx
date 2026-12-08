@@ -13,6 +13,8 @@ import { workProgressService } from "../../services/workProgressService";
 import { materialService } from "../../services/materialService";
 import { issueService } from "../../services/issueService";
 import { reportService } from "../../services/reportService";
+import DPRDetailModal from "../../components/dsr/DPRDetailModal";
+import type { DprFullReport } from "../../types/dsr";
 import api from "../../services/api";
 import { useProject } from "../../context/ProjectContext";
 
@@ -242,6 +244,29 @@ const ReportsPage = () => {
         return true;
     };
 
+    // ─── Full Auto-Calculated Daily DPR Preview State ─────────────────────────
+    const [fullDailyPreview, setFullDailyPreview] = useState<DprFullReport | null>(null);
+    const [isDailyPreviewOpen, setIsDailyPreviewOpen] = useState(false);
+    const [isDailyPreviewLoading, setIsDailyPreviewLoading] = useState(false);
+
+    const handleOpenDailyFullPreview = async () => {
+        if (!projectId) {
+            toast.error("Please select a project first");
+            return;
+        }
+        setIsDailyPreviewOpen(true);
+        setIsDailyPreviewLoading(true);
+        try {
+            const data = await reportService.getDailyReport(projectId, startDate);
+            setFullDailyPreview(data);
+        } catch (err) {
+            console.error("Failed to fetch full daily DPR:", err);
+            toast.error("Failed to load full Daily Progress Report preview");
+        } finally {
+            setIsDailyPreviewLoading(false);
+        }
+    };
+
     // ─── Export Filter State ───────────────────────────────────────────────────
     const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [exportFilters, setExportFilters] = useState({ start_date: "", end_date: "", contractor_name: "" });
@@ -304,12 +329,23 @@ const ReportsPage = () => {
         try {
             const updatedReports = [...reportTypes];
 
-            // 1. Daily Report Mapping (DSR)
+            // 1. Daily Report Mapping (DSR + Auto-Calculated 11-Section DPR)
             if (activeFilter === "daily") {
                 try {
-                    const dailyRes = await dsrService.getDsrByProject(projectId, { start_date: startDate, end_date: endDate });
+                    const [dailyRes, fullDaily] = await Promise.all([
+                        dsrService.getDsrByProject(projectId, { start_date: startDate, end_date: endDate }).catch(() => null),
+                        reportService.getDailyReport(projectId, startDate).catch(() => null)
+                    ]);
                 const dailyIdx = updatedReports.findIndex(r => r.id === "daily");
                 if (dailyIdx !== -1) {
+                    const dsrFromFull = fullDaily?.dsr;
+                    const labourTotal = fullDaily?.labour_attendance?.total_manpower
+                        ?? dsrFromFull?.total_labour
+                        ?? (dailyRes?.items?.[0]?.total_labour);
+                    const labourSkilled = fullDaily?.labour_attendance?.total_skilled
+                        ?? dsrFromFull?.skilled_labour
+                        ?? (dailyRes?.items?.[0]?.skilled_labour);
+
                     if (dailyRes && dailyRes.items && dailyRes.items.length > 0) {
                         // Get the most recent DSR
                         const latestDsr = dailyRes.items.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
@@ -318,19 +354,31 @@ const ReportsPage = () => {
                             size: "1.2 MB",
                             lastGenerated: latestDsr.created_at ? `Generated: ${new Date(latestDsr.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : "Generated Today",
                             metrics: [
-                                { label: "Total Labour", value: `${latestDsr.total_labour || 0} Labour`, accent: "text-blue-600" },
-                                { label: "Skilled", value: latestDsr.skilled_labour?.toString() || "0" },
-                                { label: "Weather", value: latestDsr.weather || "Clear" },
-                                { label: "Location", value: latestDsr.site_location || "Site" },
+                                { label: "Total Labour", value: `${labourTotal ?? latestDsr.total_labour ?? 0} Labour`, accent: "text-blue-600" },
+                                { label: "Skilled", value: (labourSkilled ?? latestDsr.skilled_labour ?? 0).toString() },
+                                { label: "Weather", value: latestDsr.weather || fullDaily?.project_info?.weather || "Clear" },
+                                { label: "Location", value: latestDsr.site_location || fullDaily?.project_info?.site_location || "Site" },
+                            ]
+                        };
+                    } else if (fullDaily) {
+                        updatedReports[dailyIdx] = {
+                            ...updatedReports[dailyIdx],
+                            size: "Live DPR",
+                            lastGenerated: "Auto-Calculated (Live Data)",
+                            metrics: [
+                                { label: "Total Labour", value: `${labourTotal ?? 0} Labour`, accent: "text-blue-600" },
+                                { label: "Activities", value: `${fullDaily.work_progress?.total_activities ?? 0}` },
+                                { label: "Expenses", value: `₹${Number(fullDaily.daily_expenses?.total_expense || 0).toLocaleString("en-IN")}` },
+                                { label: "Open Issues", value: `${fullDaily.site_issues?.open_issues ?? 0}` },
                             ]
                         };
                     } else {
                         updatedReports[dailyIdx] = {
                             ...updatedReports[dailyIdx],
                             size: "—",
-                            lastGenerated: "Not Generated",
+                            lastGenerated: "Ready (Auto-Calculated)",
                             metrics: [
-                                { label: "Total Labour", value: "No Report", accent: "text-slate-400" },
+                                { label: "Total Labour", value: "Auto-Calculated", accent: "text-slate-500" },
                                 { label: "Skilled", value: "—" },
                                 { label: "Weather", value: "—" },
                                 { label: "Location", value: "—" },
@@ -705,11 +753,6 @@ const ReportsPage = () => {
             }
 
             if (report.id === "daily") {
-                if (report.lastGenerated === "Not Generated") {
-                    toast.error("No daily report has been generated for this date.", { id: `pdf-${report.id}` });
-                    return;
-                }
-
                 const response = await api.get(`/reports/daily/export/pdf?project_id=${projectId || 0}&report_date=${startDate}&_t=${Date.now()}`, {
                     responseType: "blob",
                     headers: { 'Accept': 'application/pdf, application/octet-stream' }
@@ -1520,7 +1563,13 @@ const ReportsPage = () => {
                                         {/* View button */}
                                         <button
                                             title="View Report"
-                                            onClick={() => setSelectedReport(report)}
+                                            onClick={() => {
+                                                if (report.id === "daily") {
+                                                    handleOpenDailyFullPreview();
+                                                } else {
+                                                    setSelectedReport(report);
+                                                }
+                                            }}
                                             className="p-2 text-slate-400 hover:text-primary hover:bg-blue-50 rounded-lg transition-all"
                                         >
                                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1664,6 +1713,31 @@ const ReportsPage = () => {
                     </div>
                 )}
             </Modal>
+
+            {/* Full 11-Section Auto-Calculated Daily DPR Preview */}
+            <DPRDetailModal
+                isOpen={isDailyPreviewOpen}
+                onClose={() => setIsDailyPreviewOpen(false)}
+                report={fullDailyPreview}
+                isLoading={isDailyPreviewLoading}
+                onDownloadPdf={async (pid, reportDate) => {
+                    const tid = toast.loading("Generating Full DPR PDF...");
+                    try {
+                        const blob = await reportService.exportDailyPDF(pid || projectId || 0, reportDate);
+                        const url = window.URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.setAttribute("download", `Daily_Report_${reportDate}.pdf`);
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        window.URL.revokeObjectURL(url);
+                        toast.success("Daily Report PDF downloaded!", { id: tid });
+                    } catch {
+                        toast.error("Failed to download PDF", { id: tid });
+                    }
+                }}
+            />
             {/* ── Export Filter Modal ─────────────────────────────────────────── */}
             {isExportModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">

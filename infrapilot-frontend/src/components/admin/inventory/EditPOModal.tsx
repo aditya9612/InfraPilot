@@ -48,7 +48,6 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
   const [projectId, setProjectId] = useState<number>(0);
   const [isCompanyWide, setIsCompanyWide] = useState<boolean>(false);
   const [boqItemId, setBoqItemId] = useState<number>(0);
-  const [poNumber, setPoNumber] = useState<string>("");
   const [overrunReason, setOverrunReason] = useState<string>("");
   const [overrunRequired, setOverrunRequired] = useState<boolean>(false);
   const [items, setItems] = useState<DraftEditPOItem[]>([emptyItem()]);
@@ -79,7 +78,6 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
     setProjectId(po.project_id || 0);
     setIsCompanyWide(Boolean(po.is_company_wide ?? (po.po_type === "COMMON" || !po.project_id)));
     setBoqItemId(po.boq_item_id || 0);
-    setPoNumber(po.po_number || "");
     setOverrunReason(po.overrun_reason || "");
     setOverrunRequired(false);
 
@@ -232,11 +230,11 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
     setLoading(true);
     try {
       const payload = {
+        po_number: po.po_number,
         supplier_id: supplierId,
         project_id: isCompanyWide ? null : projectId,
         is_company_wide: isCompanyWide,
         boq_item_id: !isCompanyWide && boqItemId ? boqItemId : null,
-        po_number: poNumber.trim() || null,
         overrun_reason: overrunReason.trim() || null,
         items: validItems.map((r) => ({
           material_master_id: r.material_master_id ? Number(r.material_master_id) : null,
@@ -400,10 +398,11 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
               </label>
               <input
                 type="text"
-                value={poNumber}
-                onChange={(e) => setPoNumber(e.target.value)}
-                placeholder="Enter PO Number"
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+                value={po?.po_number || ""}
+                readOnly
+                disabled
+                placeholder="Assigned automatically"
+                className="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 cursor-not-allowed"
               />
             </div>
 

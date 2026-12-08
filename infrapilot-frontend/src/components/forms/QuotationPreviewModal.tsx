@@ -45,6 +45,14 @@ const QuotationPreviewModal: React.FC<QuotationPreviewModalProps> = ({
     const currentLogo = companyInfo?.company_logo ? settingsService.resolveUrl(companyInfo.company_logo) : logo;
     const currentSignature = companyInfo?.signature_image ? settingsService.resolveUrl(companyInfo.signature_image) : null;
 
+    const normalizeProjectType = (value: string | null | undefined) => {
+        const projectType = (value || "")
+            .trim()
+            .replace(/^projecttype[.:]\s*/i, "")
+            .replace(/[_-]+/g, " ");
+        return projectType.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase()) || "Residential";
+    };
+
     const numberToWords = (num: number) => {
         const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
         const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
@@ -160,7 +168,7 @@ const QuotationPreviewModal: React.FC<QuotationPreviewModalProps> = ({
         if (!data.isDraft) {
             topTableData.push(
                 ['Project', data.projectName || 'N/A'],
-                ['Project Type', data.projectType || 'Residential'],
+                ['Project Type', normalizeProjectType(data.projectType)],
                 ['Engineer', data.engineerName || 'Er. Tejas Dhande'],
                 ['Work Order', data.workOrderNo || 'N/A']
             );
@@ -243,8 +251,14 @@ const QuotationPreviewModal: React.FC<QuotationPreviewModalProps> = ({
     };
 
     const handleDownloadPDF = async () => {
-        const toastId = toast.loading("Downloading PDF from backend...");
+        const toastId = toast.loading(forceLocal ? "Preparing quotation PDF..." : "Downloading PDF from backend...");
         try {
+            if (forceLocal) {
+                buildQuotationPDF().save(`Quotation_${data.invoiceNo || "Draft"}.pdf`);
+                toast.success("Quotation PDF downloaded", { id: toastId });
+                return;
+            }
+
             let qId = data.id || (typeof data.invoiceNo === 'string' ? data.invoiceNo.replace('QTN-', '') : null);
 
             // Attempt to auto-save to get an ID if we don't have one and a save callback is provided

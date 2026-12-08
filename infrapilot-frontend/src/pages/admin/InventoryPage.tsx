@@ -1173,7 +1173,7 @@ const InventoryPage = () => {
         if (data.task_id && Number(data.task_id) > 0) payload.task_id = Number(data.task_id);
         if (data.boq_item_id && Number(data.boq_item_id) > 0) payload.boq_item_id = Number(data.boq_item_id);
         const updatedMaterial = await materialService.recordUsage(material.id, payload);
-        setInventory((prev) => prev.map((m) => (m.id === material.id ? { ...m, ...updatedMaterial } : m)));
+        setInventory((prev) => [{ ...material, ...updatedMaterial }, ...prev.filter((m) => m.id !== material.id)]);
         toast.success("Usage logged successfully!");
       } else {
         const payload: any = {
@@ -1190,6 +1190,13 @@ const InventoryPage = () => {
       }
 
       setPurchaseActionConfig({ isOpen: false, type: "purchase", material: null });
+      if (data.actionType === "usage") {
+        const projectId = Number(data.project_id || purchaseActionConfig.material?.project_id || 0);
+        materialService
+          .getInventoryLowStockAlertsReport(projectId ? { project_id: projectId } : { project_id: "all" })
+          .then((response) => setApiLowStockAlerts(extractListPayload(response)))
+          .catch((error) => console.error("Failed to refresh low-stock alerts after usage:", error));
+      }
     } catch (error: any) {
       const detail = error.response?.data?.detail || error.response?.data?.message;
       toast.error(typeof detail === "string" ? detail : "Failed to log action");
@@ -1269,6 +1276,33 @@ const InventoryPage = () => {
     { id: "reports", label: "Reports (12)", icon: BarChart3 },
     { id: "logs", label: "Audit Logs", icon: History },
   ];
+
+  const activeStockAlerts = useMemo(() => {
+    const localAlerts = inventory
+      .filter((material) =>
+        (inventoryProjectId === "all" || Number(material.project_id) === Number(inventoryProjectId)) &&
+        Number(material.remaining_stock) <= Number(material.minimum_stock_level)
+      )
+      .map((material) => ({ ...material, material_id: material.id }));
+    const localKeys = new Set(localAlerts.map((item) => `${item.project_id}:${item.material_id}`));
+    const serverAlerts = apiLowStockAlerts.filter((alert: any) => {
+      if (inventoryProjectId !== "all" && alert.project_id && Number(alert.project_id) !== Number(inventoryProjectId)) {
+        return false;
+      }
+      const materialId = Number(alert.material_id || alert.id || 0);
+      const materialName = String(alert.material_name || alert.name || "").trim().toLowerCase();
+      const match = inventory.find((material) =>
+        (Number(material.id) === materialId ||
+          Number(material.material_master_id) === materialId ||
+          (materialName && String(material.material_name || "").trim().toLowerCase() === materialName)) &&
+        (!alert.project_id || Number(material.project_id) === Number(alert.project_id))
+      );
+      if (!match) return true;
+      return Number(match.remaining_stock) <= Number(match.minimum_stock_level) &&
+        !localKeys.has(`${match.project_id}:${match.id}`);
+    });
+    return [...localAlerts, ...serverAlerts];
+  }, [inventory, apiLowStockAlerts, inventoryProjectId]);
 
   return (
     <>
@@ -1625,7 +1659,7 @@ const InventoryPage = () => {
         {/* Overview Alert Banner & Stats */}
         {!isMaster && activeTab === "overview" && (
           <div className="flex flex-col gap-6 mb-6">
-            {(apiLowStockAlerts.filter((a: any) => inventoryProjectId === "all" || !a.project_id || Number(a.project_id) === Number(inventoryProjectId)).length > 0 || filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level)).length > 0) && (
+            {activeStockAlerts.length > 0 && (
               <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-4 shadow-sm">
                 <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
                   <span className="text-rose-500 font-bold text-xl">⚠️</span>
@@ -1648,18 +1682,18 @@ const InventoryPage = () => {
                     Items below or equal to configured minimum threshold across sites (auto-clears upon inward replenishment):
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {(() => {
-                      const scopedAlerts = apiLowStockAlerts.filter(
-                        (a: any) => inventoryProjectId === "all" || !a.project_id || Number(a.project_id) === Number(inventoryProjectId)
-                      );
-                      return scopedAlerts.length > 0
-                        ? scopedAlerts
-                        : filteredInventory.filter((m) => Number(m.remaining_stock) <= Number(m.minimum_stock_level));
-                    })().map((lowItem: any, idx: number) => (
+                    {activeStockAlerts.map((lowItem: any, idx: number) => (
                       <button
                         key={lowItem.id || lowItem.material_id || idx}
                         onClick={() => {
-                          const matchedMat = inventory.find((m) => m.id === (lowItem.material_id || lowItem.id));
+                          const lowMaterialId = Number(lowItem.material_id || lowItem.id || 0);
+                          const lowMaterialName = String(lowItem.material_name || lowItem.name || "").trim().toLowerCase();
+                          const matchedMat = inventory.find((m) =>
+                            (Number(m.id) === lowMaterialId ||
+                              Number(m.material_master_id) === lowMaterialId ||
+                              (lowMaterialName && String(m.material_name || "").trim().toLowerCase() === lowMaterialName)) &&
+                            (!lowItem.project_id || Number(m.project_id) === Number(lowItem.project_id))
+                          );
                           if (matchedMat) setThresholdMaterial(matchedMat);
                           else {
                             setInitialAdminReport("low_stock_alerts");
@@ -2310,6 +2344,7 @@ const InventoryPage = () => {
                               : materialMap[record.material_id] || "—",
                         }))}
                         projectMap={projectMap}
+                        materialMap={materialMap}
                         maskPrices={maskPrices}
                         onViewDetails={(dsrId) => materialService.getDailyStockById(dsrId)}
                         onReview={async (dsrId, payload) => {

@@ -268,13 +268,13 @@ const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
           )}
           <button
             onClick={() => onDownloadPDF(invoice.id)}
-            className="px-8 py-3 bg-slate-900 text-white rounded-2xl text-sm font-black shadow-lg shadow-slate-900/10 hover:bg-slate-800 transition-all flex items-center gap-2"
+            className="px-8 py-3 bg-blue-600 text-white rounded-2xl text-sm font-black shadow-lg shadow-blue-600/20 hover:bg-blue-700 transition-all flex items-center gap-2"
           >
             Download PDF
           </button>
           <button
             onClick={onClose}
-            className="px-8 py-3 bg-white text-slate-500 border border-slate-200 rounded-2xl text-sm font-bold hover:bg-slate-50 transition-all"
+            className="px-8 py-3 bg-slate-100 text-slate-800 border border-slate-200 rounded-2xl text-sm font-bold hover:bg-slate-200 transition-all"
           >
             Close
           </button>

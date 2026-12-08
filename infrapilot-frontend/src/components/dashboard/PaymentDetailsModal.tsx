@@ -108,7 +108,7 @@ const PaymentDetailsModal: React.FC<PaymentDetailsModalProps> = ({ payment, onCl
                 <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
                     <button
                         onClick={onClose}
-                        className="px-6 py-2 bg-slate-800 text-white text-sm font-bold rounded-xl shadow-lg shadow-slate-200 hover:bg-slate-700 transition-all"
+                        className="px-6 py-2 bg-blue-600 text-white text-sm font-bold rounded-xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all"
                     >
                         Close
                     </button>

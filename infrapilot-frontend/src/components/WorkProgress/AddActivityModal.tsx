@@ -48,7 +48,8 @@ const AddActivityModal = ({ isOpen, onClose, onSubmit, projectId, engineerId }: 
     start_date: "",
     end_date: "",
     work_order_id: "" as any,
-    engineer_id: "" as any
+    engineer_id: "" as any,
+    location: ""
   });
 
   const [allBoqs, setAllBoqs] = useState<any[]>([]);
@@ -376,7 +377,8 @@ const AddActivityModal = ({ isOpen, onClose, onSubmit, projectId, engineerId }: 
         end_date: formData.end_date,
         boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : null,
         work_order_id: formData.work_order_id ? Number(formData.work_order_id) : null,
-        engineer_id: formData.engineer_id ? Number(formData.engineer_id) : (engineerId || null)
+        engineer_id: formData.engineer_id ? Number(formData.engineer_id) : (engineerId || null),
+        location: formData.location.trim() || null
       });
       setFormData({
         project_id: "",
@@ -384,7 +386,8 @@ const AddActivityModal = ({ isOpen, onClose, onSubmit, projectId, engineerId }: 
         start_date: "",
         end_date: "",
         work_order_id: "" as any,
-        engineer_id: "" as any
+        engineer_id: "" as any,
+        location: ""
       });
       setErrors({});
     } catch (err) {
@@ -684,7 +687,7 @@ const AddActivityModal = ({ isOpen, onClose, onSubmit, projectId, engineerId }: 
           <h3 className="text-sm font-bold text-slate-800 mb-4 border-b border-slate-50 pb-2 flex items-center justify-between">
             Assignment
           </h3>
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={labelClasses}>Assign Site Engineer <span className="text-rose-500">*</span></label>
               <select
@@ -703,6 +706,20 @@ const AddActivityModal = ({ isOpen, onClose, onSubmit, projectId, engineerId }: 
               {errors.engineer_id && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.engineer_id}</p>}
               <p className="mt-1 text-[10px] text-slate-400 font-medium ml-1 italic font-inter">
                 Assign this activity to a specific site engineer for execution tracking.
+              </p>
+            </div>
+            <div>
+              <label className={labelClasses}>Site Location / Zone</label>
+              <input
+                type="text"
+                name="location"
+                value={formData.location}
+                onChange={handleChange}
+                placeholder="e.g. Tower A - Floor 3"
+                className={inputClasses()}
+              />
+              <p className="mt-1 text-[10px] text-slate-400 font-medium ml-1 italic font-inter">
+                Optional block, tower, or chainage area shown on daily progress reports.
               </p>
             </div>
           </div>

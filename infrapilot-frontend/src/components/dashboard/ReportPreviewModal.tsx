@@ -1,5 +1,6 @@
 import Modal from "../common/Modal";
 import { FileText, Download, Share2, Printer, Package, Calendar, TrendingDown } from "lucide-react";
+import FullDPRView from "../dsr/FullDPRView";
 
 interface ReportPreviewModalProps {
     isOpen: boolean;
@@ -156,6 +157,16 @@ const ReportPreviewModal = ({
     const renderData = () => {
         if (typeof data === "string") return <p className="text-slate-600 font-mono text-sm whitespace-pre-wrap">{data}</p>;
 
+        const isFullDprPayload =
+            reportId === "daily" ||
+            (typeof data === "object" &&
+                data !== null &&
+                ("work_progress" in data || "final_summary" in data || "approval_verification" in data || "project_info" in data));
+
+        if (isFullDprPayload && typeof data === "object" && data !== null) {
+            return <FullDPRView report={data} fallbackDsr={data.dsr || null} />;
+        }
+
         // Assets report — data is array or has assets key
         const assetItems = Array.isArray(data) ? data : data?.assets;
         if (reportId === "assets" && Array.isArray(assetItems)) {
@@ -263,7 +274,7 @@ const ReportPreviewModal = ({
             isOpen={isOpen}
             onClose={onClose}
             title={reportName}
-            maxWidth="max-w-4xl"
+            maxWidth={reportId === "daily" ? "max-w-5xl" : "max-w-4xl"}
             footer={footer}
         >
             <div className="p-2">

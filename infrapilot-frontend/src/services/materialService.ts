@@ -330,7 +330,9 @@ const mapDailyStock = (r: any): DailyStockRecord => {
     version: r.version,
     review_outcome: r.review_outcome ?? null,
     recorded_by_id: r.recorded_by_id,
+    recorded_by_name: r.recorded_by_name || r.recorded_by?.full_name || r.recorded_by?.name || null,
     reviewed_by_id: r.reviewed_by_id ?? null,
+    reviewed_by_name: r.reviewed_by_name || r.reviewed_by?.full_name || r.reviewed_by?.name || null,
     reviewed_at: r.reviewed_at ?? null,
     remarks: r.remarks ?? null,
     recounts: Array.isArray(r.recounts) ? r.recounts : [],
@@ -969,6 +971,7 @@ export const materialService = {
   },
 
   async updatePurchaseOrder(id: number, data: any): Promise<PurchaseOrder> {
+    const existingPO = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []).find((po) => po.id === id);
     const isCompanyWide = Boolean(data.is_company_wide ?? (data.po_type === 'COMMON' || !data.project_id));
     const rawItems = Array.isArray(data.items) && data.items.length > 0
       ? data.items.map((it: any) => ({
@@ -986,7 +989,6 @@ export const materialService = {
       project_id: isCompanyWide ? null : (data.project_id ? Number(data.project_id) : null),
       is_company_wide: isCompanyWide,
       boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
-      po_number: data.po_number || null,
       overrun_reason: data.overrun_reason?.trim() || null,
       items: rawItems,
       material_id: data.material_id ? Number(data.material_id) : (first?.material_id ?? null),
@@ -997,10 +999,13 @@ export const materialService = {
       unit: data.unit || first?.unit || 'Units',
     };
     const response = await api.put<any>(`/purchase-orders/${id}`, payload);
-    const responseWithItems =
-      Array.isArray(response.data?.items) && response.data.items.length > 0
-        ? response.data
-        : { ...response.data, items: rawItems };
+    const responseWithItems = {
+      ...response.data,
+      po_number: response.data?.po_number || response.data?.po_no || data.po_number || existingPO?.po_number,
+      items: Array.isArray(response.data?.items) && response.data.items.length > 0
+        ? response.data.items
+        : rawItems,
+    };
     const mapped = mapNewPOToPurchaseOrder(
       preserveRequestedPOMaterialNames(responseWithItems, rawItems, data.material_name)
     );
