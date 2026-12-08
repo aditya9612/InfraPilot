@@ -2411,8 +2411,19 @@ const InventoryPage = () => {
                           setIsVerifyOtpModalOpen(true);
                         } : undefined}
                         onEdit={(po) => {
-                          setSelectedPO(po);
-                          setIsEditPOModalOpen(true);
+                          materialService
+                            .getPurchaseOrder(po.id)
+                            .then((details) => {
+                              setSelectedPO({
+                                ...po,
+                                ...details,
+                                items: details.items?.length ? details.items : po.items,
+                              });
+                              setIsEditPOModalOpen(true);
+                            })
+                            .catch((error: any) => {
+                              toast.error(error?.message || "Failed to load purchase order details.");
+                            });
                         }}
                         onDelete={(id) => handleDeleteClick(id, "po")}
                       />

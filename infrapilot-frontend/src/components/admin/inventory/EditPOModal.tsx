@@ -304,7 +304,7 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
             {/* 1. supplier_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Supplier <span className="text-rose-500">*</span>
+                Supplier <span className="text-red-600 font-black">*</span>
               </label>
               <select
                 required
@@ -324,7 +324,7 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
             {/* 2. project_id */}
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Project {!isCompanyWide && <span className="text-rose-500">*</span>}
+                Project {!isCompanyWide && <span className="text-red-600 font-black">*</span>}
               </label>
               <select
                 required={!isCompanyWide}
@@ -438,16 +438,16 @@ const EditPOModal: React.FC<EditPOModalProps> = ({
             </div>
 
             <div className="border border-slate-200 rounded-2xl overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
                 <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
                   <tr>
-                    <th className="px-3 py-3">Material Master</th>
-                    <th className="px-3 py-3">Material</th>
-                    <th className="px-3 py-3">Material Name *</th>
-                    <th className="px-3 py-3 w-24">Quantity *</th>
-                    <th className="px-3 py-3 w-28">Rate *</th>
-                    <th className="px-3 py-3 w-28">Unit *</th>
-                    <th className="px-3 py-3 w-10"></th>
+                    <th className="w-[18%] px-3 py-3 whitespace-nowrap">Material Master</th>
+                    <th className="w-[18%] px-3 py-3 whitespace-nowrap">Material</th>
+                    <th className="w-[20%] px-3 py-3 whitespace-nowrap">Material Name <span className="text-red-600 font-black">*</span></th>
+                    <th className="w-[12%] px-3 py-3 whitespace-nowrap">Quantity <span className="text-red-600 font-black">*</span></th>
+                    <th className="w-[12%] px-3 py-3 whitespace-nowrap">Rate <span className="text-red-600 font-black">*</span></th>
+                    <th className="w-[12%] px-3 py-3 whitespace-nowrap">Unit <span className="text-red-600 font-black">*</span></th>
+                    <th className="w-[8%] px-3 py-3"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

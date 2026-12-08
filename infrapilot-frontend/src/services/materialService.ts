@@ -476,17 +476,18 @@ const mapNewPOToPurchaseOrder = (po: any): PurchaseOrder => {
   if (!po) return po;
   const rawItems = Array.isArray(po.items) ? po.items : [];
   const items = rawItems.map((it: any, idx: number) => {
-    const qty = Number(it.quantity ?? it.ordered_qty ?? 0);
+    const qty = Number(it.quantity ?? it.ordered_qty ?? it.ordered_quantity ?? 0);
     const rate = Number(it.rate ?? 0);
     const recQty = Number(it.received_quantity ?? it.received_qty ?? 0);
     const materialName = String(it.material_name || "").trim();
     return {
       id: it.id || idx + 1,
       po_id: po.id,
-      material_id: it.material_id ?? it.material_master_id,
+      material_master_id: it.material_master_id ?? null,
+      material_id: Number(it.material_id ?? it.material_master_id ?? 0),
       material_name: isGenericPOMaterialName(materialName) ? "Material" : materialName,
       unit: it.unit || 'Units',
-      ordered_qty: qty,
+      ordered_qty: Number(it.ordered_qty ?? it.ordered_quantity ?? it.quantity ?? 0),
       rate,
       line_total: Number(it.total_amount ?? (qty * rate)),
       received_qty: recQty,
@@ -996,8 +997,12 @@ export const materialService = {
       unit: data.unit || first?.unit || 'Units',
     };
     const response = await api.put<any>(`/purchase-orders/${id}`, payload);
+    const responseWithItems =
+      Array.isArray(response.data?.items) && response.data.items.length > 0
+        ? response.data
+        : { ...response.data, items: rawItems };
     const mapped = mapNewPOToPurchaseOrder(
-      preserveRequestedPOMaterialNames(response.data, rawItems, data.material_name)
+      preserveRequestedPOMaterialNames(responseWithItems, rawItems, data.material_name)
     );
     const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
     writeLocalStore('infrapilot_admin_pos_ext', localPOs.map((po) => (po.id === id ? { ...po, ...mapped } : po)));
@@ -1114,7 +1119,7 @@ export const materialService = {
   // Admin Module v1.0 Extensions
   // ==========================================
 
-  async downloadMaterialBulkTemplate(format: "xlsx" | "csv" = "xlsx"): Promise<void> {
+  async downloadMaterialBulkTemplate(format: "xlsx" | "csv" = "xlsx"): Promise<Blob> {
     const response = await api.get("/materials/bulk-upload/template", {
       params: { format },
       responseType: "blob",
@@ -1123,14 +1128,7 @@ export const materialService = {
     if (blob.type && blob.type.includes("application/json")) {
       throw new Error("Server returned JSON instead of template file.");
     }
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `material_master_template.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
+    return blob;
   },
 
   async previewMaterialBulk(file: File): Promise<BulkMaterialPreview> {

@@ -514,7 +514,6 @@ const ClientApprovalsPage = () => {
                       <td className="px-6 py-4">
                         <div className="flex flex-col font-inter">
                           <span className="text-sm font-bold text-slate-800 uppercase font-inter">{approval.entity_type}</span>
-                          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">Ref #{approval.entity_id}</span>
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -678,15 +677,6 @@ const ClientApprovalsPage = () => {
                   
                   <div className="font-inter">
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 font-inter">
-                      Entity Reference
-                    </p>
-                    <p className="text-sm font-black text-slate-800 font-inter">
-                      #LOG-{selectedApproval.entity_id}
-                    </p>
-                  </div>
-                  
-                  <div className="font-inter">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 font-inter">
                       Authorization Status
                     </p>
                     <p className={`text-sm font-black font-inter uppercase ${
@@ -697,15 +687,6 @@ const ClientApprovalsPage = () => {
                           : 'text-rose-500'
                     }`}>
                       {selectedApproval.status.toUpperCase()}
-                    </p>
-                  </div>
-                  
-                  <div className="font-inter">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 font-inter">
-                      System Ref
-                    </p>
-                    <p className="text-sm font-black text-slate-800 font-inter">
-                      AUT-{selectedApproval.id}X
                     </p>
                   </div>
                 </div>
@@ -815,9 +796,9 @@ const ClientApprovalsPage = () => {
                   setIsViewModalOpen(false);
                   setSelectedApproval(null);
                 }}
-                className={`w-full py-4 ${statusColors[selectedApproval.status] || 'bg-[#009b5a]'} text-white rounded-2xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-500/20 hover:opacity-95 active:scale-95 font-inter cursor-pointer`}
+                className="w-full py-4 bg-primary hover:bg-blue-700 text-white rounded-2xl text-xs font-black tracking-widest transition-all shadow-lg shadow-blue-500/20 hover:opacity-95 active:scale-95 font-inter cursor-pointer"
               >
-                Dismiss Authorization Insight
+                Close
               </button>
             )}
           </div>

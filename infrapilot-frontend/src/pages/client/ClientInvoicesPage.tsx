@@ -468,7 +468,7 @@ const ClientInvoicesPage = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                  <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-black text-slate-700 uppercase tracking-wider">
                     <th className="px-5 py-4">Invoice No</th>
                     <th className="px-5 py-4">Project</th>
                     <th className="px-5 py-4">Issue Date</th>

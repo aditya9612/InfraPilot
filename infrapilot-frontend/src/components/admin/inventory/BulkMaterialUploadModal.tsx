@@ -40,26 +40,179 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
 
   if (!isOpen) return null;
 
-  // GET /api/v1/materials/bulk-upload/template (with offline XLSX fallback)
-  const downloadTemplate = async (format: "xlsx" | "csv") => {
-    setIsDownloadingTemplate(format);
+  const projectName = (id: unknown) =>
+    projects.find((project) => Number(project.id) === Number(id))?.name ||
+    projects.find((project) => Number(project.id) === Number(id))?.project_name;
+  const materialName = (id: unknown) => {
+    const material = existingMaterials.find(
+      (item) => Number(item.material_master_id ?? item.id) === Number(id)
+    );
+    return material?.material_master_name || material?.material_name;
+  };
+  const supplierName = (id: unknown) =>
+    suppliers.find((supplier) => Number(supplier.id) === Number(id))?.name;
+  const columnKey = (value: unknown) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  const downloadUserFriendlyTemplate = async (format: "xlsx" | "csv") => {
+    let templateBlob: Blob;
     try {
-      await materialService.downloadMaterialBulkTemplate(format);
-      toast.success(`Downloaded ${format.toUpperCase()} material template.`);
+      templateBlob = await materialService.downloadMaterialBulkTemplate(format);
     } catch {
       const templateRows = [
         ["material_code", "material_name", "category", "unit", "description", "minimum_stock_level", "purchase_rate"],
         ["MAT-101", "OPC Cement 53 Grade", "Civil", "Bags", "High strength structural cement", 50, 380],
         ["MAT-102", "TMT Steel Bar 12mm", "Steel", "Kg", "Fe550D ductile rebar", 500, 68],
       ];
-      const ws = XLSX.utils.aoa_to_sheet(templateRows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "MaterialMaster");
-      if (format === "csv") {
-        XLSX.writeFile(wb, "material_master_template.csv", { bookType: "csv" });
-      } else {
-        XLSX.writeFile(wb, "material_master_template.xlsx");
+      const fallbackWorkbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(fallbackWorkbook, XLSX.utils.aoa_to_sheet(templateRows), "Materials");
+      const output = XLSX.write(fallbackWorkbook, { bookType: format, type: "array" });
+      templateBlob = new Blob([output], {
+        type: format === "csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+    }
+
+    const workbook = XLSX.read(await templateBlob.arrayBuffer(), { type: "array" });
+    const templateSheet = workbook.Sheets[workbook.SheetNames[0]];
+    const templateRows = XLSX.utils.sheet_to_json<any[]>(templateSheet, { header: 1, defval: "" });
+    const headers = templateRows[0] || [];
+    const readableColumns: Array<{ key: string; label: string; resolve: (id: unknown) => string | undefined }> = [
+      { key: "projectid", label: "Project Name", resolve: projectName },
+      { key: "materialmasterid", label: "Material Name", resolve: materialName },
+      { key: "supplierid", label: "Supplier Name", resolve: supplierName },
+    ];
+
+    headers.forEach((header, index) => {
+      const column = readableColumns.find((candidate) => columnKey(header) === candidate.key);
+      if (!column) return;
+      templateRows[0][index] = column.label;
+      for (let rowIndex = 1; rowIndex < templateRows.length; rowIndex += 1) {
+        const label = column.resolve(templateRows[rowIndex][index]);
+        if (label) templateRows[rowIndex][index] = label;
       }
+    });
+
+    workbook.Sheets[workbook.SheetNames[0]] = XLSX.utils.aoa_to_sheet(templateRows);
+    if (format === "xlsx") {
+      const referenceRows = [
+        ["Projects"],
+        ["Project ID", "Project Name"],
+        ...projects.map((project) => [project.id, project.name || project.project_name || `Project ${project.id}`]),
+        [],
+        ["Materials"],
+        ["Material Master ID", "Material Name"],
+        ...existingMaterials.map((material) => [
+          material.material_master_id ?? material.id,
+          material.material_master_name || material.material_name,
+        ]),
+        [],
+        ["Suppliers"],
+        ["Supplier ID", "Supplier Name"],
+        ...suppliers.map((supplier) => [supplier.id, supplier.name]),
+      ];
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(referenceRows), "Reference Names");
+    }
+
+    const output = XLSX.write(workbook, { bookType: format, type: "array" });
+    const blob = new Blob([output], {
+      type: format === "csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `material_master_template.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const normalizeNamedColumnsToIds = async (file: File): Promise<File> => {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const sheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { defval: "" });
+    if (rows.length === 0) return file;
+
+    const entries = [
+      {
+        friendly: "projectname",
+        canonical: "Project ID",
+        lookup: (value: unknown) => {
+          const text = String(value || "").trim().toLowerCase();
+          return projects.find((project) =>
+            String(project.name || project.project_name || "").trim().toLowerCase() === text ||
+            String(project.id) === text
+          )?.id;
+        },
+      },
+      {
+        friendly: "materialname",
+        canonical: "Material Master ID",
+        lookup: (value: unknown) => {
+          const text = String(value || "").trim().toLowerCase();
+          const material = existingMaterials.find((item) =>
+            String(item.material_master_name || item.material_name || "").trim().toLowerCase() === text ||
+            String(item.material_master_id ?? item.id) === text
+          );
+          return material?.material_master_id ?? material?.id;
+        },
+      },
+      {
+        friendly: "suppliername",
+        canonical: "Supplier ID",
+        lookup: (value: unknown) => {
+          const text = String(value || "").trim().toLowerCase();
+          return suppliers.find((supplier) =>
+            supplier.name.trim().toLowerCase() === text || String(supplier.id) === text
+          )?.id;
+        },
+      },
+    ];
+    const headers = Object.keys(rows[0]);
+    const hasNamedInventoryReferences =
+      headers.some((header) => ["projectname", "projectid"].includes(columnKey(header))) &&
+      headers.some((header) => ["materialname", "materialmasterid"].includes(columnKey(header))) &&
+      headers.some((header) => ["suppliername", "supplierid"].includes(columnKey(header)));
+    if (!hasNamedInventoryReferences) return file;
+
+    const friendlyMappings = entries.flatMap((entry) => {
+      const friendlyHeader = headers.find((header) => columnKey(header) === entry.friendly);
+      const idHeader = headers.find((header) => columnKey(header) === columnKey(entry.canonical));
+      return friendlyHeader
+        ? [{ ...entry, sourceHeader: friendlyHeader, idHeader }]
+        : [];
+    });
+    if (friendlyMappings.length === 0) return file;
+
+    const normalizedRows = rows.map((row, rowIndex) => {
+      const normalized = { ...row };
+      for (const mapping of friendlyMappings) {
+        const value = row[mapping.sourceHeader];
+        if (value === "" || value === null || value === undefined) continue;
+        const resolvedId = mapping.lookup(value);
+        if (resolvedId === undefined) {
+          throw new Error(`Row ${rowIndex + 2}: "${value}" does not match an available ${mapping.friendly.replace("name", "")} name.`);
+        }
+        delete normalized[mapping.sourceHeader];
+        normalized[mapping.idHeader || mapping.canonical] = resolvedId;
+      }
+      return normalized;
+    });
+    workbook.Sheets[sheetName] = XLSX.utils.json_to_sheet(normalizedRows);
+    const output = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    return new File([output], file.name.replace(/\.(csv|xls)$/i, ".xlsx"), {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+  };
+
+  // GET /api/v1/materials/bulk-upload/template (with offline XLSX fallback)
+  const downloadTemplate = async (format: "xlsx" | "csv") => {
+    setIsDownloadingTemplate(format);
+    try {
+      await downloadUserFriendlyTemplate(format);
+      toast.success(`Downloaded ${format.toUpperCase()} material template.`);
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to prepare bulk-upload template.");
     } finally {
       setIsDownloadingTemplate(null);
     }
@@ -105,7 +258,8 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
     setIsPreviewing(true);
 
     try {
-      const preview = await materialService.previewMaterialBulk(file);
+      const uploadFile = await normalizeNamedColumnsToIds(file);
+      const preview = await materialService.previewMaterialBulk(uploadFile);
       setImportToken(preview.import_token || null);
       setServerErrors((preview.errors || []).map((er) => `Row ${er.row}${er.column ? ` (${er.column})` : ""}: ${er.message}`));
 
@@ -133,6 +287,12 @@ const BulkMaterialUploadModal: React.FC<BulkMaterialUploadModalProps> = ({
         toast.error(`${preview.error_rows} rows failed server validation.`);
       }
     } catch (err: any) {
+      if (String(err?.message || "").includes("does not match an available")) {
+        setServerErrors([err.message]);
+        toast.error(err.message);
+        setRows([]);
+        return;
+      }
       if (err?.response && err.response.status < 500) {
         setServerErrors([err.message || "Server validation failed."]);
         toast.error(err.message || "Server validation failed.");
