@@ -400,7 +400,7 @@ const MyTasksPage: React.FC = () => {
                         >
                             <div className="flex items-start justify-between">
                                 <div className="flex-1">
-                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">{stat.label}</p>
+                                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-2">{stat.label}</p>
                                     <h3 className={`text-3xl font-black ${statusFilter === stat.filterStatus ? 'text-blue-600' : 'text-slate-800'}`}>{stat.count}</h3>
                                 </div>
                                 <stat.icon className={`w-5 h-5 flex-shrink-0 mt-1 ${statusFilter === stat.filterStatus ? 'text-blue-500' :
@@ -434,7 +434,7 @@ const MyTasksPage: React.FC = () => {
 
                         <div className="flex flex-wrap items-center gap-6 w-full xl:w-auto justify-end">
                             <div className="flex flex-col gap-1.5">
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-1">Status</span>
+                                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider px-1">Status</span>
                                 <select
                                     value={statusFilter}
                                     onChange={(e) => setStatusFilter(e.target.value)}
@@ -472,9 +472,9 @@ const MyTasksPage: React.FC = () => {
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse">
                                     <thead>
-                                        <tr className="bg-slate-50/50">
+                                        <tr className="bg-slate-100 border-b border-slate-200">
                                             {['PROJECT', 'TITLE', 'DESCRIPTION', 'PRIORITY', 'STATUS', 'START / END DATE', 'CREATED BY', 'ASSIGNED USERS', 'COMPLETION %', 'DELAY DAYS', 'AUDIO INSTRUCTION', 'INSTRUCTION IMAGE', 'ACTION'].map(header => (
-                                                <th key={header} className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-50 whitespace-nowrap">
+                                                <th key={header} className="px-6 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">
                                                     {header}
                                                 </th>
                                             ))}

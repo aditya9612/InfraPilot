@@ -96,7 +96,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
         if (!quickCommentText.trim()) return;
         setIsSubmittingComment(true);
         try {
-            await projectService.createTaskComment(projectId, taskId, { comment: quickCommentText });
+            const text = quickCommentText.trim();
+            await projectService.createTaskComment(projectId, taskId, { content: text, comment: text });
             setQuickCommentText('');
             toast.success('Comment created successfully');
             fetchComments();
@@ -236,7 +237,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
         if (!newComment.trim()) return;
         setIsSubmitting(true);
         try {
-            await projectService.createTaskComment(projectId, taskId, { comment: newComment });
+            const text = newComment.trim();
+            await projectService.createTaskComment(projectId, taskId, { content: text, comment: text });
             setNewComment('');
             fetchComments();
             toast.success('Comment added');
@@ -605,24 +607,40 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
             {/* Comments List */}
             <div className="flex-1 overflow-y-auto mb-4 space-y-4 pr-1 custom-scrollbar">
                 {comments.length > 0 ? (
-                    comments.map((c, index) => (
-                        <div key={index} className={`flex items-start gap-3 ${c.user_id === user?.id ? 'flex-row-reverse' : ''}`}>
+                    comments.map((c, index) => {
+                        const authorId = c.author_user_id ?? c.user_id;
+                        const isSelf = authorId !== undefined && user?.id !== undefined && Number(authorId) === Number(user.id);
+                        const authorName =
+                            c.author_name ||
+                            c.user_name ||
+                            (isSelf ? (user?.name || 'You') : Number(authorId) === 1 ? 'Admin' : 'Team Member');
+                        const rawTimestamp = c.created_at || c.timestamp || c.updated_at;
+                        const parsedDate = rawTimestamp ? new Date(rawTimestamp) : null;
+                        const timeLabel =
+                            parsedDate && !isNaN(parsedDate.getTime())
+                                ? parsedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                : 'Just now';
+                        const commentBody = c.content || c.comment || c.text || '';
+
+                        return (
+                        <div key={c.id ?? index} className={`flex items-start gap-3 ${isSelf ? 'flex-row-reverse' : ''}`}>
                             <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0">
                                 <User className="w-4 h-4 text-slate-400" />
                             </div>
-                            <div className={`p-3 rounded-2xl max-w-[80%] ${c.user_id === user?.id ? 'bg-[#0062ff] text-white' : 'bg-slate-50 text-slate-800'}`}>
+                            <div className={`p-3 rounded-2xl max-w-[80%] ${isSelf ? 'bg-[#0062ff] text-white' : 'bg-slate-50 text-slate-800'}`}>
                                 <div className="flex items-center gap-2 mb-1 justify-between">
-                                    <span className={`text-[10px] font-black uppercase ${c.user_id === user?.id ? 'text-blue-100' : 'text-slate-400'}`}>
-                                        {c.user_name || 'Team Member'}
+                                    <span className={`text-[10px] font-black uppercase ${isSelf ? 'text-blue-100' : 'text-slate-500'}`}>
+                                        {authorName}
                                     </span>
-                                    <span className={`text-[8px] font-bold ${c.user_id === user?.id ? 'text-blue-200' : 'text-slate-300'}`}>
-                                        {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    <span className={`text-[9px] font-bold ${isSelf ? 'text-blue-200' : 'text-slate-400'}`}>
+                                        {timeLabel}
                                     </span>
                                 </div>
-                                <p className="text-xs font-medium leading-relaxed">{c.comment || c.text}</p>
+                                <p className="text-xs font-medium leading-relaxed whitespace-pre-wrap">{commentBody}</p>
                             </div>
                         </div>
-                    ))
+                        );
+                    })
                 ) : (
                     <div className="flex flex-col items-center justify-center text-center py-20 px-8 bg-[#FDFBF7] rounded-3xl border border-slate-100">
                         <div className="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">

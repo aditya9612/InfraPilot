@@ -466,14 +466,14 @@ const preserveRequestedPOMaterialNames = (
       : {}),
     ...(Array.isArray(response.items)
       ? {
-          items: response.items.map((item: any, index: number) => {
-            const requestedItemName = requestedItems[index]?.material_name;
-            return isGenericPOMaterialName(item.material_name) &&
-              !isGenericPOMaterialName(requestedItemName)
-              ? { ...item, material_name: requestedItemName }
-              : item;
-          }),
-        }
+        items: response.items.map((item: any, index: number) => {
+          const requestedItemName = requestedItems[index]?.material_name;
+          return isGenericPOMaterialName(item.material_name) &&
+            !isGenericPOMaterialName(requestedItemName)
+            ? { ...item, material_name: requestedItemName }
+            : item;
+        }),
+      }
       : {}),
   };
 };
@@ -852,9 +852,15 @@ export const materialService = {
     await api.delete(`/materials/suppliers/${id}`);
   },
 
-  async getSupplierMaterials(supplier_id: number): Promise<Material[]> {
-    const response = await api.get<Material[]>(`/materials/suppliers/${supplier_id}/materials`);
-    return response.data.map(mapMaterial);
+  async getSupplierMaterials(supplier_id: number, project_id?: number, limit: number = 500): Promise<Material[]> {
+    const params: Record<string, any> = { skip: 0, limit };
+    if (project_id && Number(project_id) > 0) {
+      params.project_id = Number(project_id);
+    }
+    const response = await api.get<any>(`/materials/suppliers/${supplier_id}/materials`, { params });
+    const raw = response.data;
+    const list = Array.isArray(raw) ? raw : (raw?.items || raw?.data || []);
+    return list.map(mapMaterial);
   },
 
   async getMaterialAlerts(threshold?: number, project_id?: number): Promise<Material[]> {
@@ -933,13 +939,35 @@ export const materialService = {
       }));
 
     const hasSupplierOrders = Array.isArray(data.supplier_orders) && data.supplier_orders.length > 0;
+
+    const usedPoNumbers = new Set<string>(
+      (hasSupplierOrders ? data.supplier_orders! : [])
+        .map((g) => g.po_number?.trim())
+        .filter((v): v is string => Boolean(v))
+        .map((v) => v.toUpperCase())
+    );
+    const now = new Date();
+    const dateStamp = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+    const b36Time = Date.now().toString(36).toUpperCase().slice(-5);
+    const generateUniqueBulkPoNumber = (idx: number): string => {
+      let seq = idx + 1;
+      let candidate = `PO-${dateStamp}-${b36Time}-${seq}`;
+      while (usedPoNumbers.has(candidate.toUpperCase())) {
+        seq += 1;
+        candidate = `PO-${dateStamp}-${b36Time}-${seq}`;
+      }
+      usedPoNumbers.add(candidate.toUpperCase());
+      return candidate;
+    };
+
     const supplierOrdersPayload = hasSupplierOrders
-      ? data.supplier_orders!.map((group) => ({
-          supplier_id: Number(group.supplier_id),
-          po_number: group.po_number?.trim() ? group.po_number.trim() : null,
-          overrun_reason: group.overrun_reason?.trim() ? group.overrun_reason.trim() : null,
-          items: normalizeItems(group.items),
-        }))
+      ? data.supplier_orders!.map((group, idx) => ({
+        supplier_id: Number(group.supplier_id),
+        // Always pass distinct PO numbers across atomic multi-PO groups to prevent server-side auto-number collisions
+        po_number: group.po_number?.trim() ? group.po_number.trim() : generateUniqueBulkPoNumber(idx),
+        overrun_reason: group.overrun_reason?.trim() ? group.overrun_reason.trim() : null,
+        items: normalizeItems(group.items),
+      }))
       : null;
 
     const supplierIdsPayload =
@@ -952,16 +980,19 @@ export const materialService = {
         ? normalizeItems(data.items)
         : null;
 
-    const payload = {
+    const payload: Record<string, any> = {
       company_id: companyId,
       project_id: isCompanyWide ? null : (data.project_id ? Number(data.project_id) : null),
       is_company_wide: isCompanyWide,
       boq_item_id: !isCompanyWide && data.boq_item_id ? Number(data.boq_item_id) : null,
       site_request_id: !isCompanyWide && data.site_request_id ? Number(data.site_request_id) : null,
       overrun_reason: data.overrun_reason?.trim() ? data.overrun_reason.trim() : null,
-      supplier_orders: supplierOrdersPayload,
-      supplier_ids: supplierIdsPayload,
-      items: sharedItemsPayload,
+      ...(hasSupplierOrders
+        ? { supplier_orders: supplierOrdersPayload }
+        : {
+          supplier_ids: supplierIdsPayload,
+          items: sharedItemsPayload,
+        }),
     };
 
     const response = await api.post<any>('/purchase-orders/create-bulk', payload);
@@ -970,10 +1001,10 @@ export const materialService = {
     const mappedPOs: PurchaseOrder[] = rawPOs.map((po: any, idx: number) => {
       const matchingRequestedItems = hasSupplierOrders
         ? (
-            supplierOrdersPayload?.find((g) => Number(g.supplier_id) === Number(po?.supplier_id))?.items ??
-            supplierOrdersPayload?.[idx]?.items ??
-            []
-          )
+          supplierOrdersPayload?.find((g) => Number(g.supplier_id) === Number(po?.supplier_id))?.items ??
+          supplierOrdersPayload?.[idx]?.items ??
+          []
+        )
         : (sharedItemsPayload ?? []);
       return mapNewPOToPurchaseOrder(
         preserveRequestedPOMaterialNames(po, matchingRequestedItems, matchingRequestedItems[0]?.material_name ?? undefined)
@@ -1942,9 +1973,9 @@ export const materialService = {
         refRows.push([
           uniqueProjectNames[i] || "",
           materials.find((m) => (m.material_name || "").trim().toLowerCase() === matList[i]?.[0])?.material_name ||
-            masterMaterials.find((mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase() === matList[i]?.[0]))?.title ||
-            masterMaterials.find((mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase() === matList[i]?.[0]))?.name ||
-            "",
+          masterMaterials.find((mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase() === matList[i]?.[0]))?.title ||
+          masterMaterials.find((mm: any) => ((mm.title || mm.name || mm.material_name || "").trim().toLowerCase() === matList[i]?.[0]))?.name ||
+          "",
           matList[i]?.[1] || "",
         ]);
       }

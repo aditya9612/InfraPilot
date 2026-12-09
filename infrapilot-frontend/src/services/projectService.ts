@@ -624,7 +624,14 @@ export const projectService = {
 
   async createTaskComment(projectId: number, taskId: number, commentData: any) {
     try {
-      const response = await api.post(`projects/${projectId}/tasks/${taskId}/comments`, commentData);
+      const normalizedPayload =
+        typeof commentData === 'string'
+          ? { content: commentData }
+          : {
+              ...commentData,
+              content: commentData?.content ?? commentData?.comment ?? '',
+            };
+      const response = await api.post(`projects/${projectId}/tasks/${taskId}/comments`, normalizedPayload);
       return response.data;
     } catch (error: any) {
       console.error(`Create Task Comment ${taskId} API Error:`, error.response?.data || error.message);

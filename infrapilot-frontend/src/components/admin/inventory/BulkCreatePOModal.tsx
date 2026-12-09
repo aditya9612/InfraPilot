@@ -51,6 +51,7 @@ interface ItemFieldError {
 
 interface GroupFieldError {
   supplier_id?: string;
+  po_number?: string;
   overrun_reason?: string;
   items?: Record<number, ItemFieldError>;
 }
@@ -103,6 +104,8 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
   const [boqItems, setBoqItems] = useState<any[]>([]);
   const [siteRequests, setSiteRequests] = useState<SiteRequestResponse[]>([]);
   const [localMasters, setLocalMasters] = useState<any[]>([]);
+  const [supplierMaterialsMap, setSupplierMaterialsMap] = useState<Record<number, Material[]>>({});
+  const [loadingSupplierMaterials, setLoadingSupplierMaterials] = useState<Record<number, boolean>>({});
 
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [topErrors, setTopErrors] = useState<{
@@ -129,6 +132,8 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
     setTopErrors({});
     setGroupErrors({});
     setBroadcastItemErrors({});
+    setSupplierMaterialsMap({});
+    setLoadingSupplierMaterials({});
   };
 
   useEffect(() => {
@@ -200,16 +205,126 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
     }
   }, [isOpen, isCompanyWide, projectId]);
 
-  const effectiveMasters = masterMaterials.length > 0 ? masterMaterials : localMasters;
+  const loadSupplierMaterials = (supId: number) => {
+    if (!supId || supId <= 0) return;
+    if (supplierMaterialsMap[supId] !== undefined || loadingSupplierMaterials[supId]) return;
 
-  const getScopedMaterials = (scopeSupplierId?: number) => {
-    const filtered = inventory.filter((m) => {
-      const matchProj = isCompanyWide || !projectId || Number(m.project_id) === Number(projectId);
-      const matchSup = !scopeSupplierId || !m.supplier_id || Number(m.supplier_id) === Number(scopeSupplierId);
-      return matchProj && matchSup;
-    });
-    return filtered.length > 0 ? filtered : inventory;
+    setLoadingSupplierMaterials((prev) => ({ ...prev, [supId]: true }));
+    materialService
+      .getSupplierMaterials(supId)
+      .then((list) => {
+        setSupplierMaterialsMap((prev) => ({ ...prev, [supId]: Array.isArray(list) ? list : [] }));
+      })
+      .catch(() => {
+        setSupplierMaterialsMap((prev) => ({
+          ...prev,
+          [supId]: inventory.filter((m) => Number(m.supplier_id) === Number(supId)),
+        }));
+      })
+      .finally(() => {
+        setLoadingSupplierMaterials((prev) => ({ ...prev, [supId]: false }));
+      });
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const activeSupplierIds =
+      mode === "per_supplier"
+        ? supplierGroups.map((g) => g.supplier_id).filter((id) => id > 0)
+        : broadcastSupplierIds.filter((id) => id > 0);
+    activeSupplierIds.forEach((id) => loadSupplierMaterials(id));
+  }, [isOpen, mode, supplierGroups, broadcastSupplierIds]);
+
+  const rawMasters = masterMaterials.length > 0 ? masterMaterials : localMasters;
+  const effectiveMasters = useMemo(() => {
+    const activeOnly = rawMasters.filter((mm: any) => mm?.is_active !== false);
+    return activeOnly.length > 0 ? activeOnly : rawMasters;
+  }, [rawMasters]);
+
+  const getSupplierAssignedMaterials = (supId?: number): Material[] => {
+    if (!supId || supId <= 0) return [];
+    const fromApi = supplierMaterialsMap[supId] || [];
+    const fromInventory = inventory.filter((m) => Number(m.supplier_id) === Number(supId));
+    const byId = new Map<number, Material>();
+    [...fromApi, ...fromInventory].forEach((m) => {
+      if (m && m.id) byId.set(Number(m.id), m);
+    });
+    const combined = Array.from(byId.values());
+    if (!isCompanyWide && projectId > 0) {
+      const inProject = combined.filter((m) => Number(m.project_id) === Number(projectId));
+      if (inProject.length > 0) {
+        return inProject;
+      }
+      return combined;
+    }
+    return combined;
+  };
+
+  const getMaterialsForRow = (rowMasterId?: number, scopeSupplierId?: number, isBroadcastMulti?: boolean) => {
+    if (isBroadcastMulti) return [];
+    if (!scopeSupplierId || scopeSupplierId <= 0) return [];
+
+    const supplierMats = getSupplierAssignedMaterials(scopeSupplierId);
+    if (!rowMasterId || rowMasterId <= 0) {
+      return supplierMats;
+    }
+
+    const mm = effectiveMasters.find((m: any) => Number(m.id) === Number(rowMasterId));
+    const masterName = String(mm?.title || mm?.name || mm?.material_name || "")
+      .trim()
+      .toLowerCase();
+
+    return supplierMats.filter(
+      (m) =>
+        Number(m.material_master_id || 0) === Number(rowMasterId) ||
+        (masterName !== "" &&
+          String(m.material_name || m.material_master_name || "")
+            .trim()
+            .toLowerCase() === masterName)
+    );
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSupplierGroups((prev) => {
+      let changed = false;
+      const next = prev.map((g) => {
+        if (!g.supplier_id) return g;
+        let groupChanged = false;
+        const supMats = getSupplierAssignedMaterials(g.supplier_id);
+        const supMatIds = new Set(supMats.map((m) => Number(m.id)));
+        const nextItems = g.items.map((it) => {
+          if (it.material_id > 0 && !supMatIds.has(Number(it.material_id))) {
+            const rematched = it.material_master_id
+              ? getMaterialsForRow(it.material_master_id, g.supplier_id)[0]
+              : undefined;
+            groupChanged = true;
+            changed = true;
+            return {
+              ...it,
+              material_id: rematched ? Number(rematched.id) : 0,
+            };
+          }
+          if (it.material_id === 0 && it.material_master_id > 0) {
+            const rematched = getMaterialsForRow(it.material_master_id, g.supplier_id)[0];
+            if (rematched) {
+              const rateNum = Number(rematched.purchase_rate || rematched.avg_rate || 0);
+              groupChanged = true;
+              changed = true;
+              return {
+                ...it,
+                material_id: Number(rematched.id),
+                rate: it.rate === "" && rateNum > 0 ? rateNum : it.rate,
+              };
+            }
+          }
+          return it;
+        });
+        return groupChanged ? { ...g, items: nextItems } : g;
+      });
+      return changed ? next : prev;
+    });
+  }, [isOpen, supplierMaterialsMap, inventory, projectId, isCompanyWide]);
 
   const supplierOptions = useMemo(
     () =>
@@ -253,29 +368,41 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
   const resolveMasterSelection = (
     masterId: number,
     currentRow: DraftBulkItem,
-    scopeSupplierId?: number
+    scopeSupplierId?: number,
+    isBroadcastMulti?: boolean
   ): DraftBulkItem => {
-    const mm = effectiveMasters.find((m: any) => Number(m.id) === masterId);
-    if (!mm) {
-      return { ...currentRow, material_master_id: 0 };
+    const mm =
+      effectiveMasters.find((m: any) => Number(m.id) === masterId) ||
+      rawMasters.find((m: any) => Number(m.id) === masterId);
+    const rowMatchedMats = getMaterialsForRow(masterId, scopeSupplierId, isBroadcastMulti);
+    const matchedInv = rowMatchedMats[0];
+    if (!mm && !matchedInv) {
+      return {
+        ...currentRow,
+        material_master_id: 0,
+        material_id: 0,
+        material_name: "",
+        unit: "",
+        rate: "",
+      };
     }
-    const masterName = mm.title || mm.name || mm.material_name || "";
-    const scoped = getScopedMaterials(scopeSupplierId);
-    const matchedInv = scoped.find(
-      (inv) =>
-        Number(inv.material_master_id || 0) === masterId ||
-        (inv.material_name || "").toLowerCase() === masterName.toLowerCase()
-    );
+    const masterName =
+      mm?.title ||
+      mm?.name ||
+      mm?.material_name ||
+      matchedInv?.material_master_name ||
+      matchedInv?.material_name ||
+      "";
     const resolvedRate = Number(
-      matchedInv?.purchase_rate || matchedInv?.avg_rate || mm.standard_rate || mm.rate || 0
+      matchedInv?.purchase_rate || matchedInv?.avg_rate || mm?.default_rate || mm?.standard_rate || mm?.rate || 0
     );
     return {
       ...currentRow,
       material_master_id: masterId,
-      material_id: matchedInv ? Number(matchedInv.id) : currentRow.material_id || 0,
+      material_id: matchedInv ? Number(matchedInv.id) : 0,
       material_name: masterName,
-      unit: mm.unit_name || mm.unit || matchedInv?.unit_name || matchedInv?.unit || currentRow.unit || "Units",
-      rate: resolvedRate > 0 ? resolvedRate : currentRow.rate,
+      unit: mm?.unit_name || mm?.unit || matchedInv?.unit_name || matchedInv?.unit || currentRow.unit || "Units",
+      rate: resolvedRate > 0 ? resolvedRate : "",
     };
   };
 
@@ -284,8 +411,11 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
     currentRow: DraftBulkItem,
     scopeSupplierId?: number
   ): DraftBulkItem => {
-    const scoped = getScopedMaterials(scopeSupplierId);
-    const mat = scoped.find((m) => Number(m.id) === matId);
+    if (!matId) {
+      return { ...currentRow, material_id: 0 };
+    }
+    const supplierMats = getSupplierAssignedMaterials(scopeSupplierId);
+    const mat = supplierMats.find((m) => Number(m.id) === matId);
     if (!mat) {
       return { ...currentRow, material_id: 0 };
     }
@@ -298,13 +428,21 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
       );
       if (matchedMaster) resolvedMasterId = Number(matchedMaster.id || 0);
     }
-    const resolvedRate = Number(mat.purchase_rate || mat.avg_rate || 0);
+    const matchedMasterObj = effectiveMasters.find((mm: any) => Number(mm.id) === resolvedMasterId);
+    const resolvedRate = Number(
+      mat.purchase_rate ||
+      mat.avg_rate ||
+      matchedMasterObj?.default_rate ||
+      matchedMasterObj?.standard_rate ||
+      matchedMasterObj?.rate ||
+      0
+    );
     return {
       ...currentRow,
       material_id: Number(mat.id),
       material_master_id: resolvedMasterId || currentRow.material_master_id || 0,
-      material_name: mat.material_name || mat.material_master_name || "",
-      unit: mat.unit_name || mat.unit || "Units",
+      material_name: mat.material_name || mat.material_master_name || matchedMasterObj?.name || "",
+      unit: mat.unit_name || mat.unit || matchedMasterObj?.unit_name || matchedMasterObj?.unit || "Units",
       rate: resolvedRate > 0 ? resolvedRate : currentRow.rate,
     };
   };
@@ -315,45 +453,51 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
     if (!sr) return;
     if (sr.boq_item_id) setBoqItemId(Number(sr.boq_item_id));
 
-    const scoped = getScopedMaterials();
+    const firstSupplierId =
+      mode === "per_supplier"
+        ? supplierGroups[0]?.supplier_id || 0
+        : broadcastSupplierIds.length === 1
+          ? broadcastSupplierIds[0]
+          : 0;
+    const scoped = getSupplierAssignedMaterials(firstSupplierId);
     const mappedItems: DraftBulkItem[] =
       sr.items && sr.items.length > 0
         ? sr.items.map((it) => {
-            const mm = effectiveMasters.find((m: any) => Number(m.id) === Number(it.material_master_id));
-            const inv = scoped.find(
-              (m) =>
-                Number(m.material_master_id || 0) === Number(it.material_master_id) ||
-                (m.material_name || "").toLowerCase() === (it.description || "").toLowerCase()
-            );
-            const invRate = Number(inv?.purchase_rate || inv?.avg_rate || 0);
-            return {
-              material_master_id: Number(it.material_master_id || inv?.material_master_id || 0),
-              material_id: Number(inv?.id || 0),
-              material_name: mm?.title || mm?.name || inv?.material_name || it.description || "",
-              quantity: Number(it.quantity) > 0 ? Number(it.quantity) : "",
-              rate: invRate > 0 ? invRate : "",
-              unit: it.unit || mm?.unit || inv?.unit_name || inv?.unit || "Units",
-            };
-          })
+          const mm = effectiveMasters.find((m: any) => Number(m.id) === Number(it.material_master_id));
+          const inv = scoped.find(
+            (m) =>
+              Number(m.material_master_id || 0) === Number(it.material_master_id) ||
+              (m.material_name || "").toLowerCase() === (it.description || "").toLowerCase()
+          );
+          const invRate = Number(inv?.purchase_rate || inv?.avg_rate || 0);
+          return {
+            material_master_id: Number(it.material_master_id || inv?.material_master_id || 0),
+            material_id: Number(inv?.id || 0),
+            material_name: mm?.title || mm?.name || inv?.material_name || it.description || "",
+            quantity: Number(it.quantity) > 0 ? Number(it.quantity) : "",
+            rate: invRate > 0 ? invRate : "",
+            unit: it.unit || mm?.unit || inv?.unit_name || inv?.unit || "Units",
+          };
+        })
         : (() => {
-            const mm = effectiveMasters.find((m: any) => Number(m.id) === Number(sr.material_master_id));
-            const inv = scoped.find(
-              (m) =>
-                Number(m.material_master_id || 0) === Number(sr.material_master_id) ||
-                (m.material_name || "").toLowerCase() === (sr.description || "").toLowerCase()
-            );
-            const invRate = Number(inv?.purchase_rate || inv?.avg_rate || 0);
-            return [
-              {
-                material_master_id: Number(sr.material_master_id || inv?.material_master_id || 0),
-                material_id: Number(inv?.id || 0),
-                material_name: mm?.title || mm?.name || inv?.material_name || sr.description || "",
-                quantity: Number(sr.quantity) > 0 ? Number(sr.quantity) : "",
-                rate: invRate > 0 ? invRate : "",
-                unit: sr.unit || mm?.unit || inv?.unit_name || inv?.unit || "Units",
-              },
-            ];
-          })();
+          const mm = effectiveMasters.find((m: any) => Number(m.id) === Number(sr.material_master_id));
+          const inv = scoped.find(
+            (m) =>
+              Number(m.material_master_id || 0) === Number(sr.material_master_id) ||
+              (m.material_name || "").toLowerCase() === (sr.description || "").toLowerCase()
+          );
+          const invRate = Number(inv?.purchase_rate || inv?.avg_rate || 0);
+          return [
+            {
+              material_master_id: Number(sr.material_master_id || inv?.material_master_id || 0),
+              material_id: Number(inv?.id || 0),
+              material_name: mm?.title || mm?.name || inv?.material_name || sr.description || "",
+              quantity: Number(sr.quantity) > 0 ? Number(sr.quantity) : "",
+              rate: invRate > 0 ? invRate : "",
+              unit: sr.unit || mm?.unit || inv?.unit_name || inv?.unit || "Units",
+            },
+          ];
+        })();
 
     if (mode === "per_supplier") {
       setSupplierGroups((prev) =>
@@ -370,6 +514,54 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
 
   // Mode 1 helpers
   const updateSupplierGroup = (gIdx: number, patch: Partial<DraftSupplierGroup>) => {
+    if (patch.supplier_id !== undefined) {
+      const nextSupplierId = patch.supplier_id;
+      loadSupplierMaterials(nextSupplierId);
+      const nextSupMats = getSupplierAssignedMaterials(nextSupplierId);
+      const isSupLoaded = supplierMaterialsMap[nextSupplierId] !== undefined;
+      setSupplierGroups((prev) =>
+        prev.map((g, idx) => {
+          if (idx !== gIdx) return g;
+          const reconciledItems: DraftBulkItem[] = g.items.map((it): DraftBulkItem => {
+            if (!nextSupplierId) {
+              return {
+                ...it,
+                material_master_id: 0,
+                material_id: 0,
+                material_name: "",
+                rate: "",
+                unit: "",
+              };
+            }
+            const matchedForMaster = it.material_master_id
+              ? getMaterialsForRow(it.material_master_id, nextSupplierId)[0]
+              : undefined;
+            if (matchedForMaster) {
+              const matchedRate = Number(matchedForMaster.purchase_rate || matchedForMaster.avg_rate || 0);
+              return {
+                ...it,
+                material_id: Number(matchedForMaster.id),
+                rate: matchedRate > 0 ? matchedRate : it.rate,
+                unit: matchedForMaster.unit_name || matchedForMaster.unit || it.unit,
+              };
+            }
+            if (it.material_master_id > 0 && (isSupLoaded || nextSupMats.length > 0 || it.material_id > 0)) {
+              return {
+                ...it,
+                material_master_id: 0,
+                material_id: 0,
+                material_name: "",
+                rate: "",
+                unit: "",
+              };
+            }
+            return { ...it, material_id: 0 };
+          });
+          return { ...g, ...patch, items: reconciledItems };
+        })
+      );
+      return;
+    }
     setSupplierGroups((prev) => prev.map((g, idx) => (idx === gIdx ? { ...g, ...patch } : g)));
   };
 
@@ -479,6 +671,7 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
     if (mode === "per_supplier") {
       const nextGroupErrors: Record<number, GroupFieldError> = {};
       const seenSuppliers = new Set<number>();
+      const seenPoNumbers = new Map<string, number>();
 
       supplierGroups.forEach((g, gIdx) => {
         const gErr: GroupFieldError = {};
@@ -492,13 +685,29 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
           seenSuppliers.add(g.supplier_id);
         }
 
+        const trimmedPo = g.po_number.trim();
+        if (trimmedPo) {
+          const poKey = trimmedPo.toLowerCase();
+          if (seenPoNumbers.has(poKey)) {
+            gErr.po_number = "Duplicate PO Number. Use unique values or leave blank to auto-generate.";
+            hasErrors = true;
+          } else {
+            seenPoNumbers.set(poKey, gIdx);
+          }
+        }
+
         const itemErrs = validateItemsList(g.items);
         if (Object.keys(itemErrs).length > 0) {
           gErr.items = itemErrs;
           hasErrors = true;
         }
 
-        if (gErr.supplier_id || gErr.overrun_reason || (gErr.items && Object.keys(gErr.items).length > 0)) {
+        if (
+          gErr.supplier_id ||
+          gErr.po_number ||
+          gErr.overrun_reason ||
+          (gErr.items && Object.keys(gErr.items).length > 0)
+        ) {
           nextGroupErrors[gIdx] = gErr;
         }
       });
@@ -541,22 +750,22 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
       const payload: PurchaseOrderBulkCreatePayload =
         mode === "per_supplier"
           ? {
-              ...basePayload,
-              supplier_orders: supplierGroups.map((g) => ({
-                supplier_id: g.supplier_id,
-                po_number: g.po_number.trim() || null,
-                overrun_reason: g.overrun_reason.trim() || null,
-                items: formatApiItems(g.items),
-              })),
-              supplier_ids: null,
-              items: null,
-            }
+            ...basePayload,
+            supplier_orders: supplierGroups.map((g) => ({
+              supplier_id: g.supplier_id,
+              po_number: g.po_number.trim() || null,
+              overrun_reason: g.overrun_reason.trim() || null,
+              items: formatApiItems(g.items),
+            })),
+            supplier_ids: null,
+            items: null,
+          }
           : {
-              ...basePayload,
-              supplier_orders: null,
-              supplier_ids: broadcastSupplierIds.map((id) => Number(id)),
-              items: formatApiItems(broadcastItems),
-            };
+            ...basePayload,
+            supplier_orders: null,
+            supplier_ids: broadcastSupplierIds.map((id) => Number(id)),
+            items: formatApiItems(broadcastItems),
+          };
 
       await onSubmit(payload);
       resetForm();
@@ -567,22 +776,110 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
         typeof detail === "string"
           ? detail
           : detail?.message
-          ? detail.message
-          : Array.isArray(detail)
-          ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
-          : err?.message || "Failed to create Bulk Purchase Orders.";
+            ? detail.message
+            : Array.isArray(detail)
+              ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
+              : err?.message || "Failed to create Bulk Purchase Orders.";
       if (/exceeds remaining boq|boq budget|boq bom|overrun_reason|overrun reason/i.test(msg)) {
         setOverrunRequired(true);
       }
-      setErrorMsg(msg);
+
+      const hasUnassignedItems =
+        mode === "per_supplier"
+          ? supplierGroups.some((g) => g.items.some((it) => !it.material_id))
+          : broadcastItems.some((it) => !it.material_id);
+      const isDbOrServerError =
+        Number(err?.response?.status) >= 500 || /database error/i.test(msg);
+
+      if (isDbOrServerError && hasUnassignedItems) {
+        setErrorMsg(
+          `${msg}: One or more selected items have no assigned Material record for that supplier (material_id: null). Try selecting a Material Master marked "Assigned" for the supplier, or verify backend create-bulk handling.`
+        );
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const getMasterOptionsForScope = (scopeSupplierId?: number, isBroadcastMulti?: boolean) => {
+    if (isBroadcastMulti) {
+      return [
+        { id: "", label: "Select Material Master" },
+        ...effectiveMasters.map((mm: any) => ({
+          id: mm.id,
+          label: mm.title || mm.name || mm.material_name || `Master #${mm.id}`,
+        })),
+      ];
+    }
+
+    if (!scopeSupplierId || scopeSupplierId <= 0) {
+      return [{ id: "", label: "Select Supplier First" }];
+    }
+
+    const isLoading = Boolean(loadingSupplierMaterials[scopeSupplierId]);
+    const assignedMats = getSupplierAssignedMaterials(scopeSupplierId);
+    const assignedOptions: Array<{ id: string | number; label: string; badge?: string }> = [];
+    const seenMasterIds = new Set<number>();
+
+    effectiveMasters.forEach((mm: any) => {
+      const mmId = Number(mm.id);
+      const mmTitle = mm.title || mm.name || mm.material_name || `Master #${mm.id}`;
+      const mmNameNorm = String(mmTitle).trim().toLowerCase();
+      const matchedMat = assignedMats.find(
+        (m) =>
+          Number(m.material_master_id || 0) === mmId ||
+          (mmNameNorm !== "" &&
+            String(m.material_name || m.material_master_name || "")
+              .trim()
+              .toLowerCase() === mmNameNorm)
+      );
+
+      if (matchedMat) {
+        seenMasterIds.add(mmId);
+        assignedOptions.push({
+          id: mm.id,
+          label: mmTitle,
+          badge: matchedMat.material_code ? `Assigned • ${matchedMat.material_code}` : "Assigned",
+        });
+      }
+    });
+
+    // Include any assigned material with a master ID not already matched in effectiveMasters
+    assignedMats.forEach((m) => {
+      const mMasterId = Number(m.material_master_id || 0);
+      if (mMasterId > 0 && !seenMasterIds.has(mMasterId)) {
+        const rawMm = rawMasters.find((rm: any) => Number(rm.id) === mMasterId);
+        const label =
+          rawMm?.title ||
+          rawMm?.name ||
+          rawMm?.material_name ||
+          m.material_master_name ||
+          m.material_name ||
+          `Master #${mMasterId}`;
+        seenMasterIds.add(mMasterId);
+        assignedOptions.push({
+          id: mMasterId,
+          label,
+          badge: m.material_code ? `Assigned • ${m.material_code}` : "Assigned",
+        });
+      }
+    });
+
+    const emptyLabel = isLoading
+      ? "Loading supplier materials..."
+      : assignedOptions.length === 0
+        ? "No assigned material master for supplier"
+        : "Select Material Master";
+
+    return [{ id: "", label: emptyLabel }, ...assignedOptions];
+  };
+
   const renderItemsTable = ({
     rows,
     scopeSupplierId,
+    isBroadcastMulti,
     rowErrors,
     onChangeRow,
     onAddRow,
@@ -591,13 +888,14 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
   }: {
     rows: DraftBulkItem[];
     scopeSupplierId?: number;
+    isBroadcastMulti?: boolean;
     rowErrors: Record<number, ItemFieldError>;
     onChangeRow: (idx: number, next: DraftBulkItem) => void;
     onAddRow: () => void;
     onRemoveRow: (idx: number) => void;
     onClearError: (idx: number, keys: Array<keyof ItemFieldError>) => void;
   }) => {
-    const scopedMats = getScopedMaterials(scopeSupplierId);
+    const isLoadingSupplier = Boolean(scopeSupplierId && loadingSupplierMaterials[scopeSupplierId]);
     return (
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
@@ -644,20 +942,22 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                     {/* 1. material_master_id */}
                     <td className="px-2.5 py-2 align-top min-w-[160px]">
                       <CustomSelect
+                        disabled={Boolean(!isBroadcastMulti && !scopeSupplierId)}
                         value={row.material_master_id || ""}
                         onChange={(val) => {
-                          onChangeRow(idx, resolveMasterSelection(Number(val) || 0, row, scopeSupplierId));
+                          onChangeRow(
+                            idx,
+                            resolveMasterSelection(Number(val) || 0, row, scopeSupplierId, isBroadcastMulti)
+                          );
                           onClearError(idx, ["material_name", "rate", "unit"]);
                         }}
-                        options={[
-                          { id: "", label: "Select Material Master" },
-                          ...effectiveMasters.map((mm: any) => ({
-                            id: mm.id,
-                            label: mm.title || mm.name || mm.material_name || `Master #${mm.id}`,
-                          })),
-                        ]}
-                        placeholder="Select Material Master"
-                        searchable
+                        options={getMasterOptionsForScope(scopeSupplierId, isBroadcastMulti)}
+                        placeholder={
+                          !isBroadcastMulti && !scopeSupplierId
+                            ? "Select Supplier First"
+                            : "Select Material Master"
+                        }
+                        searchable={false}
                         placement="bottom"
                         maxHeight="max-h-48"
                         portal
@@ -666,26 +966,45 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
 
                     {/* 2. material_id */}
                     <td className="px-2.5 py-2 align-top min-w-[160px]">
-                      <CustomSelect
-                        value={row.material_id || ""}
-                        onChange={(val) => {
-                          onChangeRow(idx, resolveInventorySelection(Number(val) || 0, row, scopeSupplierId));
-                          onClearError(idx, ["material_name", "rate", "unit"]);
-                        }}
-                        options={[
-                          { id: "", label: "Select Material" },
-                          ...scopedMats.map((m) => ({
-                            id: m.id,
-                            label: m.material_name || (m as any).material_master_name || `Material #${m.id}`,
-                            badge: m.material_code || undefined,
-                          })),
-                        ]}
-                        placeholder="Select Material"
-                        searchable
-                        placement="bottom"
-                        maxHeight="max-h-48"
-                        portal
-                      />
+                      {(() => {
+                        const rowMaterials = getMaterialsForRow(
+                          row.material_master_id,
+                          scopeSupplierId,
+                          isBroadcastMulti
+                        );
+                        const emptyLabel = isBroadcastMulti
+                          ? "Multi-supplier (Master only)"
+                          : !scopeSupplierId
+                            ? "Select Supplier First"
+                            : isLoadingSupplier
+                              ? "Loading supplier materials..."
+                              : rowMaterials.length === 0
+                                ? "No assigned material for supplier"
+                                : "Select Material";
+                        return (
+                          <CustomSelect
+                            disabled={Boolean(isBroadcastMulti || !scopeSupplierId)}
+                            value={isBroadcastMulti ? "" : row.material_id || ""}
+                            onChange={(val) => {
+                              onChangeRow(idx, resolveInventorySelection(Number(val) || 0, row, scopeSupplierId));
+                              onClearError(idx, ["material_name", "rate", "unit"]);
+                            }}
+                            options={[
+                              { id: "", label: emptyLabel },
+                              ...rowMaterials.map((m) => ({
+                                id: m.id,
+                                label: m.material_name || (m as any).material_master_name || `Material #${m.id}`,
+                                badge: m.material_code || undefined,
+                              })),
+                            ]}
+                            placeholder={emptyLabel}
+                            searchable={false}
+                            placement="bottom"
+                            maxHeight="max-h-48"
+                            portal
+                          />
+                        );
+                      })()}
                     </td>
 
                     {/* 3. material_name */}
@@ -698,11 +1017,10 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                           if (e.target.value.trim()) onClearError(idx, ["material_name"]);
                         }}
                         placeholder="Material Name"
-                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
-                          rowErr.material_name
-                            ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
-                            : "bg-slate-50 border-slate-200 focus:border-primary"
-                        }`}
+                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${rowErr.material_name
+                          ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                          : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                       />
                       {rowErr.material_name && (
                         <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">
@@ -725,11 +1043,10 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                           onChangeRow(idx, { ...row, quantity: nextVal });
                           if (nextVal !== "" && Number(nextVal) > 0) onClearError(idx, ["quantity"]);
                         }}
-                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
-                          rowErr.quantity
-                            ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
-                            : "bg-slate-50 border-slate-200 focus:border-primary"
-                        }`}
+                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${rowErr.quantity
+                          ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                          : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                       />
                       {rowErr.quantity && (
                         <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">
@@ -752,11 +1069,10 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                           onChangeRow(idx, { ...row, rate: nextVal });
                           if (nextVal !== "" && Number(nextVal) > 0) onClearError(idx, ["rate"]);
                         }}
-                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
-                          rowErr.rate
-                            ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
-                            : "bg-slate-50 border-slate-200 focus:border-primary"
-                        }`}
+                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${rowErr.rate
+                          ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                          : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                       />
                       {rowErr.rate && (
                         <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">
@@ -775,11 +1091,10 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                           if (e.target.value.trim()) onClearError(idx, ["unit"]);
                         }}
                         placeholder="Unit"
-                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${
-                          rowErr.unit
-                            ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
-                            : "bg-slate-50 border-slate-200 focus:border-primary"
-                        }`}
+                        className={`w-full px-2.5 py-2 border rounded-lg font-bold text-slate-800 outline-none ${rowErr.unit
+                          ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500"
+                          : "bg-slate-50 border-slate-200 focus:border-primary"
+                          }`}
                       />
                       {rowErr.unit && (
                         <p className="mt-1 text-[10px] font-semibold text-rose-600 leading-tight">
@@ -942,8 +1257,8 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                     label: !projectId
                       ? "Select Project First"
                       : boqItems.length === 0
-                      ? "No BOQ Items Found"
-                      : "Select BOQ Item",
+                        ? "No BOQ Items Found"
+                        : "Select BOQ Item",
                   },
                   ...boqItems.map((b: any) => ({
                     id: String(b.id),
@@ -951,7 +1266,7 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                   })),
                 ]}
                 placeholder={!projectId ? "Select Project First" : boqItems.length === 0 ? "No BOQ Items Found" : "Select BOQ Item"}
-                searchable={boqItems.length > 6}
+                searchable={false}
                 placement="bottom"
                 maxHeight="max-h-36"
               />
@@ -975,8 +1290,8 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                     label: !projectId
                       ? "Select Project First"
                       : siteRequests.length === 0
-                      ? "No Site Requests Found"
-                      : "Select Site Request",
+                        ? "No Site Requests Found"
+                        : "Select Site Request",
                   },
                   ...siteRequests.map((sr) => {
                     const cleanDesc = (sr.description || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
@@ -1018,13 +1333,12 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                     ? "Enter reason for exceeding BOQ budget / BOM limit..."
                     : "Optional global reason if exceeding BOQ budget"
                 }
-                className={`w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${
-                  topErrors.overrunReason
-                    ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15"
-                    : overrunRequired
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary ${topErrors.overrunReason
+                  ? "bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/15"
+                  : overrunRequired
                     ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200"
                     : "bg-slate-50 border-slate-200"
-                }`}
+                  }`}
               />
               {topErrors.overrunReason && (
                 <p className="mt-1 text-[11px] font-semibold text-rose-600">{topErrors.overrunReason}</p>
@@ -1047,11 +1361,10 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                   setMode("per_supplier");
                   setErrorMsg("");
                 }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                  mode === "per_supplier"
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${mode === "per_supplier"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
               >
                 Per-Supplier Orders (`supplier_orders`)
               </button>
@@ -1061,11 +1374,10 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                   setMode("broadcast_items");
                   setErrorMsg("");
                 }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                  mode === "broadcast_items"
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${mode === "broadcast_items"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
               >
                 Same Items to Multiple Suppliers (`supplier_ids` + `items`)
               </button>
@@ -1155,7 +1467,7 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                             })),
                           ]}
                           placeholder="Select Supplier"
-                          searchable={supplierOptions.length > 6}
+                          searchable={false}
                           placement="bottom"
                           maxHeight="max-h-44"
                           portal
@@ -1176,10 +1488,24 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                         <input
                           type="text"
                           value={group.po_number}
-                          onChange={(e) => updateSupplierGroup(gIdx, { po_number: e.target.value })}
+                          onChange={(e) => {
+                            updateSupplierGroup(gIdx, { po_number: e.target.value });
+                            if (gErr.po_number) {
+                              setGroupErrors((prev) => ({
+                                ...prev,
+                                [gIdx]: { ...prev[gIdx], po_number: undefined },
+                              }));
+                            }
+                          }}
                           placeholder="Auto-generated if left blank"
-                          className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary"
+                          className={`w-full px-3 py-2.5 bg-white border ${gErr.po_number ? "border-rose-400" : "border-slate-200"
+                            } rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-primary`}
                         />
+                        {gErr.po_number && (
+                          <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                            {gErr.po_number}
+                          </p>
+                        )}
                       </div>
 
                       {/* overrun_reason (group) */}
@@ -1235,13 +1561,18 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
                   <CustomMultiSelect
                     values={broadcastSupplierIds}
                     onChange={(vals) => {
-                      setBroadcastSupplierIds(vals.map((v) => Number(v)));
+                      const nextIds = vals.map((v) => Number(v));
+                      setBroadcastSupplierIds(nextIds);
+                      nextIds.forEach((id) => loadSupplierMaterials(id));
+                      if (nextIds.length > 1) {
+                        setBroadcastItems((prev) => prev.map((it) => ({ ...it, material_id: 0 })));
+                      }
                       setTopErrors((prev) => ({ ...prev, supplierIds: undefined }));
                       if (errorMsg) setErrorMsg("");
                     }}
                     options={supplierOptions}
                     placeholder="Choose two or more suppliers..."
-                    searchable
+                    searchable={false}
                   />
                   {topErrors.supplierIds && (
                     <p className="mt-1 text-[11px] font-semibold text-rose-600">
@@ -1255,6 +1586,8 @@ const BulkCreatePOModal: React.FC<BulkCreatePOModalProps> = ({
 
                 {renderItemsTable({
                   rows: broadcastItems,
+                  scopeSupplierId: broadcastSupplierIds.length === 1 ? broadcastSupplierIds[0] : undefined,
+                  isBroadcastMulti: broadcastSupplierIds.length > 1,
                   rowErrors: broadcastItemErrors,
                   onChangeRow: (rIdx, nextRow) => updateBroadcastItem(rIdx, nextRow),
                   onAddRow: () => setBroadcastItems((prev) => [...prev, emptyItem()]),
