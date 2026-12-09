@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import Modal from "../common/Modal";
 import type { CreateDsrRequest } from "../../types/dsr";
-import { dsrService } from "../../services/dsrService";
+import { dsrService, sanitizeSafetyChecklist } from "../../services/dsrService";
 import DSRExtendedSections, { type DSRExtendedFormValues } from "../dsr/DSRExtendedSections";
 import { projectService } from "../../services/projectService";
 import { contractorService } from "../../services/contractorService";
+import { formatApiDetail } from "../../utils/apiError";
 import toast from "react-hot-toast";
 import { X as XIcon, Upload, RotateCcw } from "lucide-react";
 
@@ -238,7 +239,7 @@ const NewDSREntryModal = ({
     try {
       // Create DSR with photo(s) and optional structured Sections 1, 8, 9, 4 & H
       const cleanLabour = (formData.labour_plans || []).filter((r) => r.labour_category?.trim());
-      const cleanSafety = (formData.safety_checklist || []).filter((r) => r.item?.trim());
+      const cleanSafety = sanitizeSafetyChecklist(formData.safety_checklist);
       const cleanTomorrow = (formData.tomorrow_plans || []).filter((r) => r.activity_name?.trim());
       const payload: any = {
         ...formData,
@@ -259,14 +260,14 @@ const NewDSREntryModal = ({
       onSuccess();
     } catch (error: any) {
       console.error("DSR creation error:", error);
-      const detail = error?.response?.data?.detail || error?.message || "Unknown error";
+      const detail = formatApiDetail(error?.response?.data?.detail, error?.message || "Unknown error");
       toast.error(`Failed to create DSR: ${detail}`, { id: tid });
     } finally {
       setIsLoading(false);
     }
   };
 
-  const labelClasses = "block text-sm font-semibold text-slate-700 mb-1.5 ml-1";
+  const labelClasses = "block text-sm font-bold text-slate-900 mb-1.5 ml-1";
   const inputClasses = (error?: string) => `
     w-full px-4 py-2.5 bg-white border 
     ${error ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} 
@@ -281,10 +282,20 @@ const NewDSREntryModal = ({
       maxWidth="max-w-5xl"
       footer={
         <>
-          <button type="button" onClick={onClose} disabled={isLoading} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors disabled:opacity-50">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isLoading}
+            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
+          >
             Cancel
           </button>
-          <button form="dsr-form" type="submit" disabled={isLoading} className={`px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 ${isLoading ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}>
+          <button
+            form="dsr-form"
+            type="submit"
+            disabled={isLoading}
+            className={`h-10 px-8 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 ${isLoading ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
+          >
             {isLoading ? "Saving..." : "Save DSR Entry"}
           </button>
         </>
@@ -342,11 +353,13 @@ const NewDSREntryModal = ({
         )}
 
         {/* Basic Info */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Basic Information</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Basic Information</h3>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className={labelClasses}>Project <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Project <span className="text-rose-500 font-extrabold">*</span></label>
               <select name="project_id" value={formData.project_id} onChange={handleChange} className={inputClasses(errors.project_id)}>
                 {projects.map(p => (
                   <option key={p.id} value={p.id}>{p.project_name || p.name}</option>
@@ -412,12 +425,7 @@ const NewDSREntryModal = ({
                             }`}
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-primary/40 flex-shrink-0"></span>
-                          <span className="truncate">{t.task_name || t.title}</span>
-                          {t.status && (
-                            <span className="ml-auto text-[10px] font-bold uppercase tracking-wide text-slate-400 flex-shrink-0">
-                              {t.status}
-                            </span>
-                          )}
+                          <span className="truncate">{t.task_name || t.title || `Task #${t.id}`}</span>
                         </button>
                       ))}
                     </div>
@@ -434,7 +442,7 @@ const NewDSREntryModal = ({
               </div>
             </div>
             <div>
-              <label className={labelClasses}>Report Date <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Report Date <span className="text-rose-500 font-extrabold">*</span></label>
               <input type="date" name="report_date" max={new Date().toISOString().split("T")[0]} value={formData.report_date} onChange={handleChange} className={inputClasses(errors.report_date)} />
               {errors.report_date && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
             </div>
@@ -494,7 +502,7 @@ const NewDSREntryModal = ({
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Latitude</label>
+                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1">Latitude</label>
                 <input
                   type="number"
                   step="any"
@@ -505,7 +513,7 @@ const NewDSREntryModal = ({
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Longitude</label>
+                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1">Longitude</label>
                 <input
                   type="number"
                   step="any"
@@ -530,11 +538,13 @@ const NewDSREntryModal = ({
         </div>
 
         {/* Work Progress */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Work Progress</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Work Progress</h3>
+          </div>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Work Done <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Work Done <span className="text-rose-500 font-extrabold">*</span></label>
               <textarea name="work_done" value={formData.work_done} onChange={handleChange} placeholder="Describe work completed today..." rows={3} className={`${inputClasses(errors.work_done)} resize-none`} />
               {errors.work_done && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
             </div>
@@ -546,8 +556,10 @@ const NewDSREntryModal = ({
         </div>
 
         {/* Resources */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Resources Used</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Resources Used</h3>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
               <label className={labelClasses}>Machinery Used</label>
@@ -568,8 +580,10 @@ const NewDSREntryModal = ({
         </div>
 
         {/* Issues & Observations */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Issues &amp; Observations</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Issues &amp; Observations</h3>
+          </div>
           <div className="space-y-4">
             <div>
               <label className={labelClasses}>Issues</label>
@@ -600,9 +614,11 @@ const NewDSREntryModal = ({
         />
 
         {/* Photos Upload (multipart/form-data photos) */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2 flex items-center justify-between">
-            <span>Site Photos ({photoFiles.length})</span>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl flex items-center justify-between">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">
+              Site Photos ({photoFiles.length})
+            </h3>
             {photoPreviews.length > 0 && (
               <button
                 type="button"
@@ -612,7 +628,7 @@ const NewDSREntryModal = ({
                 Clear All
               </button>
             )}
-          </h3>
+          </div>
           <div className="flex flex-col items-center justify-center">
             <input
               type="file"

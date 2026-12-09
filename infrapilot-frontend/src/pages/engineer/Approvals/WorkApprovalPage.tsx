@@ -891,10 +891,10 @@ const WorkApprovalPage = () => {
                 maxWidth="max-w-4xl"
                 footer={
                     <div className="flex justify-end gap-3 px-6 pb-6">
-                        <button onClick={() => {
+                        <button type="button" onClick={() => {
                             setIsFormModalOpen(false);
                             setFormNotification(null);
-                        }} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors font-inter">
+                        }} className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center">
                             Cancel
                         </button>
                         <button
@@ -902,7 +902,7 @@ const WorkApprovalPage = () => {
                             type="button"
                             onClick={handleSubmit}
                             disabled={isSubmitting}
-                            className="flex items-center gap-2 px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter"
+                            className="h-10 inline-flex items-center justify-center gap-2 px-8 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap"
                         >
                             {isSubmitting ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />

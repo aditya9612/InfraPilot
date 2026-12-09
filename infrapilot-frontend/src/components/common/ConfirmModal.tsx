@@ -66,16 +66,18 @@ const ConfirmModal = ({
   const footer = (
     <>
       <button
+        type="button"
         onClick={onClose}
         disabled={isLoading}
-        className="px-5 py-2.5 text-sm font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 hover:text-rose-700 border border-rose-200 rounded-xl transition-all shadow-sm active:scale-95 disabled:opacity-50"
+        className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
       >
         {cancelText}
       </button>
       <button
+        type="button"
         onClick={onConfirm}
         disabled={isLoading}
-        className={`px-6 py-2 text-sm font-bold text-white rounded-xl shadow-lg transition-all active:scale-95 flex items-center gap-2 ${getConfirmButtonStyles()}`}
+        className={`h-10 px-6 text-sm font-bold text-white rounded-xl shadow-lg transition-all font-inter whitespace-nowrap active:scale-95 inline-flex items-center justify-center gap-2 ${getConfirmButtonStyles()}`}
       >
         {isLoading && (
           <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">

@@ -10,7 +10,35 @@ import type {
   LabourTrend,
   ContractorAnalytics,
   IssueAnalytics,
+  SafetyChecklistEntry,
 } from "../types/dsr";
+
+/** Coerces safety checklist status values into strict API boolean. */
+export function normalizeSafetyChecklistStatus(status: unknown): boolean {
+  if (typeof status === "boolean") return status;
+  if (typeof status === "number") return status !== 0;
+  if (typeof status === "string") {
+    const normalized = status.trim().toLowerCase();
+    if (["false", "0", "no", "fail", "failed", "n/a", "pending", "inactive"].includes(normalized)) {
+      return false;
+    }
+    return true;
+  }
+  return Boolean(status);
+}
+
+/** Sanitizes safety checklist entries so status is always a strict boolean. */
+export function sanitizeSafetyChecklist(items?: SafetyChecklistEntry[]): SafetyChecklistEntry[] {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((item) => item.item?.trim())
+    .map((item) => ({
+      item: item.item.trim(),
+      status: normalizeSafetyChecklistStatus(item.status),
+      remarks: item.remarks || undefined,
+      source: item.source || undefined,
+    }));
+}
 
 export const dsrService = {
   /**
@@ -44,8 +72,18 @@ export const dsrService = {
 
     const finalPayload: Record<string, any> = { ...payload };
 
-    if (Array.isArray(safety_checklist) && safety_checklist.length > 0 && !finalPayload.safety_checklist_json) {
-      finalPayload.safety_checklist_json = JSON.stringify(safety_checklist);
+    const sanitizedSafety = sanitizeSafetyChecklist(safety_checklist);
+    if (sanitizedSafety.length > 0 && !finalPayload.safety_checklist_json) {
+      finalPayload.safety_checklist_json = JSON.stringify(sanitizedSafety);
+    } else if (typeof finalPayload.safety_checklist_json === "string" && finalPayload.safety_checklist_json.trim()) {
+      try {
+        const parsed = JSON.parse(finalPayload.safety_checklist_json);
+        if (Array.isArray(parsed)) {
+          finalPayload.safety_checklist_json = JSON.stringify(sanitizeSafetyChecklist(parsed));
+        }
+      } catch {
+        // Leave string intact if caller passed pre-formatted JSON
+      }
     }
     if (Array.isArray(tomorrow_plans) && tomorrow_plans.length > 0 && !finalPayload.tomorrow_plans_json) {
       finalPayload.tomorrow_plans_json = JSON.stringify(tomorrow_plans);
@@ -157,6 +195,8 @@ export const dsrService = {
       if (val === undefined) return;
       if (["contractor_id", "task_id", "site_engineer_id", "project_manager_id"].includes(key)) {
         finalPayload[key] = (val === "" || val === null || Number(val) === 0) ? null : Number(val);
+      } else if (key === "safety_checklist" && Array.isArray(val)) {
+        finalPayload[key] = sanitizeSafetyChecklist(val as SafetyChecklistEntry[]);
       } else {
         finalPayload[key] = val === "" ? null : val;
       }

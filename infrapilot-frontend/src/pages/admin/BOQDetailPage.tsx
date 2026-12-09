@@ -67,6 +67,8 @@ const BOQDetailPage = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(20);
     const [totalItems, setTotalItems] = useState(0);
+    const [tasksPage, setTasksPage] = useState(0);
+    const TASKS_PAGE_SIZE = 10;
 
     // New Data States
     const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -686,7 +688,9 @@ const BOQDetailPage = () => {
                                                 </td>
                                             </tr>
                                         ) : (
-                                            activities.map(act => (
+                                            activities
+                                                .slice(tasksPage * TASKS_PAGE_SIZE, (tasksPage + 1) * TASKS_PAGE_SIZE)
+                                                .map(act => (
                                                 <tr key={act.id} className="hover:bg-blue-50/30 transition-colors">
                                                     <td className="px-6 py-4 text-xs font-bold text-[#4a90e2]">#{act.id}</td>
                                                     <td className="px-6 py-4">
@@ -724,6 +728,13 @@ const BOQDetailPage = () => {
                                     </tbody>
                                 </table>
                             </div>
+                            <Pagination
+                                currentPage={tasksPage}
+                                totalItems={activities.length}
+                                pageSize={TASKS_PAGE_SIZE}
+                                onPageChange={setTasksPage}
+                                label="Tasks"
+                            />
                         </div>
                     )}
 

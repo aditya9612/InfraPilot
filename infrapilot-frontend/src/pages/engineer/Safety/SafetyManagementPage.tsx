@@ -960,7 +960,7 @@ const SafetyManagementPage = () => {
                             type="button"
                             onClick={() => { setIsNewModalOpen(false); setIsEditModalOpen(false); setFormNotification(null); }}
                             disabled={isSubmitting}
-                            className="px-6 py-2.5 text-sm font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 hover:text-rose-700 border border-rose-200 rounded-xl transition-all shadow-sm active:scale-95 disabled:opacity-50"
+                            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                         >
                             Cancel
                         </button>
@@ -968,7 +968,7 @@ const SafetyManagementPage = () => {
                             type="submit"
                             form="audit-form"
                             disabled={isSubmitting}
-                            className={`px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 ${isSubmitting ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
+                            className={`h-10 px-8 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 ${isSubmitting ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
                         >
                             {isSubmitting ? "Syncing..." : (isEditModalOpen ? "Edit Safety" : (activeTab === "Incident Report" ? "Create Report" : "Save Safety Audit"))}
                         </button>

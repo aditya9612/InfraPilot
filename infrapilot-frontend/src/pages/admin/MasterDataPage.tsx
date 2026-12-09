@@ -340,7 +340,7 @@ const MasterDataPage = () => {
           <StatCard title="Units" value={(stats.total_units || 0).toString()} sub="Measurement metrics" accent="text-emerald-500" />
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px]">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px] flex flex-col relative">
           <div className="p-4 border-b border-slate-50 flex items-center justify-between gap-4">
             <div className="flex flex-col sm:flex-row items-center gap-4 flex-1">
               <div className="relative flex-1 max-w-sm w-full">
@@ -390,7 +390,7 @@ const MasterDataPage = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto flex-1 relative">
             {isLoading && items.length > 0 && <div className="absolute inset-0 bg-white/50 z-10 flex items-center justify-center"><div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" /></div>}
             <table className="w-full text-left">
               <thead>
@@ -477,6 +477,12 @@ const MasterDataPage = () => {
             </table>
           </div>
 
+          {items.length === 0 && !isLoading && (
+            <div className="p-20 text-center">
+              <p className="text-slate-400 font-medium">No master data matches your search.</p>
+            </div>
+          )}
+
           {/* Pagination Controls */}
           {!isLoading && (
             <Pagination
@@ -486,12 +492,6 @@ const MasterDataPage = () => {
               onPageChange={setCurrentPage}
               label="Records"
             />
-          )}
-
-          {items.length === 0 && !isLoading && (
-            <div className="p-20 text-center">
-              <p className="text-slate-400 font-medium">No master data matches your search.</p>
-            </div>
           )}
         </div>
       </PageTransition>

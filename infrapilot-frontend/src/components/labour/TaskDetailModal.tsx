@@ -708,6 +708,17 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task: initialTask, is
                         </>
                     )}
                 </div>
+
+                {/* Footer */}
+                <div className="px-6 py-4 bg-white border-t border-slate-100 shrink-0 flex items-center justify-end">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all whitespace-nowrap inline-flex items-center justify-center"
+                    >
+                        Close
+                    </button>
+                </div>
             </div>
         </div>
     );

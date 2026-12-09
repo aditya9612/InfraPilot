@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import type { DsrItem, UpdateDsrRequest } from "../../types/dsr";
-import { dsrService } from "../../services/dsrService";
+import { dsrService, normalizeSafetyChecklistStatus, sanitizeSafetyChecklist } from "../../services/dsrService";
 import { contractorService } from "../../services/contractorService";
 import { projectService } from "../../services/projectService";
+import { formatApiDetail } from "../../utils/apiError";
 import toast from "react-hot-toast";
 import { Lock, RotateCcw } from "lucide-react";
 import DSRExtendedSections, { type DSRExtendedFormValues } from "../dsr/DSRExtendedSections";
@@ -71,7 +72,12 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         working_hours: dsr.working_hours || "",
         shift: dsr.shift || "",
         labour_plans: Array.isArray(dsr.labour_plans) ? dsr.labour_plans : [],
-        safety_checklist: Array.isArray(dsr.safety_checklist) ? dsr.safety_checklist : [],
+        safety_checklist: Array.isArray(dsr.safety_checklist)
+          ? dsr.safety_checklist.map((item) => ({
+              ...item,
+              status: normalizeSafetyChecklistStatus(item.status),
+            }))
+          : [],
         tomorrow_plans: Array.isArray(dsr.tomorrow_plans) ? dsr.tomorrow_plans : [],
         today_work_summary: dsr.today_work_summary || "",
         pending_work_details: dsr.pending_work_details || "",
@@ -223,14 +229,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         }));
     }
     if (safetyChecklistDirty) {
-      payload.safety_checklist = (formData.safety_checklist || [])
-        .filter((r) => r.item?.trim())
-        .map((r) => ({
-          item: r.item.trim(),
-          status: r.status,
-          remarks: r.remarks || undefined,
-          source: r.source || undefined,
-        }));
+      payload.safety_checklist = sanitizeSafetyChecklist(formData.safety_checklist);
     }
     if (tomorrowPlansDirty) {
       payload.tomorrow_plans = (formData.tomorrow_plans || [])
@@ -262,13 +261,13 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       onSuccess();
     } catch (error: any) {
       console.error("DSR update error:", error);
-      toast.error(error?.response?.data?.detail || "Failed to update DSR", { id: tid });
+      toast.error(formatApiDetail(error?.response?.data?.detail, error?.message || "Failed to update DSR"), { id: tid });
     } finally {
       setIsLoading(false);
     }
   };
 
-  const labelClasses = "block text-sm font-semibold text-slate-700 mb-1.5 ml-1";
+  const labelClasses = "block text-sm font-bold text-slate-900 mb-1.5 ml-1";
   const inputClasses = (error?: string) => `
     w-full px-4 py-2.5 bg-white border 
     ${error ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} 
@@ -283,10 +282,20 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       maxWidth="max-w-5xl"
       footer={
         <>
-          <button type="button" onClick={onClose} disabled={isLoading} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors disabled:opacity-50">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isLoading}
+            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
+          >
             Cancel
           </button>
-          <button form="edit-dsr-form" type="submit" disabled={isLoading || isLocked} className={`px-8 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all flex items-center gap-2 ${(isLoading || isLocked) ? 'opacity-60 cursor-not-allowed' : 'active:scale-95'}`}>
+          <button
+            form="edit-dsr-form"
+            type="submit"
+            disabled={isLoading || isLocked}
+            className={`h-10 px-8 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 ${(isLoading || isLocked) ? 'opacity-60 cursor-not-allowed' : 'active:scale-95'}`}
+          >
             {isLocked ? "Locked (Approved)" : isLoading ? "Saving..." : "Save Changes"}
           </button>
         </>
@@ -301,8 +310,10 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         )}
         <fieldset disabled={isLocked} className="space-y-6 disabled:opacity-80">
         {/* Basic Info */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Basic Information</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Basic Information</h3>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className={labelClasses}>Task</label>
@@ -321,7 +332,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
               </select>
             </div>
             <div>
-              <label className={labelClasses}>Report Date <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Report Date <span className="text-rose-500 font-extrabold">*</span></label>
               <input required type="date" name="report_date" max={new Date().toISOString().split("T")[0]} value={formData.report_date || ""} onChange={handleChange} className={inputClasses(errors.report_date)} />
               {errors.report_date && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.report_date}</p>}
             </div>
@@ -381,7 +392,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Latitude</label>
+                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1">Latitude</label>
                 <input
                   type="number"
                   step="any"
@@ -392,7 +403,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Longitude</label>
+                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1">Longitude</label>
                 <input
                   type="number"
                   step="any"
@@ -417,11 +428,13 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         </div>
 
         {/* Work Progress */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Work Progress</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Work Progress</h3>
+          </div>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Work Done <span className="text-rose-500">*</span></label>
+              <label className={labelClasses}>Work Done <span className="text-rose-500 font-extrabold">*</span></label>
               <textarea name="work_done" value={formData.work_done || ""} onChange={handleChange} rows={3} className={`${inputClasses(errors.work_done)} resize-none`} />
               {errors.work_done && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.work_done}</p>}
             </div>
@@ -433,8 +446,10 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         </div>
 
         {/* Resource Tracking */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Resource Tracking</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Resource Tracking</h3>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
               <label className={labelClasses}>Machinery Used</label>
@@ -455,8 +470,10 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         </div>
 
         {/* Issues & Observations */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">Issues &amp; Observations</h3>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight border-l-4 border-primary pl-2.5">Issues &amp; Observations</h3>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={labelClasses}>Issues</label>

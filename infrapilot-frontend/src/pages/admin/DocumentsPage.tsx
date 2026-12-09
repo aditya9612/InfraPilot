@@ -685,7 +685,7 @@ const DocumentsPage = () => {
           />
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px] relative">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px] relative flex flex-col">
           {/* Toolbar */}
           <div className="p-4 border-b border-slate-50 flex flex-col lg:flex-row lg:items-center gap-4">
             <div className="flex flex-1 items-center gap-4">
@@ -777,7 +777,7 @@ const DocumentsPage = () => {
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto flex-1">
             <table className="w-full text-left min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
@@ -920,6 +920,12 @@ const DocumentsPage = () => {
             </table>
           </div>
 
+          {documents.length === 0 && !isLoading && (
+            <div className="p-20 text-center">
+              <p className="text-slate-400 font-medium">No documents found in this view.</p>
+            </div>
+          )}
+
           {/* Pagination */}
           {!isLoading && (
             <Pagination
@@ -929,12 +935,6 @@ const DocumentsPage = () => {
               onPageChange={setCurrentPage}
               label="Records"
             />
-          )}
-
-          {documents.length === 0 && !isLoading && (
-            <div className="p-20 text-center">
-              <p className="text-slate-400 font-medium">No documents found in this view.</p>
-            </div>
           )}
 
           {isLoading && (

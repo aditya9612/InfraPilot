@@ -15,6 +15,8 @@ import type {
   MaterialLog,
   PurchaseOrder,
   POCreate,
+  PurchaseOrderBulkCreatePayload,
+  PurchaseOrderBulkResult,
   Transfer,
   TransferCreate,
   PriceHistory,
@@ -59,6 +61,8 @@ export type {
   AlertType,
   PurchaseOrder,
   POCreate,
+  PurchaseOrderBulkCreatePayload,
+  PurchaseOrderBulkResult,
   POLineItem,
   POType,
   POStatus,
@@ -906,6 +910,89 @@ export const materialService = {
     return mapNewPOToPurchaseOrder(
       preserveRequestedPOMaterialNames(response.data, rawItems, rawItems[0]?.material_name)
     );
+  },
+
+  /**
+   * POST /api/v1/purchase-orders/create-bulk
+   * Creates one atomic Purchase Order per supplier across multiple suppliers.
+   */
+  async createBulkPurchaseOrders(
+    data: PurchaseOrderBulkCreatePayload
+  ): Promise<PurchaseOrderBulkResult> {
+    const companyId = await resolveCompanyId(data.company_id ?? undefined);
+    const isCompanyWide = Boolean(data.is_company_wide);
+
+    const normalizeItems = (rawList: any[] = []) =>
+      rawList.map((it: any) => ({
+        material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
+        material_id: it.material_id ? Number(it.material_id) : null,
+        material_name: it.material_name?.trim() || null,
+        quantity: Number(it.quantity),
+        rate: Number(it.rate),
+        unit: it.unit?.trim() || null,
+      }));
+
+    const hasSupplierOrders = Array.isArray(data.supplier_orders) && data.supplier_orders.length > 0;
+    const supplierOrdersPayload = hasSupplierOrders
+      ? data.supplier_orders!.map((group) => ({
+          supplier_id: Number(group.supplier_id),
+          po_number: group.po_number?.trim() ? group.po_number.trim() : null,
+          overrun_reason: group.overrun_reason?.trim() ? group.overrun_reason.trim() : null,
+          items: normalizeItems(group.items),
+        }))
+      : null;
+
+    const supplierIdsPayload =
+      !hasSupplierOrders && Array.isArray(data.supplier_ids) && data.supplier_ids.length > 0
+        ? data.supplier_ids.map((id) => Number(id))
+        : null;
+
+    const sharedItemsPayload =
+      !hasSupplierOrders && Array.isArray(data.items) && data.items.length > 0
+        ? normalizeItems(data.items)
+        : null;
+
+    const payload = {
+      company_id: companyId,
+      project_id: isCompanyWide ? null : (data.project_id ? Number(data.project_id) : null),
+      is_company_wide: isCompanyWide,
+      boq_item_id: !isCompanyWide && data.boq_item_id ? Number(data.boq_item_id) : null,
+      site_request_id: !isCompanyWide && data.site_request_id ? Number(data.site_request_id) : null,
+      overrun_reason: data.overrun_reason?.trim() ? data.overrun_reason.trim() : null,
+      supplier_orders: supplierOrdersPayload,
+      supplier_ids: supplierIdsPayload,
+      items: sharedItemsPayload,
+    };
+
+    const response = await api.post<any>('/purchase-orders/create-bulk', payload);
+    const rawPOs = Array.isArray(response.data?.purchase_orders) ? response.data.purchase_orders : [];
+
+    const mappedPOs: PurchaseOrder[] = rawPOs.map((po: any, idx: number) => {
+      const matchingRequestedItems = hasSupplierOrders
+        ? (
+            supplierOrdersPayload?.find((g) => Number(g.supplier_id) === Number(po?.supplier_id))?.items ??
+            supplierOrdersPayload?.[idx]?.items ??
+            []
+          )
+        : (sharedItemsPayload ?? []);
+      return mapNewPOToPurchaseOrder(
+        preserveRequestedPOMaterialNames(po, matchingRequestedItems, matchingRequestedItems[0]?.material_name ?? undefined)
+      );
+    });
+
+    if (mappedPOs.length > 0) {
+      const localPOs = readLocalStore<PurchaseOrder[]>('infrapilot_admin_pos_ext', []);
+      const createdIds = new Set(mappedPOs.map((p) => p.id));
+      writeLocalStore('infrapilot_admin_pos_ext', [
+        ...mappedPOs,
+        ...localPOs.filter((p) => !createdIds.has(p.id)),
+      ]);
+    }
+
+    return {
+      created_count: Number(response.data?.created_count ?? mappedPOs.length),
+      purchase_orders: mappedPOs,
+    };
   },
 
   /**

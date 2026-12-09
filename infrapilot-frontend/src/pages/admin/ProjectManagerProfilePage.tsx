@@ -24,6 +24,7 @@ const ProjectManagerProfilePage: React.FC = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [dsrData, setDsrData] = useState<any[]>([]);
     const [dsrPage, setDsrPage] = useState(0);
+    const [teamPage, setTeamPage] = useState(0);
     const DSR_PAGE_SIZE = 10;
     const [assignedProjects, setAssignedProjects] = useState<any[]>([]);
     const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
@@ -696,42 +697,63 @@ const ProjectManagerProfilePage: React.FC = () => {
                                                 </div>
                                             )}
                                         </div>
+                                        <div className="shrink-0 -mx-6 -mb-6 mt-4">
+                                            <Pagination
+                                                currentPage={dsrPage}
+                                                totalItems={pendingDsrs.length}
+                                                pageSize={DSR_PAGE_SIZE}
+                                                onPageChange={setDsrPage}
+                                                label="Pending Reports"
+                                            />
+                                        </div>
                                     </div>
                                 );
                             })()}
 
-                            {mirrorFilter === "team" && (
-                                <div className="flex flex-col h-full">
-                                    <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-                                        {teamMembers.length > 0 ? teamMembers.map((m, i) => (
-                                            <div key={m.id || i} className="bg-slate-50 border border-slate-100 rounded-xl p-4 flex items-center justify-between hover:bg-white transition-all">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
-                                                        <Users className="w-5 h-5" />
+                            {mirrorFilter === "team" && (() => {
+                                const pagedTeam = teamMembers.slice(teamPage * DSR_PAGE_SIZE, (teamPage + 1) * DSR_PAGE_SIZE);
+                                return (
+                                    <div className="flex flex-col h-full">
+                                        <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+                                            {teamMembers.length > 0 ? pagedTeam.map((m, i) => (
+                                                <div key={m.id || i} className="bg-slate-50 border border-slate-100 rounded-xl p-4 flex items-center justify-between hover:bg-white transition-all">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
+                                                            <Users className="w-5 h-5" />
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-sm font-bold text-slate-800">
+                                                                {m.user?.full_name || m.user?.name || m.full_name || m.name || m.username || "Unknown Staff"}
+                                                            </p>
+                                                            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                                                                {m.role?.name || m.role || m.user?.role?.name || m.user?.role || "Site Engineer"}
+                                                            </p>
+                                                        </div>
                                                     </div>
-                                                    <div>
-                                                        <p className="text-sm font-bold text-slate-800">
-                                                            {m.user?.full_name || m.user?.name || m.full_name || m.name || m.username || "Unknown Staff"}
-                                                        </p>
-                                                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
-                                                            {m.role?.name || m.role || m.user?.role?.name || m.user?.role || "Site Engineer"}
-                                                        </p>
+                                                    <div className="flex items-center gap-2">
+                                                        {(m.user?.mobile_number || m.mobile_number) && <a href={`tel:${m.user?.mobile_number || m.mobile_number}`} title="Call" className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-primary hover:border-primary transition-all"><Phone className="w-3.5 h-3.5" /></a>}
+                                                        {(m.user?.email || m.email) && <a href={`mailto:${m.user?.email || m.email}`} title="Email" className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-primary hover:border-primary transition-all"><Mail className="w-3.5 h-3.5" /></a>}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2">
-                                                    {(m.user?.mobile_number || m.mobile_number) && <a href={`tel:${m.user?.mobile_number || m.mobile_number}`} title="Call" className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-primary hover:border-primary transition-all"><Phone className="w-3.5 h-3.5" /></a>}
-                                                    {(m.user?.email || m.email) && <a href={`mailto:${m.user?.email || m.email}`} title="Email" className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-primary hover:border-primary transition-all"><Mail className="w-3.5 h-3.5" /></a>}
+                                            )) : (
+                                                <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+                                                    <Users className="w-8 h-8 mb-3 opacity-30" />
+                                                    <p className="font-bold uppercase tracking-widest text-xs">No active staff found</p>
                                                 </div>
-                                            </div>
-                                        )) : (
-                                            <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-                                                <Users className="w-8 h-8 mb-3 opacity-30" />
-                                                <p className="font-bold uppercase tracking-widest text-xs">No active staff found</p>
-                                            </div>
-                                        )}
+                                            )}
+                                        </div>
+                                        <div className="shrink-0 -mx-6 -mb-6 mt-4">
+                                            <Pagination
+                                                currentPage={teamPage}
+                                                totalItems={teamMembers.length}
+                                                pageSize={DSR_PAGE_SIZE}
+                                                onPageChange={setTeamPage}
+                                                label="Members"
+                                            />
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
 
                             {mirrorFilter === "portfolio" && (() => {
                                 const pagedDsrs = dsrData.slice(dsrPage * DSR_PAGE_SIZE, (dsrPage + 1) * DSR_PAGE_SIZE);

@@ -9,6 +9,7 @@ import { projectService } from "../../services/projectService";
 import { reportService } from "../../services/reportService";
 import { sitePhotoService } from "../../services/sitePhotoService";
 import { useAuth } from "../../context/AuthContext";
+import { formatApiDetail } from "../../utils/apiError";
 import type { DsrItem, DprFullReport } from "../../types/dsr";
 import {
   CheckCircle,
@@ -21,6 +22,7 @@ import {
   FileDown,
   RotateCcw,
   Users,
+  Lock,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -163,10 +165,14 @@ const DSRApprovalPage = () => {
         toast.success("DSR rejected and returned to Draft for revision", { id: tid });
       }
 
+      const freshRecord = await dsrService.getDsrById(dsrId).catch(() => null);
       const fallbackStatus = type === "check" ? "Checked" : type === "approve" ? "Approved" : "Draft";
       setDsrs((prev) =>
         prev.map((d) => {
           if (d.id !== dsrId) return d;
+          if (freshRecord && typeof freshRecord === "object" && "status" in freshRecord) {
+            return { ...d, ...freshRecord };
+          }
           if (updated && typeof updated === "object" && "status" in updated) {
             return { ...d, ...updated };
           }
@@ -195,6 +201,10 @@ const DSRApprovalPage = () => {
             checked_by_name: null,
             checked_at: null,
             checked_remarks: null,
+            approved_by_id: null,
+            approved_by_name: null,
+            approved_at: null,
+            approved_remarks: null,
             rejected_by_name: user?.name || d.rejected_by_name,
             rejected_at: new Date().toISOString(),
             rejection_remarks: remarks?.trim() || d.rejection_remarks,
@@ -216,7 +226,7 @@ const DSRApprovalPage = () => {
         }
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Action failed.", { id: tid });
+      toast.error(formatApiDetail(err?.response?.data?.detail, err?.message || "Action failed."), { id: tid });
     } finally {
       setIsSubmittingAction(false);
     }
@@ -307,15 +317,17 @@ const DSRApprovalPage = () => {
       />
 
       <PageTransition className="p-6 bg-slate-50 min-h-screen font-inter">
-        <div className="max-w-[1400px] mx-auto space-y-6">
+        <div className="space-y-6">
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
-                Daily Progress Report (DPR) Verification & Approvals
+                {isAdmin ? "Daily Progress Report (DPR) Verification & Approvals" : "Daily Progress Report (DPR) Verification"}
               </h1>
               <p className="text-slate-500 text-sm">
-                3-tier sign-off workflow: Site Engineer Submit → PM Check → Admin / Client Approve.
+                {isAdmin
+                  ? "3-tier sign-off workflow: Site Engineer Submit → PM Check → Admin / Client Approve."
+                  : "Verify and check daily site reports submitted by Site Engineers."}
               </p>
             </div>
             <button
@@ -328,8 +340,8 @@ const DSRApprovalPage = () => {
             </button>
           </div>
 
-          {/* Interactive 3-Tier StatCards */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          {/* Interactive 3-Tier StatCards (Standard StatCard style) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-5">
             {[
               { label: "Total Reports", value: stats.total, sub: "All Projects", accent: "text-slate-800", key: "All" },
               { label: "Awaiting PM Check", value: stats.submitted, sub: "Submitted by Engineer", accent: "text-blue-600", key: "Submitted" },
@@ -340,246 +352,316 @@ const DSRApprovalPage = () => {
               <div
                 key={card.key}
                 onClick={() => setStatusFilter(card.key)}
-                className={`bg-white p-5 rounded-2xl border cursor-pointer transition-all hover:shadow-md ${
+                className={`bg-white rounded-xl p-4 shadow-sm border cursor-pointer transition-all hover:shadow-md min-w-0 ${
                   statusFilter === card.key ? "border-primary ring-2 ring-primary/15" : "border-slate-100"
                 }`}
               >
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{card.label}</p>
-                <p className={`text-2xl font-bold mt-1 ${card.accent}`}>{card.value}</p>
-                <p className="text-[10px] text-slate-400 mt-1">{card.sub}</p>
+                <p className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 truncate">{card.label}</p>
+                <p className={`text-xl sm:text-2xl font-bold truncate ${card.accent}`}>{card.value}</p>
+                <p className="text-[10px] text-slate-400 mt-1.5 font-medium truncate">{card.sub}</p>
               </div>
             ))}
           </div>
 
-          {/* Filter Bar */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col lg:flex-row lg:items-center gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search by work summary, DPR ID, site, engineer..."
-                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:border-primary"
-              />
+          {/* List Table */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col min-h-[400px]">
+            <div className="px-6 py-3.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-2.5">
+              <span className="w-1.5 h-4 rounded-full bg-primary" />
+              <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-[0.15em]">
+                {isAdmin ? "DPR Approvals Ledger" : "DPR Verification Ledger"}
+              </h2>
             </div>
 
-            <select
-              value={selectedProjectId}
-              onChange={(e) => handleProjectChange(e.target.value)}
-              className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-primary min-w-[200px]"
-            >
-              <option value="all">All Projects ({projects.length})</option>
-              {projects.map((p) => (
-                <option key={p.id} value={String(p.id)}>
-                  {p.project_name || p.name || `Project #${p.id}`}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-primary min-w-[150px]"
-            >
-              <option value="All">All Statuses</option>
-              <option value="Submitted">Submitted (Needs Check)</option>
-              <option value="Checked">Checked (Needs Approval)</option>
-              <option value="Approved">Approved</option>
-              <option value="Draft">Draft / Returned</option>
-            </select>
-
-            <input
-              type="date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-primary"
-              title="Filter by report date"
-            />
-
-            {(statusFilter !== "All" || dateFilter || searchTerm || selectedProjectId !== "all") && (
-              <button
-                onClick={() => {
-                  setStatusFilter("All");
-                  setDateFilter("");
-                  setSearchTerm("");
-                  if (selectedProjectId !== "all") {
-                    handleProjectChange("all");
-                  }
-                }}
-                className="px-3 py-2 text-xs font-bold text-rose-600 bg-rose-50 rounded-xl hover:bg-rose-100"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-
-          {/* List */}
-          {loading ? (
-            <div className="bg-white rounded-2xl p-16 text-center border border-slate-100">
-              <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Loading DSR Approvals...</p>
-            </div>
-          ) : paginatedDsrs.length === 0 ? (
-            <div className="bg-white rounded-2xl p-14 text-center border border-dashed border-slate-200">
-              <Calendar className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-              <h3 className="text-slate-700 font-bold">No Daily Site Reports Match</h3>
-              <p className="text-slate-400 text-sm mt-1">Try changing the project, date, or status filter.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {paginatedDsrs.map((dsr) => {
-                const status = dsr.status || "Draft";
-                const isSubmitted = status === "Submitted";
-                const isChecked = status === "Checked";
-                const isApproved = status === "Approved" || status === "Verified";
-                const projName = getProjectName(dsr.project_id);
-
-                return (
-                  <div
-                    key={dsr.id}
-                    className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 hover:shadow-md transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-5"
-                  >
-                    <div className="flex items-start gap-4 flex-1 min-w-0">
-                      <div className="w-12 h-12 rounded-xl bg-slate-50 flex flex-col items-center justify-center border border-slate-200 shrink-0">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase">
-                          {new Date(dsr.report_date).toLocaleDateString("en-US", { month: "short" })}
-                        </span>
-                        <span className="text-lg font-bold text-slate-800 leading-none">
-                          {new Date(dsr.report_date).getDate()}
-                        </span>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest border ${
-                              STATUS_BADGE[status] || STATUS_BADGE.Draft
-                            }`}
-                          >
-                            {status}
-                          </span>
-                          <span className="text-xs font-bold text-slate-700">
-                            {dsr.business_id || `DSR #${dsr.id}`}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-medium">{dsr.report_date}</span>
-                        </div>
-
-                        <h3 className="text-sm font-bold text-slate-800 line-clamp-2">
-                          {dsr.work_done || "Progress Report Entry"}
-                        </h3>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-500">
-                          <span className="flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                            {projName}
-                            {dsr.site_location ? ` · ${dsr.site_location}` : ""}
-                          </span>
-                          <span>
-                            <strong>By:</strong> {dsr.created_by_name || "Site Engineer"}
-                          </span>
-                          {dsr.total_labour !== undefined && (
-                            <span className="flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-slate-400" />
-                              {dsr.total_labour} Labour
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Section 10 3-Tier Audit Summary Strip */}
-                        <div className="flex flex-wrap gap-2 mt-2.5">
-                          {dsr.checked_by_name && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-semibold border border-indigo-100">
-                              <ShieldCheck className="w-3 h-3" />
-                              Checked by {dsr.checked_by_name}
-                              {dsr.checked_remarks ? `: "${dsr.checked_remarks}"` : ""}
-                            </span>
-                          )}
-                          {dsr.approved_by_name && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-100">
-                              <CheckCircle className="w-3 h-3" />
-                              Approved by {dsr.approved_by_name}
-                              {dsr.approved_remarks ? `: "${dsr.approved_remarks}"` : ""}
-                            </span>
-                          )}
-                          {dsr.rejection_remarks && status === "Draft" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[10px] font-semibold border border-rose-100">
-                              <XCircle className="w-3 h-3" />
-                              Returned ({dsr.rejected_by_name || "Reviewer"}): {dsr.rejection_remarks}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => handleViewFull(dsr)}
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-100 transition-all"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        View Full DPR
-                      </button>
-
-                      <button
-                        onClick={() => handleDownloadPdf(dsr.project_id, dsr.report_date)}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-all"
-                        title="Download Auto-Calculated Full DPR PDF"
-                      >
-                        <FileDown className="w-3.5 h-3.5" />
-                        PDF
-                      </button>
-
-                      {isSubmitted && (
-                        <button
-                          onClick={() => openActionDialog("check", dsr)}
-                          className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-all shadow-sm"
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          Check (PM)
-                        </button>
-                      )}
-
-                      {(isSubmitted || isChecked) && (
-                        <>
-                          <button
-                            onClick={() => openActionDialog("approve", dsr)}
-                            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-all shadow-sm"
-                          >
-                            <CheckCircle className="w-3.5 h-3.5" />
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => openActionDialog("reject", dsr)}
-                            className="flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold hover:bg-rose-100 transition-all"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            Reject to Draft
-                          </button>
-                        </>
-                      )}
-
-                      {isApproved && (
-                        <span className="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                          Locked
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-
-              <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
-                <Pagination
-                  currentPage={Math.max(0, currentPage - 1)}
-                  totalItems={filteredDsrs.length}
-                  pageSize={pageSize}
-                  onPageChange={(page) => setCurrentPage(page + 1)}
-                  label="DPRs"
+            {/* Integrated Filter Bar */}
+            <div className="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white">
+              <div className="relative flex-1 max-w-md w-full">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search by work summary, DPR ID, site, engineer..."
+                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:border-primary transition-all"
                 />
               </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Project:</span>
+                  <select
+                    value={selectedProjectId}
+                    onChange={(e) => handleProjectChange(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-primary min-w-[170px]"
+                  >
+                    <option value="all">All Projects</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.project_name || p.name || `Project #${p.id}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status:</span>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-primary min-w-[155px]"
+                  >
+                    <option value="All">All Statuses</option>
+                    <option value="Submitted">Submitted (Needs Check)</option>
+                    <option value="Checked">Checked (Needs Approval)</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Draft">Draft / Returned</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date:</span>
+                  <input
+                    type="date"
+                    value={dateFilter}
+                    onChange={(e) => setDateFilter(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-primary"
+                    title="Filter by report date"
+                  />
+                </div>
+
+                {(statusFilter !== "All" || dateFilter || searchTerm || selectedProjectId !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter("All");
+                      setDateFilter("");
+                      setSearchTerm("");
+                      if (selectedProjectId !== "all") {
+                        handleProjectChange("all");
+                      }
+                    }}
+                    className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-colors"
+                    title="Reset Filters"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
-          )}
+
+            <div className="overflow-x-auto flex-1">
+              {loading ? (
+                <div className="p-16 text-center">
+                  <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-3" />
+                  <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                    Loading DSR Approvals...
+                  </p>
+                </div>
+              ) : (
+                <table className="w-full text-left font-inter min-w-[1100px]">
+                  <thead>
+                    <tr className="bg-slate-100/90 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
+                      <th className="px-6 py-4 whitespace-nowrap">Report Details</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Work Summary</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Location</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Personnel</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Status</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Checked / Approved</th>
+                      <th className="px-6 py-4 text-right whitespace-nowrap">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paginatedDsrs.length > 0 ? (
+                      paginatedDsrs.map((dsr) => {
+                        const status = dsr.status || "Draft";
+                        const statusLower = status.toLowerCase();
+                        const isSubmitted = statusLower === "submitted";
+                        const isChecked = statusLower === "checked";
+                        const isApproved = statusLower === "approved" || statusLower === "verified";
+                        const projName = getProjectName(dsr.project_id);
+
+                        return (
+                          <tr key={dsr.id} className="hover:bg-slate-50/60 transition-colors group">
+                            <td className="px-6 py-4">
+                              <div className="flex flex-col">
+                                <span className="text-sm font-bold text-slate-800">{dsr.report_date}</span>
+                                <span className="text-[11px] font-bold text-primary mt-0.5">
+                                  {dsr.business_id || `DSR #${dsr.id}`}
+                                </span>
+                                <span className="text-[10px] font-semibold text-slate-400 truncate max-w-[160px]">
+                                  {projName}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <p
+                                className="text-xs font-bold text-slate-700 line-clamp-2 max-w-[230px]"
+                                title={dsr.work_done || ""}
+                              >
+                                {dsr.work_done || "Progress Report Entry"}
+                              </p>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div
+                                className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 max-w-[180px]"
+                                title={dsr.site_location || ""}
+                              >
+                                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="truncate">{dsr.site_location || "—"}</span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="text-xs font-bold text-slate-700 truncate max-w-[160px]">
+                                  {dsr.created_by_name || "Site Engineer"}
+                                </span>
+                                {dsr.total_labour !== undefined && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+                                    <Users className="w-3 h-3" />
+                                    {dsr.total_labour} Labour
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex flex-col items-start gap-1">
+                                <span
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border ${
+                                    STATUS_BADGE[status] || STATUS_BADGE.Draft
+                                  }`}
+                                >
+                                  {status}
+                                </span>
+                                {dsr.rejection_remarks && statusLower === "draft" && (
+                                  <span
+                                    className="text-[10px] font-semibold text-rose-600 truncate max-w-[160px]"
+                                    title={`Returned (${dsr.rejected_by_name || "Reviewer"}): ${dsr.rejection_remarks}`}
+                                  >
+                                    Returned: {dsr.rejection_remarks}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex flex-col items-start gap-1">
+                                {dsr.checked_by_name ? (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-100 whitespace-nowrap"
+                                    title={dsr.checked_remarks || undefined}
+                                  >
+                                    <ShieldCheck className="w-3 h-3 shrink-0" />
+                                    Checked: {dsr.checked_by_name}
+                                  </span>
+                                ) : null}
+                                {dsr.approved_by_name ? (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-100 whitespace-nowrap"
+                                    title={dsr.approved_remarks || undefined}
+                                  >
+                                    <CheckCircle className="w-3 h-3 shrink-0" />
+                                    Approved: {dsr.approved_by_name}
+                                  </span>
+                                ) : null}
+                                {!dsr.checked_by_name && !dsr.approved_by_name && (
+                                  <span className="text-xs font-medium text-slate-400">—</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewFull(dsr)}
+                                  className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all"
+                                  title="View Full DPR (Sections 1–11)"
+                                  aria-label={`View Full DPR ${dsr.id}`}
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadPdf(dsr.project_id, dsr.report_date)}
+                                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
+                                  title="Download Full DPR PDF"
+                                  aria-label={`Download PDF for DSR ${dsr.id}`}
+                                >
+                                  <FileDown className="w-4 h-4" />
+                                </button>
+
+                                {isSubmitted && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openActionDialog("check", dsr)}
+                                    className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                                    title="Check (PM) — Verify Submitted DPR"
+                                    aria-label={`Check DSR ${dsr.id}`}
+                                  >
+                                    <ShieldCheck className="w-4 h-4" />
+                                  </button>
+                                )}
+
+                                {isAdmin && (isSubmitted || isChecked) && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openActionDialog("approve", dsr)}
+                                      className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-xl transition-all"
+                                      title="Approve & Lock DPR"
+                                      aria-label={`Approve DSR ${dsr.id}`}
+                                    >
+                                      <CheckCircle className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openActionDialog("reject", dsr)}
+                                      className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                                      title="Reject & Return to Draft"
+                                      aria-label={`Reject DSR ${dsr.id}`}
+                                    >
+                                      <XCircle className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+
+                                {isApproved && (
+                                  <span
+                                    className="p-2 text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-xl inline-flex items-center justify-center"
+                                    title="Approved & Locked"
+                                  >
+                                    <Lock className="w-4 h-4" />
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-16 text-center">
+                          <Calendar className="w-10 h-10 text-slate-200 mx-auto mb-2" />
+                          <h3 className="text-slate-700 font-bold text-sm">No Daily Site Reports Match</h3>
+                          <p className="text-slate-400 text-xs mt-1">
+                            Try changing the project, date, or status filter.
+                          </p>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {!loading && (
+              <Pagination
+                currentPage={Math.max(0, currentPage - 1)}
+                totalItems={filteredDsrs.length}
+                pageSize={pageSize}
+                onPageChange={(page) => setCurrentPage(page + 1)}
+                label="DPRs"
+              />
+            )}
+          </div>
         </div>
       </PageTransition>
 
@@ -596,12 +678,12 @@ const DSRApprovalPage = () => {
         onCheckDsr={async (id, remarks) => {
           await executeAction("check", id, remarks);
         }}
-        onApproveDsr={async (id, remarks) => {
+        onApproveDsr={isAdmin ? async (id, remarks) => {
           await executeAction("approve", id, remarks);
-        }}
-        onRejectDsr={async (id, remarks) => {
+        } : undefined}
+        onRejectDsr={isAdmin ? async (id, remarks) => {
           await executeAction("reject", id, remarks);
-        }}
+        } : undefined}
         onDownloadPdf={handleDownloadPdf}
         onPhotoClick={(photo) => {
           const url = sitePhotoService.resolveUrl(photo.url);
@@ -627,7 +709,7 @@ const DSRApprovalPage = () => {
               type="button"
               disabled={isSubmittingAction}
               onClick={() => setActionModal(null)}
-              className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+              className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
             >
               Cancel
             </button>
@@ -636,7 +718,7 @@ const DSRApprovalPage = () => {
                 type="button"
                 disabled={isSubmittingAction}
                 onClick={() => executeAction(actionModal.type, actionModal.dsr.id, actionRemarks)}
-                className={`px-5 py-2 text-xs font-bold text-white rounded-xl shadow-sm transition-all ${
+                className={`h-10 px-6 text-sm font-bold text-white rounded-xl shadow-sm transition-all font-inter whitespace-nowrap inline-flex items-center justify-center ${
                   actionModal.type === "check"
                     ? "bg-indigo-600 hover:bg-indigo-700"
                     : actionModal.type === "approve"

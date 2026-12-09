@@ -133,15 +133,16 @@ const AudioRecordModal = ({ isOpen, onClose, onSave }: AudioRecordModalProps) =>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="px-4 py-2 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors"
+                        className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                         disabled={isSaving}
                     >
                         Cancel
                     </button>
                     <button
+                        type="button"
                         onClick={handleSave}
                         disabled={!audioBlob || isSaving}
-                        className="px-6 py-2 bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-sm hover:bg-indigo-600 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="h-10 px-6 bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-sm hover:bg-indigo-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {isSaving ? "Saving..." : "Save Audio"}
                     </button>

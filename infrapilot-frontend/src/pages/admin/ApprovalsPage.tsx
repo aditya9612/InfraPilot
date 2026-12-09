@@ -349,7 +349,7 @@ const ApprovalsPage = () => {
           />
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col">
           <div className="p-4 border-b border-slate-50 flex items-center justify-between gap-4">
             <div className="flex flex-col sm:flex-row items-center gap-4 flex-1">
               <div className="relative flex-1 max-w-md w-full">
@@ -393,7 +393,7 @@ const ApprovalsPage = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto relative">
+          <div className="overflow-x-auto relative flex-1">
             {isLoading && (
               <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-10 flex items-center justify-center">
                 <Loader2 className="w-8 h-8 text-primary animate-spin" />

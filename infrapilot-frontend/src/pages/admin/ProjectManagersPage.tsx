@@ -323,7 +323,7 @@ const ProjectManagersPage = () => {
                         <p className="text-slate-500 font-medium animate-pulse">Syncing Staff Intelligence...</p>
                     </div>
                 ) : (
-                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px]">
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px] flex flex-col">
                         <div className="p-4 border-b border-slate-50">
                             <div className="flex flex-col sm:flex-row items-center gap-4">
                                 <div className="relative flex-1 max-w-md w-full">
@@ -354,7 +354,7 @@ const ProjectManagersPage = () => {
                             </div>
                         </div>
 
-                        <div className="overflow-x-auto">
+                        <div className="overflow-x-auto flex-1">
                             <table className="w-full text-left">
                                 <thead>
                                     <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
@@ -486,6 +486,12 @@ const ProjectManagersPage = () => {
                             </table>
                         </div>
 
+                        {filteredManagers.length === 0 && (
+                            <div className="p-20 text-center">
+                                <p className="text-slate-400 font-medium">No project managers found matching your search.</p>
+                            </div>
+                        )}
+
                         {/* Pagination */}
                         {!isLoading && (
                             <Pagination
@@ -495,12 +501,6 @@ const ProjectManagersPage = () => {
                                 onPageChange={setCurrentPage}
                                 label="Managers"
                             />
-                        )}
-
-                        {filteredManagers.length === 0 && (
-                            <div className="p-20 text-center">
-                                <p className="text-slate-400 font-medium">No project managers found matching your search.</p>
-                            </div>
                         )}
                     </div>
                 )}

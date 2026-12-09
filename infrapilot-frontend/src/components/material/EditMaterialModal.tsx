@@ -62,11 +62,12 @@ const EditMaterialModal: React.FC<Props> = ({ isOpen, onClose, material, onSucce
             maxWidth="max-w-4xl"
             footer={
                 <div className="flex gap-4">
-                    <button onClick={onClose} className="px-6 py-2 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-all font-inter">Cancel</button>
+                    <button type="button" onClick={onClose} className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center">Cancel</button>
                     <button 
+                        type="button"
                         onClick={handleSubmit}
                         disabled={isSubmitting}
-                        className="px-8 py-2 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter"
+                        className="h-10 px-8 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap inline-flex items-center justify-center"
                     >
                         {isSubmitting ? 'Updating...' : 'Save Changes'}
                     </button>

@@ -73,30 +73,30 @@ export const DPRDetailModal: React.FC<DPRDetailModalProps> = ({
           className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
         />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+      <div className="flex flex-wrap items-center justify-between gap-3 w-full">
         <div className="flex items-center gap-2">
           {dsr?.project_id && dsr?.report_date && onDownloadPdf && (
             <button
               type="button"
               disabled={isActing}
               onClick={() => runAction(() => onDownloadPdf(dsr.project_id, dsr.report_date))}
-              className="flex items-center gap-1.5 px-4 py-2 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+              className="h-10 inline-flex items-center justify-center gap-1.5 px-4 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 rounded-xl text-sm font-bold transition-all font-inter whitespace-nowrap disabled:opacity-50"
             >
-              <FileDown className="w-3.5 h-3.5" />
+              <FileDown className="w-4 h-4" />
               Export Full DPR PDF
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
+        <div className="flex flex-wrap items-center gap-2.5 ml-auto">
           {dsr && onSubmitDsr && statusLower === "draft" && (
             <button
               type="button"
               disabled={isActing}
               onClick={() => runAction(() => onSubmitDsr(dsr.id))}
-              className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-xl text-xs font-bold transition-all shadow-sm disabled:opacity-50"
+              className="h-10 inline-flex items-center justify-center gap-1.5 px-5 bg-blue-600 text-white hover:bg-blue-700 rounded-xl text-sm font-bold transition-all font-inter whitespace-nowrap shadow-sm disabled:opacity-50"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-4 h-4" />
               Submit DSR
             </button>
           )}
@@ -106,9 +106,9 @@ export const DPRDetailModal: React.FC<DPRDetailModalProps> = ({
               type="button"
               disabled={isActing}
               onClick={() => runAction(() => onRejectDsr(dsr.id, actionRemarks))}
-              className="flex items-center gap-1.5 px-4 py-2 bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+              className="h-10 inline-flex items-center justify-center gap-1.5 px-5 bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 rounded-xl text-sm font-bold transition-all font-inter whitespace-nowrap disabled:opacity-50"
             >
-              <XCircle className="w-3.5 h-3.5" />
+              <XCircle className="w-4 h-4" />
               Reject to Draft
             </button>
           )}
@@ -118,10 +118,10 @@ export const DPRDetailModal: React.FC<DPRDetailModalProps> = ({
               type="button"
               disabled={isActing}
               onClick={() => runAction(() => onCheckDsr(dsr.id, actionRemarks))}
-              className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-bold transition-all shadow-sm disabled:opacity-50"
+              className="h-10 inline-flex items-center justify-center gap-1.5 px-5 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-sm font-bold transition-all font-inter whitespace-nowrap shadow-sm disabled:opacity-50"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Mark Checked (PM)
+              <ShieldCheck className="w-4 h-4" />
+              Check (PM)
             </button>
           )}
 
@@ -130,9 +130,9 @@ export const DPRDetailModal: React.FC<DPRDetailModalProps> = ({
               type="button"
               disabled={isActing}
               onClick={() => runAction(() => onApproveDsr(dsr.id, actionRemarks))}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-xs font-bold transition-all shadow-sm disabled:opacity-50"
+              className="h-10 inline-flex items-center justify-center gap-1.5 px-5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-sm font-bold transition-all font-inter whitespace-nowrap shadow-sm disabled:opacity-50"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
+              <CheckCircle2 className="w-4 h-4" />
               Approve DSR
             </button>
           )}
@@ -140,9 +140,9 @@ export const DPRDetailModal: React.FC<DPRDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
+            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
           >
-            Close
+            Cancel
           </button>
         </div>
       </div>

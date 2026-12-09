@@ -389,18 +389,19 @@ function DocumentsTab({ client }: { client: any }) {
                 </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden min-h-[300px] relative">
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden min-h-[300px] relative flex flex-col">
                 <div className="p-4 border-b border-slate-50">
                     <h3 className="text-sm font-black text-slate-700">Uploaded Documents ({docs.length})</h3>
                 </div>
                 {isLoading ? (
-                    <div className="p-12 text-center text-slate-400 text-sm">
+                    <div className="p-12 text-center text-slate-400 text-sm flex-1 flex flex-col items-center justify-center">
                         <div className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-2"></div>
                         Syncing repository...
                     </div>
                 ) : docs.length === 0 ? (
-                    <div className="p-12 text-center text-slate-400 text-sm">No documents uploaded yet.</div>
+                    <div className="p-12 text-center text-slate-400 text-sm flex-1 flex items-center justify-center">No documents uploaded yet.</div>
                 ) : (
+                    <div className="overflow-x-auto flex-1">
                     <table className="w-full text-sm text-left">
                         <thead>
                             <tr className="bg-slate-50/50 text-slate-600 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
@@ -444,6 +445,7 @@ function DocumentsTab({ client }: { client: any }) {
                             ))}
                         </tbody>
                     </table>
+                    </div>
                 )}
                 {!isLoading && docs.length > 0 && (
                     <Pagination

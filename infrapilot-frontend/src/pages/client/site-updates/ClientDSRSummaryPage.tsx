@@ -386,7 +386,8 @@ const ClientDSRSummaryPage = () => {
         }
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Approval action failed", { id: tid });
+      const raw = err?.response?.data?.detail;
+      toast.error(typeof raw === "string" ? raw : "Approval action failed", { id: tid });
     } finally {
       setIsActing(false);
     }
@@ -765,7 +766,7 @@ const ClientDSRSummaryPage = () => {
               type="button"
               disabled={isActing}
               onClick={() => setClientActionModal(null)}
-              className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+              className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
             >
               Cancel
             </button>
@@ -774,7 +775,7 @@ const ClientDSRSummaryPage = () => {
                 type="button"
                 disabled={isActing}
                 onClick={() => handleClientApprovalAction(clientActionModal.type, clientActionModal.report.id, clientActionRemarks)}
-                className={`px-5 py-2 text-xs font-bold text-white rounded-xl shadow-sm transition-all ${
+                className={`h-10 px-6 text-sm font-bold text-white rounded-xl shadow-sm transition-all font-inter whitespace-nowrap inline-flex items-center justify-center ${
                   clientActionModal.type === "approve" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"
                 }`}
               >

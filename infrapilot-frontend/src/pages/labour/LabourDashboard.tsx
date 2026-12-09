@@ -515,17 +515,6 @@ const LabourDashboard: React.FC = () => {
                                     <span className="font-bold text-slate-800">{contractorName || (user as any)?.contractor_name || (user as any)?.contractor || '-'}</span>
                                 </div>
                             </div>
-                            {/* Skill tags */}
-                            {(skillType || labourCategory) && (
-                                <div className="flex items-center gap-2 mt-3">
-                                    {skillType && (
-                                        <span className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white">{skillType}</span>
-                                    )}
-                                    {labourCategory && (
-                                        <span className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-white border border-emerald-400">{labourCategory}</span>
-                                    )}
-                                </div>
-                            )}
                         </div>
                         {/* Status / Check In */}
                         <div className="flex items-center gap-4">
@@ -636,6 +625,16 @@ const LabourDashboard: React.FC = () => {
                                 <div>
                                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Site Address</p>
                                     <p className="text-sm font-bold text-slate-800">{siteAddress || '-'}</p>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                                    <div>
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Labour Type</p>
+                                        <p className="text-sm font-bold text-slate-800">{labourCategory || '-'}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Skill Category</p>
+                                        <p className="text-sm font-bold text-slate-800">{skillType || '-'}</p>
+                                    </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
                                     <div className="bg-slate-50 rounded-xl p-4 text-center border border-slate-100">

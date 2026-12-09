@@ -2228,14 +2228,14 @@ const TaskManagementPage = () => {
                         <button
                             type="button"
                             onClick={() => setIsEditModalOpen(false)}
-                            className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors"
+                            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
                         >
                             Cancel
                         </button>
                         <button
                             form="edit-task-form"
                             type="submit"
-                            className="px-8 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all flex items-center gap-2 active:scale-95"
+                            className="h-10 px-8 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 active:scale-95"
                         >
                             Edit task
                         </button>
@@ -2608,14 +2608,14 @@ const TaskManagementPage = () => {
                         <button
                             type="button"
                             onClick={() => setIsProgressModalOpen(false)}
-                            className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors"
+                            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
                         >
                             Cancel
                         </button>
                         <button
+                            type="button"
                             onClick={handleUpdateProgress}
-                            
-                            className="px-6 py-2.5 bg-emerald-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all disabled:opacity-50"
+                            className="h-10 px-6 bg-emerald-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                         >
                             Save Progress
                         </button>
@@ -2668,13 +2668,14 @@ const TaskManagementPage = () => {
                         <button
                             type="button"
                             onClick={() => setIsPassModalOpen(false)}
-                            className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors"
+                            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
                         >
                             Cancel
                         </button>
                         <button
+                            type="button"
                             onClick={handlePassTask}
-                            className="px-6 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all"
+                            className="h-10 px-6 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
                         >
                             Pass Task
                         </button>
@@ -2762,15 +2763,16 @@ const TaskManagementPage = () => {
                         <button
                             type="button"
                             onClick={() => setIsGenerateBoqModalOpen(false)}
-                            className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors"
+                            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                             disabled={isGeneratingBoq}
                         >
                             Cancel
                         </button>
                         <button
+                            type="button"
                             onClick={handleGenerateBoqToTask}
                             disabled={!generateBoqId || isGeneratingBoq}
-                            className="px-6 py-2.5 bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 hover:bg-indigo-600 transition-all disabled:opacity-50"
+                            className="h-10 px-6 bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 hover:bg-indigo-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                         >
                             {isGeneratingBoq ? "Generating..." : "Generate Tasks"}
                         </button>

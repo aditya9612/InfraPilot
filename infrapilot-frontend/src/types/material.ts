@@ -195,6 +195,39 @@ export interface POCreate {
   items?: Omit<POLineItem, 'id' | 'received_qty' | 'pending_balance_qty'>[];
 }
 
+export interface BulkPOItemPayload {
+  material_master_id?: number | null;
+  material_id?: number | null;
+  material_name?: string | null;
+  quantity: number;
+  rate: number;
+  unit?: string | null;
+}
+
+export interface SupplierPurchaseOrderGroupPayload {
+  supplier_id: number;
+  po_number?: string | null;
+  overrun_reason?: string | null;
+  items: BulkPOItemPayload[];
+}
+
+export interface PurchaseOrderBulkCreatePayload {
+  company_id?: number | null;
+  project_id?: number | null;
+  is_company_wide?: boolean;
+  boq_item_id?: number | null;
+  site_request_id?: number | null;
+  overrun_reason?: string | null;
+  supplier_orders?: SupplierPurchaseOrderGroupPayload[] | null;
+  supplier_ids?: number[] | null;
+  items?: BulkPOItemPayload[] | null;
+}
+
+export interface PurchaseOrderBulkResult {
+  created_count: number;
+  purchase_orders: PurchaseOrder[];
+}
+
 export interface InwardReceiptItem {
   id?: number;
   po_item_id?: number | null;

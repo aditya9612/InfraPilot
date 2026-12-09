@@ -506,6 +506,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
               </div>
             </div>
           )}
+          {workProgress && !Array.isArray(workProgress) && renderKeyValueCards(workProgress, ["summary", "items", "activities"])}
           {workDash && renderKeyValueCards(workDash)}
           {workRows.length > 0 && renderDynamicTable(workRows)}
         </SectionCard>
@@ -642,11 +643,51 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
         <SectionCard number="Section 11 & H" title="Executive Final Summary & Section H Remarks" icon={<FileText className="w-4 h-4" />}>
           {finalSummary?.work_completed_pending && renderKeyValueCards(finalSummary.work_completed_pending)}
           {finalSummary?.final_site_status && (
-            <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-3.5">
-              <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider mb-1.5">Final Site Status</p>
-              {typeof finalSummary.final_site_status === "object"
-                ? renderKeyValueCards(finalSummary.final_site_status)
-                : <p className="text-xs font-bold text-slate-800">{String(finalSummary.final_site_status)}</p>}
+            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3.5 space-y-3">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Final Site Status</p>
+              {typeof finalSummary.final_site_status === "object" ? (() => {
+                const statusObj = finalSummary.final_site_status as Record<string, any>;
+                const metricKeys = [
+                  "overall_site_status",
+                  "total_activities",
+                  "completed_activities",
+                  "in_progress",
+                  "not_started",
+                ];
+                const metricEntries = metricKeys
+                  .filter((k) => statusObj[k] !== undefined && statusObj[k] !== null && statusObj[k] !== "")
+                  .map((k) => [k, statusObj[k]] as const);
+                const detailEntries = Object.entries(statusObj).filter(
+                  ([k, v]) => !metricKeys.includes(k) && !isIdentifierKey(k, v) && v !== undefined && (typeof v !== "object" || v === null)
+                );
+
+                return (
+                  <div className="space-y-3">
+                    {metricEntries.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                        {metricEntries.map(([k, v]) => (
+                          <div key={k} className="bg-white border border-slate-100 rounded-xl p-3">
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
+                            <p className="text-xs font-bold text-slate-800 break-words">{formatValue(v)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {detailEntries.length > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {detailEntries.map(([k, v]) => (
+                          <div key={k} className="bg-white border border-slate-100 rounded-xl p-3">
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
+                            <p className="text-xs text-slate-700 font-medium break-words whitespace-pre-wrap">{formatValue(v)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })() : (
+                <p className="text-xs text-slate-700 font-medium">{String(finalSummary.final_site_status)}</p>
+              )}
             </div>
           )}
           {finalSummary?.formulas && typeof finalSummary.formulas === "object" && (
@@ -666,9 +707,9 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
                   </div>
                 ))}
               {dsr?.remarks && (
-                <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-3">
-                  <p className="text-[10px] font-bold text-blue-500 uppercase tracking-wider mb-1">General Engineer Remarks</p>
-                  <p className="text-xs text-blue-800 font-medium whitespace-pre-wrap">{dsr.remarks}</p>
+                <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">General Engineer Remarks</p>
+                  <p className="text-xs text-slate-700 font-medium whitespace-pre-wrap">{dsr.remarks}</p>
                 </div>
               )}
             </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Plus, Trash2, ShieldCheck, Users, CalendarClock, FileText, Sparkles } from "lucide-react";
 import type { SafetyChecklistEntry, TomorrowPlanEntry, LabourPlanEntry } from "../../types/dsr";
+import { normalizeSafetyChecklistStatus } from "../../services/dsrService";
 import { masterService, type MasterEntity } from "../../services/masterService";
 import { workProgressService } from "../../services/workProgressService";
 import { checklistService } from "../../services/checklistService";
@@ -8,14 +9,14 @@ import { userService } from "../../services/userService";
 import toast from "react-hot-toast";
 
 export const STANDARD_SAFETY_CHECKS: SafetyChecklistEntry[] = [
-  { item: "PPE Compliance (Helmet, Vest, Safety Shoes, Gloves)", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "Scaffolding, Ladders & Fall Protection Guardrails", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "Electrical Wiring, Earthing & DB Box Protection", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "Machinery & Power Tool Safety Guards Intact", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "Excavation / Trench Shoring & Barricading", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "Fire Extinguishers & Emergency Access Unobstructed", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "First Aid Kit Available & Fully Stocked at Site", status: "Pass", remarks: "", source: "Standard Safety" },
-  { item: "Housekeeping, Debris Removal & Safe Material Stacking", status: "Pass", remarks: "", source: "Standard Safety" },
+  { item: "PPE Compliance (Helmet, Vest, Safety Shoes, Gloves)", status: true, remarks: "", source: "Standard Safety" },
+  { item: "Scaffolding, Ladders & Fall Protection Guardrails", status: true, remarks: "", source: "Standard Safety" },
+  { item: "Electrical Wiring, Earthing & DB Box Protection", status: true, remarks: "", source: "Standard Safety" },
+  { item: "Machinery & Power Tool Safety Guards Intact", status: true, remarks: "", source: "Standard Safety" },
+  { item: "Excavation / Trench Shoring & Barricading", status: true, remarks: "", source: "Standard Safety" },
+  { item: "Fire Extinguishers & Emergency Access Unobstructed", status: true, remarks: "", source: "Standard Safety" },
+  { item: "First Aid Kit Available & Fully Stocked at Site", status: true, remarks: "", source: "Standard Safety" },
+  { item: "Housekeeping, Debris Removal & Safe Material Stacking", status: true, remarks: "", source: "Standard Safety" },
 ];
 
 export interface DSRExtendedFormValues {
@@ -127,7 +128,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
     return r === "projectmanager" || r === "manager" || r === "admin";
   });
 
-  const labelClasses = "block text-xs font-semibold text-slate-600 mb-1.5 ml-0.5";
+  const sectionHeaderClasses =
+    "flex flex-wrap items-center justify-between gap-2 mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl";
+  const sectionTitleClasses = "text-base font-extrabold text-slate-900 tracking-tight";
+  const labelClasses = "block text-xs font-bold text-slate-800 tracking-wide mb-1.5 ml-0.5";
+  const childLabelClasses = "block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1";
   const inputClasses =
     "w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-300 disabled:bg-slate-50 disabled:cursor-not-allowed";
 
@@ -154,7 +159,7 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
             if (label) {
               loadedItems.push({
                 item: label,
-                status: "Pass",
+                status: normalizeSafetyChecklistStatus(it.default_status ?? it.status ?? true),
                 remarks: "",
                 source: cl.name || "Checklist",
               });
@@ -181,10 +186,14 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
   return (
     <div className="space-y-6">
       {/* Section 1 Extension: Supervision, Working Hours & Shift */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-        <h3 className="text-base font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2">
-          Section 1 · Supervision, Shift &amp; Working Hours
-        </h3>
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div className={sectionHeaderClasses}>
+          <div className="flex items-center gap-2 border-l-4 border-primary pl-2.5">
+            <h3 className={sectionTitleClasses}>
+              Section 1 · Supervision, Shift &amp; Working Hours
+            </h3>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className={labelClasses}>Site Engineer</label>
@@ -262,11 +271,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
       </div>
 
       {/* Section 8: Safety Checklist (safety_checklist_json / safety_checklist) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
-          <div className="flex items-center gap-2">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div className={sectionHeaderClasses}>
+          <div className="flex items-center gap-2 border-l-4 border-emerald-500 pl-2.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <h3 className="text-base font-semibold text-slate-800">Section 8 · Safety Checklist</h3>
+            <h3 className={sectionTitleClasses}>Section 8 · Safety Checklist</h3>
           </div>
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
@@ -306,9 +315,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         ) : (
           <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
             {safetyChecklist.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-100">
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-200/70">
                 <div className="sm:col-span-5">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Item *</label>
+                  <label className={childLabelClasses}>Item <span className="text-rose-500 font-extrabold">*</span></label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -323,29 +332,23 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Status *</label>
+                  <label className={childLabelClasses}>Status <span className="text-rose-500 font-extrabold">*</span></label>
                   <select
                     disabled={readOnly}
-                    value={row.status === true ? "true" : row.status === false ? "false" : String(row.status || "true")}
+                    value={normalizeSafetyChecklistStatus(row.status) ? "true" : "false"}
                     onChange={(e) => {
-                      const raw = e.target.value;
-                      const parsed = raw === "true" ? true : raw === "false" ? false : raw;
                       const next = [...safetyChecklist];
-                      next[idx] = { ...row, status: parsed };
+                      next[idx] = { ...row, status: e.target.value === "true" };
                       onSafetyChecklistChange(next);
                     }}
                     className={inputClasses}
                   >
                     <option value="true">Pass (true)</option>
                     <option value="false">Fail (false)</option>
-                    <option value="Pass">Pass</option>
-                    <option value="Fail">Fail</option>
-                    <option value="Pending">Pending</option>
-                    <option value="N/A">N/A</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Remarks</label>
+                  <label className={childLabelClasses}>Remarks</label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -360,7 +363,7 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Source</label>
+                  <label className={childLabelClasses}>Source</label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -393,11 +396,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
       </div>
 
       {/* Section 9: Tomorrow's Planning (tomorrow_plans_json / tomorrow_plans) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
-          <div className="flex items-center gap-2">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div className={sectionHeaderClasses}>
+          <div className="flex items-center gap-2 border-l-4 border-indigo-500 pl-2.5">
             <CalendarClock className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-base font-semibold text-slate-800">Section 9 · Tomorrow&apos;s Plans</h3>
+            <h3 className={sectionTitleClasses}>Section 9 · Tomorrow&apos;s Plans</h3>
           </div>
           {!readOnly && (
             <button
@@ -438,9 +441,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         ) : (
           <div className="space-y-2.5">
             {tomorrowPlans.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-100">
-                <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Activity Name *</label>
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70">
+                <div className="sm:col-span-6 lg:col-span-5">
+                  <label className={childLabelClasses}>Activity Name <span className="text-rose-500 font-extrabold">*</span></label>
                   <input
                     type="text"
                     list="dsr-activity-names"
@@ -455,8 +458,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Location</label>
+                <div className="sm:col-span-6 lg:col-span-4">
+                  <label className={childLabelClasses}>Location</label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -470,8 +473,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Target Qty</label>
+                <div className="sm:col-span-6 lg:col-span-3">
+                  <label className={childLabelClasses}>Target Qty</label>
                   <input
                     type="number"
                     step="any"
@@ -486,8 +489,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-1">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Unit</label>
+                <div className="sm:col-span-6 lg:col-span-4">
+                  <label className={childLabelClasses}>Unit</label>
                   <input
                     type="text"
                     list="dsr-unit-names"
@@ -498,12 +501,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                       next[idx] = { ...row, unit: e.target.value };
                       onTomorrowPlansChange(next);
                     }}
-                    placeholder="m3"
+                    placeholder="e.g. Bag, m3, Nos"
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Responsible Person</label>
+                <div className="sm:col-span-11 lg:col-span-7">
+                  <label className={childLabelClasses}>Responsible Person</label>
                   <select
                     disabled={readOnly}
                     value={row.responsible_person_id || ""}
@@ -547,11 +550,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
       </div>
 
       {/* Section 4: Labour Plans (labour_plans_json / labour_plans) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
-          <div className="flex items-center gap-2">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div className={sectionHeaderClasses}>
+          <div className="flex items-center gap-2 border-l-4 border-primary pl-2.5">
             <Users className="w-4 h-4 text-primary" />
-            <h3 className="text-base font-semibold text-slate-800">Section 4 · Labour Plans</h3>
+            <h3 className={sectionTitleClasses}>Section 4 · Labour Plans</h3>
           </div>
           {!readOnly && (
             <button
@@ -574,9 +577,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         ) : (
           <div className="space-y-2.5">
             {labourPlans.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-100">
-                <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Master Type (Optional)</label>
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70">
+                <div className="sm:col-span-6 lg:col-span-4">
+                  <label className={childLabelClasses}>Master Type (Optional)</label>
                   <select
                     disabled={readOnly}
                     value={row.labour_type_id || ""}
@@ -601,8 +604,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Labour Category *</label>
+                <div className="sm:col-span-6 lg:col-span-5">
+                  <label className={childLabelClasses}>Labour Category <span className="text-rose-500 font-extrabold">*</span></label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -616,8 +619,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Required Count *</label>
+                <div className="sm:col-span-4 lg:col-span-3">
+                  <label className={childLabelClasses}>Required Count <span className="text-rose-500 font-extrabold">*</span></label>
                   <input
                     type="number"
                     min={0}
@@ -631,8 +634,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-1">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Present</label>
+                <div className="sm:col-span-4 lg:col-span-3">
+                  <label className={childLabelClasses}>Present</label>
                   <input
                     type="number"
                     min={0}
@@ -646,8 +649,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Remarks</label>
+                <div className="sm:col-span-7 lg:col-span-8">
+                  <label className={childLabelClasses}>Remarks</label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -680,10 +683,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
       </div>
 
       {/* Section H: Final Remarks (7 fields) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-        <div className="flex items-center gap-2 mb-4 border-b border-slate-100 pb-2">
-          <FileText className="w-4 h-4 text-primary" />
-          <h3 className="text-base font-semibold text-slate-800">Section H · Final DPR Summary &amp; Remarks</h3>
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div className={sectionHeaderClasses}>
+          <div className="flex items-center gap-2 border-l-4 border-primary pl-2.5">
+            <FileText className="w-4 h-4 text-primary" />
+            <h3 className={sectionTitleClasses}>Section H · Final DPR Summary &amp; Remarks</h3>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

@@ -46,6 +46,7 @@ import {
   Download,
   RefreshCw,
   KeyRound,
+  Layers,
 } from "lucide-react";
 import type {
   Material,
@@ -64,6 +65,7 @@ import type {
   CreateInwardPayload,
   CreateOutwardPayload,
   OutwardReturnPayload,
+  PurchaseOrderBulkCreatePayload,
 } from "../../types/material";
 
 // Modular components
@@ -76,6 +78,7 @@ import InventoryLogsTable from "../../components/admin/inventory/InventoryLogsTa
 import TransactionTable from "../../components/admin/inventory/TransactionTable";
 import EditPOModal from "../../components/admin/inventory/EditPOModal";
 import CreatePOModal from "../../components/admin/inventory/CreatePOModal";
+import BulkCreatePOModal from "../../components/admin/inventory/BulkCreatePOModal";
 import ViewPOModal from "../../components/admin/inventory/ViewPOModal";
 import ViewMaterialModal from "../../components/admin/inventory/ViewMaterialModal";
 import ViewSupplierModal from "../../components/admin/inventory/ViewSupplierModal";
@@ -195,6 +198,7 @@ const InventoryPage = () => {
   const [materialApiErrors, setMaterialApiErrors] = useState<Record<string, string>>({});
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isCreatePOModalOpen, setIsCreatePOModalOpen] = useState(false);
+  const [isBulkCreatePOModalOpen, setIsBulkCreatePOModalOpen] = useState(false);
   const [isViewMaterialModalOpen, setIsViewMaterialModalOpen] = useState(false);
   const [isTransactionsModalOpen, setIsTransactionsModalOpen] = useState(false);
   const [isPriceHistoryModalOpen, setIsPriceHistoryModalOpen] = useState(false);
@@ -1005,6 +1009,48 @@ const InventoryPage = () => {
     }
   };
 
+  const handleBulkCreatePOSubmit = async (data: PurchaseOrderBulkCreatePayload) => {
+    try {
+      const result = await materialService.createBulkPurchaseOrders(data);
+      const projFilter = inventoryProjectId === "all" ? undefined : Number(inventoryProjectId);
+      const refreshedPOs = await materialService.listPurchaseOrders(projFilter, 0, 500);
+      const extPOs = materialService.getExtendedPOs();
+      const scopedExtPOs = projFilter
+        ? extPOs.filter((po) => Number(po.project_id) === projFilter)
+        : extPOs;
+      setPos((prev) => {
+        const byId = new Map<number, PurchaseOrder>();
+        prev.forEach((po) => byId.set(po.id, po));
+        [...(result.purchase_orders || []), ...scopedExtPOs, ...refreshedPOs].forEach((po) =>
+          byId.set(po.id, po)
+        );
+        return Array.from(byId.values()).sort((a, b) => (b.id || 0) - (a.id || 0));
+      });
+      setActiveTab("pos");
+      setPoPage(0);
+      setSortOrder("latest");
+      setSearchTerm("");
+      const count = result.created_count || result.purchase_orders?.length || 0;
+      toast.success(
+        count > 0
+          ? `Created ${count} atomic Purchase Order${count === 1 ? "" : "s"} across suppliers!`
+          : "Bulk Purchase Orders created successfully!"
+      );
+      return result;
+    } catch (error: any) {
+      console.error("Failed to create Bulk POs:", error);
+      const detail = error?.response?.data?.detail;
+      const msg =
+        typeof detail === "string"
+          ? detail
+          : Array.isArray(detail)
+          ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
+          : "Failed to create Bulk Purchase Orders.";
+      toast.error(msg);
+      throw error;
+    }
+  };
+
   const handleApprovePO = async (po: PurchaseOrder) => {
     try {
       const updated = await materialService.approvePurchaseOrder(po.id, actorName);
@@ -1426,12 +1472,21 @@ const InventoryPage = () => {
                   </button>
                 )}
                 {perms.canCreatePO && (
-                  <button
-                    onClick={() => setIsCreatePOModalOpen(true)}
-                    className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
-                  >
-                    <ShoppingCart className="w-4 h-4" /> + PO
-                  </button>
+                  <>
+                    <button
+                      onClick={() => setIsCreatePOModalOpen(true)}
+                      className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
+                    >
+                      <ShoppingCart className="w-4 h-4" /> + PO
+                    </button>
+                    <button
+                      onClick={() => setIsBulkCreatePOModalOpen(true)}
+                      className="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5 shadow-sm"
+                      title="Create one atomic PO per supplier across multiple suppliers"
+                    >
+                      <Layers className="w-4 h-4" /> + Bulk PO
+                    </button>
+                  </>
                 )}
                 {perms.canCreateInward && (
                   <button
@@ -1756,7 +1811,7 @@ const InventoryPage = () => {
         )}
 
         {/* Main Work Area Card */}
-        <div className="w-full min-w-0 bg-white rounded-2xl shadow-sm border border-slate-100 overflow-visible min-h-[500px]">
+        <div className="w-full min-w-0 bg-white rounded-2xl shadow-sm border border-slate-100 overflow-visible min-h-[500px] flex flex-col">
           <div className="min-w-0 p-3 sm:p-4 border-b border-slate-100">
             {activeTab === "daily_stock" ? (
               <div className="flex flex-col gap-3">
@@ -2261,7 +2316,7 @@ const InventoryPage = () => {
             )}
           </div>
 
-          <div className="min-w-0 min-h-[300px] overflow-x-auto overflow-y-hidden rounded-b-2xl">
+          <div className="min-w-0 min-h-[300px] flex-1 flex flex-col justify-between overflow-x-auto overflow-y-hidden rounded-b-2xl">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-24 gap-4">
                 <div className="w-12 h-12 border-4 border-slate-100 border-t-primary rounded-full animate-spin" />
@@ -2479,7 +2534,7 @@ const InventoryPage = () => {
                   const pagedInwards = filteredInwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                   <>
-                  <div className="min-w-0 min-h-[300px] overflow-x-auto overflow-y-hidden rounded-b-2xl">
+                  <div className="min-w-0 min-h-[300px] flex-1 flex flex-col justify-between overflow-x-auto overflow-y-hidden rounded-b-2xl">
                     <table className="w-full text-left whitespace-nowrap">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
@@ -2641,7 +2696,7 @@ const InventoryPage = () => {
                   const pagedOutwards = filteredOutwards.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
                   return (
                   <>
-                  <div className="min-w-0 min-h-[300px] overflow-x-auto overflow-y-hidden rounded-b-2xl">
+                  <div className="min-w-0 min-h-[300px] flex-1 flex flex-col justify-between overflow-x-auto overflow-y-hidden rounded-b-2xl">
                     <table className="w-full table-fixed min-w-[980px] text-left">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
@@ -3184,6 +3239,15 @@ const InventoryPage = () => {
         isOpen={isCreatePOModalOpen}
         onClose={() => setIsCreatePOModalOpen(false)}
         onSubmit={handleCreatePOSubmit}
+        suppliers={suppliers}
+        projects={projectList}
+        inventory={inventory}
+        masterMaterials={masterMaterials}
+      />
+      <BulkCreatePOModal
+        isOpen={isBulkCreatePOModalOpen}
+        onClose={() => setIsBulkCreatePOModalOpen(false)}
+        onSubmit={handleBulkCreatePOSubmit}
         suppliers={suppliers}
         projects={projectList}
         inventory={inventory}

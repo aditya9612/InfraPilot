@@ -1,6 +1,6 @@
 export interface SafetyChecklistEntry {
   item: string;
-  status: string | boolean;
+  status: boolean;
   remarks?: string;
   source?: string;
 }
