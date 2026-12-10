@@ -14,7 +14,9 @@ import Pagination from "../../../components/common/Pagination";
 import { useAuth } from "../../../context/AuthContext";
 import { workProgressService } from "../../../services/workProgressService";
 import { projectService } from "../../../services/projectService";
+import { userService } from "../../../services/userService";
 import type { ActivityItem, DailyEntry } from "../../../types/workProgress";
+import type { User } from "../../../types/user";
 import { useProject } from "../../../context/ProjectContext";
 import { formatApiError } from "../../../utils/apiError";
 
@@ -143,6 +145,7 @@ const DailyProgressEntryPage = () => {
   const [hasLoadedHistory, setHasLoadedHistory] = useState(false);
   const [todayActivities, setTodayActivities] = useState<DailyEntry[]>([]);
   const [allEntries, setAllEntries] = useState<DailyEntry[]>([]);
+  const [createdByNames, setCreatedByNames] = useState<Record<number, string>>({});
   const [activityHistory, setActivityHistory] = useState<any[]>([]);
   const [activitiesList, setActivitiesList] = useState<ActivityItem[]>([]); // for dropdown
   const [projectSummary, setProjectSummary] = useState<any>(null);
@@ -155,6 +158,33 @@ const DailyProgressEntryPage = () => {
   const [selectedActivityId, setSelectedActivityId] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [activeStatFilter, setActiveStatFilter] = useState("All Logs");
+
+  useEffect(() => {
+    if (!allEntries.some(entry => entry.created_by && !entry.created_by_name)) return;
+
+    let active = true;
+    const loadCreatedByNames = async () => {
+      try {
+        const response = await userService.getAllUsers(100, 0);
+        const usersResponse = Array.isArray(response)
+          ? response
+          : response?.items || response?.users || response?.data?.items || response?.data || [];
+        const users = (Array.isArray(usersResponse) ? usersResponse : []) as User[];
+        const names = users.reduce<Record<number, string>>((result, creator) => {
+          const id = Number(creator.user_id ?? creator.id);
+          const name = String(creator.full_name || creator.name || "").trim();
+          if (Number.isFinite(id) && id > 0 && name) result[id] = name;
+          return result;
+        }, {});
+        if (active) setCreatedByNames(previous => ({ ...previous, ...names }));
+      } catch (error) {
+        console.error("Failed to load names for daily progress creators", error);
+      }
+    };
+
+    void loadCreatedByNames();
+    return () => { active = false; };
+  }, [allEntries]);
 
   useEffect(() => {
     if (activeTab === 'all' || activeTab === 'today') setActiveStatFilter("All Logs");
@@ -827,13 +857,14 @@ const DailyProgressEntryPage = () => {
               {(activeTab === 'today' || activeTab === 'all') && (
                 <>
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
-                    <table className="w-full text-left font-inter min-w-[1200px]">
+                    <table className={`w-full text-left font-inter ${activeTab === 'all' ? 'min-w-[1300px]' : 'min-w-[1200px]'}`}>
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200 font-inter">
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">ACTIVITY</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">DATE</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">PROGRESS ADDED</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">REMARKS</th>
+                          {activeTab === 'all' && <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">CREATED BY</th>}
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">LOGGED AT</th>
                           {activeTab === 'all' && <th className="px-6 py-4 font-bold font-inter whitespace-nowrap text-right">ACTIONS</th>}
                         </tr>
@@ -841,7 +872,7 @@ const DailyProgressEntryPage = () => {
                       <tbody className="divide-y divide-slate-50 font-inter bg-white">
                         {loading ? (
                           <tr>
-                            <td colSpan={5} className="py-20 text-center font-inter">
+                            <td colSpan={activeTab === 'all' ? 7 : 5} className="py-20 text-center font-inter">
                               <div className="inline-block w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-6" />
                               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-slate-400">Loading Data...</p>
                             </td>
@@ -867,6 +898,11 @@ const DailyProgressEntryPage = () => {
                                 {e.today_progress} {(e as any).unit || currentActivity?.unit || ""}
                               </td>
                               <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-600 max-w-[250px] truncate" title={e.remarks || (e as any).remark || (e as any).notes}>{e.remarks || (e as any).remark || (e as any).notes || "-"}</td>
+                              {activeTab === 'all' && (
+                                <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-600 whitespace-nowrap">
+                                  {e.created_by_name || createdByNames[Number(e.created_by)] || (e.created_by ? `User #${e.created_by}` : "-")}
+                                </td>
+                              )}
                               <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-500">{e.created_at ? formatDateTimeObj(e.created_at) : "-"}</td>
                               {activeTab === 'all' && (
                                 <td className="px-6 py-6 font-inter">
@@ -885,7 +921,7 @@ const DailyProgressEntryPage = () => {
                           );
                         }) : (
                           <tr>
-                            <td colSpan={5} className="px-6 py-20 text-center font-inter bg-slate-50 border-dashed border border-slate-200 rounded-2xl">
+                            <td colSpan={activeTab === 'all' ? 7 : 5} className="px-6 py-20 text-center font-inter bg-slate-50 border-dashed border border-slate-200 rounded-2xl">
                               <AlertCircle className="w-12 h-12 text-slate-200 mx-auto mb-4 font-inter" />
                               <h3 className="text-xl font-bold text-slate-400 tracking-tight font-inter uppercase">Field Registry Exhausted</h3>
                               <p className="text-slate-400 text-sm font-bold uppercase tracking-widest mt-2 font-inter">No execution logs discovered for today.</p>
@@ -911,11 +947,12 @@ const DailyProgressEntryPage = () => {
               {activeTab === 'history' && (
                 <>
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
-                    <table className="w-full text-left font-inter min-w-[1200px]">
+                    <table className="w-full text-left font-inter min-w-[1300px]">
                       <thead>
                         <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200 font-inter">
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Date & Time</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Activity</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Status</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Progress Added</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Total Completed</th>
                           <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Remaining Quantity</th>
@@ -924,6 +961,17 @@ const DailyProgressEntryPage = () => {
                       <tbody className="divide-y divide-slate-50 font-inter">
                         {paginatedHistoryEntries.length > 0 ? paginatedHistoryEntries.map((e, index) => {
                           const currentActivity = activitiesList.find(a => Number(a.id) === Number(e.activity_id)) || activitiesList[index % activitiesList.length];
+                          const status = String(e.new_value?.status || e.status || currentActivity?.status || "ON_TRACK")
+                            .toUpperCase()
+                            .replace(/_/g, " ");
+                          const statusLabel = status === "DELAYED" ? "DELAY" : status;
+                          const statusClass = statusLabel === "COMPLETED"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : statusLabel === "DELAY"
+                              ? "bg-rose-50 text-rose-700"
+                              : statusLabel === "ON TRACK"
+                                ? "bg-blue-50 text-blue-700"
+                                : "bg-slate-100 text-slate-600";
                           return (
                             <tr key={e.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
@@ -932,6 +980,11 @@ const DailyProgressEntryPage = () => {
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700 whitespace-nowrap">
                                 {currentActivity?.activity_name || "-"}
                                 {currentActivity?.boq_code && <span className="block text-xs font-medium text-slate-400 mt-1">{currentActivity.boq_code}</span>}
+                              </td>
+                              <td className="px-6 py-6 font-inter">
+                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest ${statusClass}`}>
+                                  {statusLabel}
+                                </span>
                               </td>
                               <td className="px-6 py-6 font-inter">
                                 <div className="flex items-center gap-2 font-inter">
@@ -951,7 +1004,7 @@ const DailyProgressEntryPage = () => {
                           );
                         }) : (
                           <tr>
-                            <td colSpan={5} className="px-6 py-32 text-center text-slate-400 font-medium text-sm font-inter">
+                            <td colSpan={6} className="px-6 py-32 text-center text-slate-400 font-medium text-sm font-inter">
                               No history records found for the selected filters.
                             </td>
                           </tr>

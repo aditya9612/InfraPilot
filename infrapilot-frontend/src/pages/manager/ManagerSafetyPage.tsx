@@ -285,8 +285,19 @@ const ManagerSafetyPage = () => {
   const handleCreateSubmit = async (e?: React.BaseSyntheticEvent) => {
     if (e) e.preventDefault();
     const targetProjId = selectedProjectId || formData.project_id;
-    if (!targetProjId || !formData.date || !formData.responsible_person?.trim()) {
-      toast.error("Please fill all required fields (Project, Date, Responsible Person)");
+    const isFutureDate = formData.date > new Date().toISOString().split("T")[0];
+    const missingFields = [
+      !targetProjId && "Project",
+      !formData.date && "Date",
+      !formData.safety_checklist_status && "Checklist Status",
+      !formData.responsible_person?.trim() && "Responsible Person",
+    ].filter(Boolean);
+    if (isFutureDate) {
+      toast.error("Date cannot be in the future");
+      return;
+    }
+    if (missingFields.length > 0) {
+      toast.error(`Please fill required fields: ${missingFields.join(", ")}`);
       return;
     }
     setIsSubmitting(true);
@@ -313,10 +324,27 @@ const ManagerSafetyPage = () => {
   const handleUpdateSubmit = async (e?: React.BaseSyntheticEvent) => {
     if (e) e.preventDefault();
     if (!selectedIncident) return;
+    const targetProjId = formData.project_id;
+    const isFutureDate = formData.date > new Date().toISOString().split("T")[0];
+    const missingFields = [
+      !targetProjId && "Project",
+      !formData.date && "Date",
+      !formData.safety_checklist_status && "Checklist Status",
+      !formData.responsible_person?.trim() && "Responsible Person",
+    ].filter(Boolean);
+    if (isFutureDate) {
+      toast.error("Date cannot be in the future");
+      return;
+    }
+    if (missingFields.length > 0) {
+      toast.error(`Please fill required fields: ${missingFields.join(", ")}`);
+      return;
+    }
     setIsSubmitting(true);
     try {
       await safetyService.updateIncident(selectedIncident.id, {
         ...formData,
+        project_id: targetProjId,
         violation_type: formData.violation_type || "None",
         description: formData.description || "N/A",
         action_taken: formData.action_taken || "N/A",
@@ -699,7 +727,7 @@ const ManagerSafetyPage = () => {
             </div>
             <div>
               <label className={labelCls}>Date <span className="text-rose-500">*</span></label>
-              <input name="date" type="date" required value={formData.date} onChange={handleInputChange} className={getFieldCls(Boolean(formData.date))} />
+              <input name="date" type="date" required max={new Date().toISOString().split("T")[0]} value={formData.date} onChange={handleInputChange} className={getFieldCls(Boolean(formData.date))} />
             </div>
             <div>
               <label className={labelCls}>Violation Type (Optional)</label>
@@ -717,6 +745,7 @@ const ManagerSafetyPage = () => {
             <div>
               <label className={labelCls}>Checklist Status <span className="text-rose-500">*</span></label>
               <select name="safety_checklist_status" required value={formData.safety_checklist_status} onChange={handleInputChange} className={getFieldCls(Boolean(formData.safety_checklist_status))}>
+                <option value="">Select status</option>
                 <option value="pending">Pending</option>
                 <option value="completed">Completed</option>
                 <option value="failed">Failed</option>
@@ -735,9 +764,9 @@ const ManagerSafetyPage = () => {
               <input name="injury_details" type="text" value={formData.injury_details || ""} onChange={handleInputChange} placeholder="e.g. No injury / Minor abrasion" className={getFieldCls(Boolean(formData.injury_details && formData.injury_details.trim() !== ""))} />
             </div>
             <div className="flex items-center gap-3">
-              <input type="checkbox" name="ppe_compliance" id="ppe_compliance" checked={formData.ppe_compliance}
+              <input type="checkbox" name="ppe_compliance" id="ppe_compliance" checked={formData.ppe_compliance ?? true}
                 onChange={handleInputChange} className="w-4 h-4 accent-primary" />
-              <label htmlFor="ppe_compliance" className="text-sm font-bold text-slate-700">PPE Compliant <span className="text-rose-500">*</span></label>
+              <label htmlFor="ppe_compliance" className="text-sm font-bold text-slate-700">PPE Compliant <span className="text-xs font-medium text-slate-400">(Optional)</span></label>
             </div>
             <Pagination
               currentPage={breakdownPage}

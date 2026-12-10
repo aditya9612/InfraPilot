@@ -27,6 +27,7 @@ export interface DailyEntry {
   today_progress: number;
   remarks: string;
   created_by: number;
+  created_by_name?: string;
   created_at: string;
   photos?: string[];
   planned_today_quantity?: number;

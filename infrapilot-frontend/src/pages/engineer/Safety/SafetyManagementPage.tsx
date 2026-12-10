@@ -421,7 +421,8 @@ const SafetyManagementPage = () => {
         const fieldErrors: Record<string, boolean> = {};
         if (!formData.project_id) { missingFields.push('Project'); fieldErrors['project_id'] = true; }
         if (!formData.date) { missingFields.push('Date'); fieldErrors['date'] = true; }
-        if (!formData.ppe_compliance) { missingFields.push('PPE Compliance Checked'); fieldErrors['ppe_compliance'] = true; }
+        else if (formData.date > new Date().toISOString().split("T")[0]) { missingFields.push('Date cannot be in the future'); fieldErrors['date'] = true; }
+        if (!formData.safety_checklist_status) { missingFields.push('Checklist Status'); fieldErrors['safety_checklist_status'] = true; }
 
         if (missingFields.length > 0) {
             const msg = `Please fill the following mandatory field${missingFields.length > 1 ? 's' : ''}: ${missingFields.join(', ')}`;
@@ -528,7 +529,8 @@ const SafetyManagementPage = () => {
         const fieldErrors: Record<string, boolean> = {};
         if (!formData.project_id) { missingFields.push('Project'); fieldErrors['project_id'] = true; }
         if (!formData.date) { missingFields.push('Date'); fieldErrors['date'] = true; }
-        if (!formData.ppe_compliance) { missingFields.push('PPE Compliance Checked'); fieldErrors['ppe_compliance'] = true; }
+        else if (formData.date > new Date().toISOString().split("T")[0]) { missingFields.push('Date cannot be in the future'); fieldErrors['date'] = true; }
+        if (!formData.safety_checklist_status) { missingFields.push('Checklist Status'); fieldErrors['safety_checklist_status'] = true; }
 
         if (missingFields.length > 0) {
             const msg = `Please fill the following mandatory field${missingFields.length > 1 ? 's' : ''}: ${missingFields.join(', ')}`;
@@ -1051,12 +1053,16 @@ const SafetyManagementPage = () => {
                                 <input
                                     name="date"
                                     type="date"
+                                    required
+                                    max={new Date().toISOString().split("T")[0]}
                                     value={formData.date}
                                     onChange={handleInputChange}
                                     className={`${inputClasses}${formFieldErrors['date'] ? ' border-red-400 ring-1 ring-red-400' : ''}`}
                                 />
                                 {formFieldErrors['date'] && (
-                                    <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>
+                                    <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">
+                                        {formData.date > new Date().toISOString().split("T")[0] ? "Future dates are not allowed" : "Required"}
+                                    </p>
                                 )}
                             </div>
                             <div className="font-inter">
@@ -1086,14 +1092,19 @@ const SafetyManagementPage = () => {
                                 <label className={labelClasses}>Safety Checklist Status <span className="text-red-600">*</span></label>
                                 <select
                                     name="safety_checklist_status"
+                                    required
                                     value={formData.safety_checklist_status}
                                     onChange={handleInputChange}
-                                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
+                                    className={`w-full px-4 py-2.5 bg-white border ${formFieldErrors['safety_checklist_status'] ? 'border-red-400 ring-1 ring-red-400' : 'border-slate-200'} rounded-xl text-sm font-medium text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer`}
                                 >
+                                    <option value="">Select status</option>
                                     <option value="pending">Pending</option>
                                     <option value="completed">Completed</option>
                                     <option value="failed">Failed</option>
                                 </select>
+                                {formFieldErrors['safety_checklist_status'] && (
+                                    <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>
+                                )}
                             </div>
                             <div className="font-inter">
                                 <label className={labelClasses}>Violation Type (Optional)</label>
@@ -1146,26 +1157,20 @@ const SafetyManagementPage = () => {
                                 />
                             </div>
 
-                            <div className={`font-inter flex flex-col justify-center p-3 rounded-xl border transition-all ${formFieldErrors['ppe_compliance'] ? 'border-red-400 bg-red-50' : 'border-slate-100 bg-slate-50/50'}`}>
+                            <div className="font-inter flex flex-col justify-center p-3 rounded-xl border border-slate-100 bg-slate-50/50">
                                 <div className="flex items-center gap-3">
                                     <input
                                         type="checkbox"
                                         name="ppe_compliance"
                                         id="ppe_compliance"
-                                        checked={formData.ppe_compliance}
+                                        checked={formData.ppe_compliance ?? true}
                                         onChange={handleInputChange}
-                                        className={`w-4 h-4 text-primary rounded focus:ring-primary cursor-pointer ${formFieldErrors['ppe_compliance'] ? 'border-red-400' : 'border-slate-300'}`}
+                                        className="w-4 h-4 text-primary rounded focus:ring-primary cursor-pointer border-slate-300"
                                     />
                                     <label htmlFor="ppe_compliance" className="text-sm font-bold text-slate-700 cursor-pointer">
-                                        PPE Compliance Checked <span className="text-red-600">*</span>
+                                        PPE Compliance Checked <span className="text-xs font-medium text-slate-400">(Optional)</span>
                                     </label>
                                 </div>
-                                {formFieldErrors['ppe_compliance'] && (
-                                    <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-0.5 ml-7">Required</p>
-                                )}
-                                {!formFieldErrors['ppe_compliance'] && !formData.ppe_compliance && (
-                                    <p className="text-[10px] text-red-500 font-semibold ml-7">Please check PPE compliance before submitting.</p>
-                                )}
                             </div>
                         </div>
                     </div>

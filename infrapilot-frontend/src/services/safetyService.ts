@@ -33,7 +33,7 @@ export interface CreateIncidentRequest {
     action_taken: string;
     responsible_person: string;
     safety_checklist_status: string;
-    ppe_compliance: boolean;
+    ppe_compliance?: boolean;
 }
 
 export type UpdateIncidentRequest = CreateIncidentRequest;
