@@ -937,11 +937,14 @@ const InventoryPage = () => {
     setSupplierApiErrors({});
     try {
       const payload = {
-        supplier_name: data.name,
-        contact_person: data.contactPerson,
-        phone_email: data.phone || data.email ? `${data.phone || ""} ${data.email || ""}`.trim() : "",
-        gst_number: data.gst,
-        address: data.address,
+        supplier_name: data.supplier_name ?? data.name,
+        contact_person: data.contact_person ?? data.contactPerson ?? null,
+        phone_email:
+          data.phone_email ??
+          (data.phone || data.email ? `${data.phone || ""} ${data.email || ""}`.trim() : null),
+        gst_number: data.gst_number ?? data.gst ?? null,
+        address: data.address ?? null,
+        material_master_ids: Array.isArray(data.material_master_ids) ? data.material_master_ids : [],
       };
       if (selectedSupplier) {
         const updated = await materialService.updateSupplier(selectedSupplier.id, payload);
@@ -963,7 +966,7 @@ const InventoryPage = () => {
         const fieldErrors: Record<string, string> = {};
         detail.forEach((err: any) => {
           const field = err?.loc?.[err.loc.length - 1];
-          if (field === "gst_number") fieldErrors.gst = err.msg || "Invalid GST number format";
+          if (field === "gst_number") fieldErrors.gst_number = err.msg || "Invalid GST number format";
           else if (field) fieldErrors[field] = err.msg;
         });
         if (Object.keys(fieldErrors).length > 0) {
@@ -1386,7 +1389,7 @@ const InventoryPage = () => {
                 }}
                 className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all"
               >
-                + Add Material
+                Add Material
               </button>
             )}
           </div>
@@ -1477,14 +1480,14 @@ const InventoryPage = () => {
                       onClick={() => setIsCreatePOModalOpen(true)}
                       className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-700 flex items-center gap-1.5"
                     >
-                      <ShoppingCart className="w-4 h-4" /> + PO
+                      <ShoppingCart className="w-4 h-4" /> PO
                     </button>
                     <button
                       onClick={() => setIsBulkCreatePOModalOpen(true)}
                       className="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5 shadow-sm"
                       title="Create one atomic PO per supplier across multiple suppliers"
                     >
-                      <Layers className="w-4 h-4" /> + Bulk PO
+                      <Layers className="w-4 h-4" /> Bulk PO
                     </button>
                   </>
                 )}
@@ -1496,7 +1499,7 @@ const InventoryPage = () => {
                     }}
                     className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 flex items-center gap-1.5"
                   >
-                    <PackagePlus className="w-4 h-4" /> + Inward
+                    <PackagePlus className="w-4 h-4" /> Inward
                   </button>
                 )}
                 {perms.canCreateOutward && (
@@ -1504,7 +1507,7 @@ const InventoryPage = () => {
                     onClick={() => setIsCreateOutwardOpen(true)}
                     className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 hover:bg-amber-700 flex items-center gap-1.5"
                   >
-                    <ArrowUpRight className="w-4 h-4" /> + Outward
+                    <ArrowUpRight className="w-4 h-4" /> Outward
                   </button>
                 )}
                 <button
@@ -2672,7 +2675,7 @@ const InventoryPage = () => {
                         {filteredInwards.length === 0 && (
                           <tr>
                             <td colSpan={6} className="py-12 text-center text-slate-400 font-bold">
-                              No inward receipts recorded yet. Click "+ Inward" or receive against a PO.
+                              No inward receipts recorded yet. Click "Inward" or receive against a PO.
                             </td>
                           </tr>
                         )}
@@ -2836,7 +2839,7 @@ const InventoryPage = () => {
                         {filteredOutwards.length === 0 && (
                           <tr>
                             <td colSpan={7} className="py-12 text-center text-slate-400 font-bold">
-                              No outward material issues recorded yet. Click "+ Outward" to issue stock.
+                              No outward material issues recorded yet. Click "Outward" to issue stock.
                             </td>
                           </tr>
                         )}
@@ -3131,6 +3134,7 @@ const InventoryPage = () => {
         onSubmit={handleSupplierSubmit}
         initialData={selectedSupplier}
         apiErrors={supplierApiErrors}
+        masterMaterials={masterMaterials}
       />
       <AddMaterialModal
         isOpen={isMaterialFormOpen}
@@ -3253,7 +3257,12 @@ const InventoryPage = () => {
         inventory={inventory}
         masterMaterials={masterMaterials}
       />
-      <ViewSupplierModal isOpen={isViewSupplierModalOpen} onClose={() => { setViewSupplierModalOpen(false); setSelectedViewSupplier(null); }} supplier={selectedViewSupplier} />
+      <ViewSupplierModal
+        isOpen={isViewSupplierModalOpen}
+        onClose={() => { setViewSupplierModalOpen(false); setSelectedViewSupplier(null); }}
+        supplier={selectedViewSupplier}
+        masterMaterials={masterMaterials}
+      />
       <ConfirmModal
         isOpen={isDeleteModalOpen}
         onClose={() => {

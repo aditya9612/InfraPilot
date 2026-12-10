@@ -172,17 +172,17 @@ const WorkOrdersPage = () => {
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
             <div className="overflow-x-auto">
               <table className="w-full text-left whitespace-nowrap">
-                <thead className="bg-white text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
+                <thead className="bg-white text-slate-600 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
                   <tr>
-                    <th className="px-6 py-4 whitespace-nowrap">Work Order No.</th>
-                    <th className="px-6 py-4 whitespace-nowrap">Project</th>
-                    <th className="px-6 py-4 whitespace-nowrap">Work Description</th>
-                    <th className="px-6 py-4 whitespace-nowrap text-center">Total Quantity</th>
-                    <th className="px-6 py-4 whitespace-nowrap text-center">Completed Qty</th>
-                    <th className="px-6 py-4 whitespace-nowrap text-center">Rate</th>
-                    <th className="px-6 py-4 whitespace-nowrap text-center">Total Amount</th>
-                    <th className="px-6 py-4 whitespace-nowrap text-center">Status</th>
-                    <th className="px-6 py-4 whitespace-nowrap text-center"></th>
+                    <th className="px-6 py-4 whitespace-nowrap font-bold">Work Order No.</th>
+                    <th className="px-6 py-4 whitespace-nowrap font-bold">Project</th>
+                    <th className="px-6 py-4 whitespace-nowrap font-bold">Work Description</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Total Quantity</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Completed Qty</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Rate</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Total Amount</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Status</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -298,7 +298,7 @@ const WorkOrdersPage = () => {
           <div className="flex justify-end w-full">
             <button
               onClick={() => setIsViewModalOpen(false)}
-              className="px-6 py-2.5 bg-slate-800 text-white text-sm font-bold rounded-xl hover:bg-slate-700 transition-colors"
+              className="px-6 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-colors"
             >
               Close
             </button>

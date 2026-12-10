@@ -284,15 +284,74 @@ const parseSupplierPhoneAndEmail = (contactStr: string, explicitPhone?: string, 
 const mapSupplier = (s: any): Supplier => {
   const rawContact = s.phone_email || s.contact || "";
   const { phone, email } = parseSupplierPhoneAndEmail(rawContact, s.phone, s.email);
+  const materialMasterIds = Array.isArray(s.material_master_ids)
+    ? Array.from(
+        new Set<number>(
+          s.material_master_ids
+            .map((id: any) => Number(id))
+            .filter((id: number) => Number.isFinite(id) && id > 0)
+        )
+      )
+    : [];
   return {
     ...s,
     name: s.supplier_name || s.name || "",
+    supplier_name: s.supplier_name || s.name || "",
     contactPerson: s.contact_person || s.contactPerson || "N/A",
+    contact_person: s.contact_person ?? s.contactPerson ?? null,
     contact: rawContact,
+    phone_email: s.phone_email ?? (rawContact || null),
     phone,
     email,
     gst: s.gst_number || s.gst || "",
-    address: s.address || ""
+    gst_number: s.gst_number ?? s.gst ?? null,
+    address: s.address || "",
+    material_master_ids: materialMasterIds,
+  };
+};
+
+const buildSupplierPayload = (data: any) => {
+  const combinedPhoneEmail = [data.phone?.trim(), data.email?.trim()].filter(Boolean).join(" | ");
+  const supplierName = String(data.supplier_name ?? data.name ?? "").trim();
+
+  const rawContactPerson = data.contact_person ?? data.contactPerson;
+  const contactPerson =
+    rawContactPerson !== undefined && rawContactPerson !== null && String(rawContactPerson).trim() !== ""
+      ? String(rawContactPerson).trim()
+      : null;
+
+  const rawPhoneEmail = data.phone_email ?? (combinedPhoneEmail || data.contact);
+  const phoneEmail =
+    rawPhoneEmail !== undefined && rawPhoneEmail !== null && String(rawPhoneEmail).trim() !== ""
+      ? String(rawPhoneEmail).trim()
+      : null;
+
+  const rawGst = data.gst_number ?? data.gst;
+  const gstNumber =
+    rawGst !== undefined && rawGst !== null && String(rawGst).trim() !== ""
+      ? String(rawGst).trim().toUpperCase()
+      : null;
+
+  const rawAddress = data.address;
+  const address =
+    rawAddress !== undefined && rawAddress !== null && String(rawAddress).trim() !== ""
+      ? String(rawAddress).trim()
+      : null;
+
+  const rawMasterIds = Array.isArray(data.material_master_ids) ? data.material_master_ids : [];
+  const materialMasterIds = Array.from(
+    new Set<number>(
+      rawMasterIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
+    )
+  );
+
+  return {
+    supplier_name: supplierName,
+    contact_person: contactPerson,
+    phone_email: phoneEmail,
+    gst_number: gstNumber,
+    address,
+    material_master_ids: materialMasterIds,
   };
 };
 
@@ -809,14 +868,7 @@ export const materialService = {
   },
 
   async createSupplier(data: any): Promise<Supplier> {
-    const combinedPhoneEmail = [data.phone?.trim(), data.email?.trim()].filter(Boolean).join(" | ");
-    const payload = {
-      supplier_name: data.name || data.supplier_name,
-      contact_person: data.contactPerson || data.contact_person || undefined,
-      phone_email: combinedPhoneEmail || data.contact || data.phone_email || undefined,
-      gst_number: data.gst || data.gst_number || undefined,
-      address: data.address || undefined
-    };
+    const payload = buildSupplierPayload(data);
     const response = await api.post<Supplier>("/materials/suppliers", payload);
     return mapSupplier(response.data);
   },
@@ -836,14 +888,7 @@ export const materialService = {
   },
 
   async updateSupplier(id: number, data: any): Promise<Supplier> {
-    const combinedPhoneEmail = [data.phone?.trim(), data.email?.trim()].filter(Boolean).join(" | ");
-    const payload = {
-      supplier_name: data.name || data.supplier_name,
-      contact_person: data.contactPerson || data.contact_person || undefined,
-      phone_email: combinedPhoneEmail || data.contact || data.phone_email || undefined,
-      gst_number: data.gst || data.gst_number || undefined,
-      address: data.address || undefined
-    };
+    const payload = buildSupplierPayload(data);
     const response = await api.put<any>(`/materials/suppliers/${id}`, payload);
     return mapSupplier(response.data);
   },
@@ -876,7 +921,6 @@ export const materialService = {
    * Create Purchase Order with multi-item support matching PurchaseOrderCreate schema
    */
   async createPurchaseOrder(data: POCreate): Promise<PurchaseOrder> {
-    const companyId = await resolveCompanyId(data.company_id);
     const isCompanyWide = Boolean(data.is_company_wide ?? (data.po_type === 'COMMON' || !data.project_id));
 
     const rawItems = (data.items && data.items.length > 0)
@@ -884,37 +928,51 @@ export const materialService = {
       : [
         {
           material_id: data.material_id,
-          material_name: (data as any).material_name || 'Material',
-          ordered_qty: data.quantity,
+          ...(data as any).material_name ? { material_name: (data as any).material_name } : {},
+          quantity: data.quantity,
           rate: data.rate,
-          unit: (data as any).unit || 'Units',
+          ...(data as any).unit ? { unit: (data as any).unit } : {},
         },
       ];
 
-    const itemsPayload = rawItems.map((it: any) => ({
-      material_master_id: it.material_master_id ? Number(it.material_master_id) : null,
-      material_id: it.material_id ? Number(it.material_id) : null,
-      material_name: it.material_name || 'Material',
-      quantity: Number(it.ordered_qty || it.quantity || 1),
-      rate: Number(it.rate || 0),
-      unit: it.unit || 'Units',
-    }));
+    const itemsPayload = rawItems.map((it: any) => {
+      const qty = Number(it.quantity ?? it.ordered_qty ?? 1);
+      const rate = Number(it.rate ?? 0);
+      if (it.material_master_id && Number(it.material_master_id) > 0) {
+        return {
+          material_master_id: Number(it.material_master_id),
+          quantity: qty,
+          rate,
+        };
+      }
+      return {
+        material_master_id: null,
+        material_id: it.material_id ? Number(it.material_id) : null,
+        ...(it.material_name ? { material_name: it.material_name } : {}),
+        quantity: qty,
+        rate,
+        ...(it.unit ? { unit: it.unit } : {}),
+      };
+    });
 
-    const payload = {
-      company_id: companyId,
+    const payload: Record<string, any> = {
       supplier_id: Number(data.supplier_id),
       project_id: isCompanyWide ? null : Number(data.project_id),
       is_company_wide: isCompanyWide,
-      boq_item_id: data.boq_item_id ? Number(data.boq_item_id) : null,
-      site_request_id: data.site_request_id ? Number(data.site_request_id) : null,
-      ...(data.po_number?.trim() ? { po_number: data.po_number.trim() } : {}),
-      overrun_reason: data.overrun_reason?.trim() || null,
+      boq_item_id: !isCompanyWide && data.boq_item_id ? Number(data.boq_item_id) : null,
+      site_request_id: !isCompanyWide && data.site_request_id ? Number(data.site_request_id) : null,
+      po_number: data.po_number?.trim() ? data.po_number.trim() : null,
+      overrun_reason: data.overrun_reason?.trim() ? data.overrun_reason.trim() : null,
       items: itemsPayload,
     };
 
+    if (data.company_id && Number(data.company_id) > 0) {
+      payload.company_id = Number(data.company_id);
+    }
+
     const response = await api.post<any>('/purchase-orders/create', payload);
     return mapNewPOToPurchaseOrder(
-      preserveRequestedPOMaterialNames(response.data, rawItems, rawItems[0]?.material_name)
+      preserveRequestedPOMaterialNames(response.data, rawItems, (rawItems[0] as any)?.material_name)
     );
   },
 

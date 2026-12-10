@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from "react";
 import Modal from "../common/Modal";
 import type { DailyEntry } from "../../types/workProgress";
+import { formatApiError } from "../../utils/apiError";
 
 interface EditDailyEntryModalProps {
   isOpen: boolean;
@@ -48,11 +49,9 @@ const EditDailyEntryModal = ({ isOpen, onClose, onSubmit, entry }: EditDailyEntr
       setErrors({});
     } catch (err: any) {
       console.error(err);
-      const detail = err?.response?.data?.detail || err?.response?.data?.message || err?.message;
-      if (detail && typeof detail === 'string') {
-        if (detail.toLowerCase().includes('progress') || detail.toLowerCase().includes('quantity') || detail.toLowerCase().includes('exceeds')) {
-          setErrors(prev => ({ ...prev, today_progress: detail }));
-        }
+      const msg = formatApiError(err, "");
+      if (msg && (msg.toLowerCase().includes('progress') || msg.toLowerCase().includes('quantity') || msg.toLowerCase().includes('exceeds'))) {
+        setErrors(prev => ({ ...prev, today_progress: msg }));
       }
     } finally {
       setIsSubmitting(false);

@@ -13,14 +13,15 @@ interface ActivityDetailModalProps {
 }
 
 const statusBadge: Record<string, string> = {
-  "On Track": "bg-emerald-100 text-emerald-600",
-  "ON_TRACK": "bg-emerald-100 text-emerald-600",
-  "Delay": "bg-red-100 text-red-600",
-  "DELAY": "bg-red-100 text-red-600",
-  "Completed": "bg-emerald-100 text-emerald-700",
-  "COMPLETED": "bg-emerald-100 text-emerald-700",
-  "Not Started": "bg-slate-100 text-slate-500",
-  "NOT_STARTED": "bg-slate-100 text-slate-500"
+  "On Track": "bg-blue-50 text-blue-700 border-blue-200",
+  "ON_TRACK": "bg-blue-50 text-blue-700 border-blue-200",
+  "ON TRACK": "bg-blue-50 text-blue-700 border-blue-200",
+  "Delay": "bg-rose-50 text-rose-700 border-rose-200",
+  "DELAY": "bg-rose-50 text-rose-700 border-rose-200",
+  "Completed": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "COMPLETED": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "Not Started": "bg-slate-100 text-slate-600 border-slate-200",
+  "NOT_STARTED": "bg-slate-100 text-slate-600 border-slate-200"
 };
 
 const ActivityDetailModal = ({ isOpen, onClose, activity, onEdit: _onEdit }: ActivityDetailModalProps) => {

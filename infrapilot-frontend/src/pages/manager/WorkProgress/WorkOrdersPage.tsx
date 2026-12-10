@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Navbar from "../../../components/common/Navbar";
 import PageTransition from "../../../components/common/PageTransition";
 import ConfirmModal from "../../../components/common/ConfirmModal";
 import Pagination from "../../../components/common/Pagination";
 import toast from "react-hot-toast";
-import { Plus, Edit2, Trash2, Eye } from "lucide-react";
+import { Plus, Edit2, Trash2, Eye, Search } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { workOrderService, type WorkOrder } from "../../../services/workOrderService";
 import { projectService } from "../../../services/projectService";
@@ -37,7 +37,20 @@ const WorkOrdersPage = () => {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
-  const paginatedWorkOrders = workOrders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const filteredWorkOrders = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return workOrders.filter((order) => {
+      const matchesStatus = statusFilter === "ALL" ||
+        (order.status || "").replace(/_/g, " ").toUpperCase() === statusFilter;
+      const matchesSearch = !query ||
+        order.work_order_number?.toLowerCase().includes(query) ||
+        order.work_description?.toLowerCase().includes(query);
+      return matchesStatus && matchesSearch;
+    });
+  }, [workOrders, searchQuery, statusFilter]);
+  const paginatedWorkOrders = filteredWorkOrders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const [selectedOrder, setSelectedOrder] = useState<WorkOrder | null>(null);
   const [formData, setFormData] = useState<any>({
@@ -439,24 +452,54 @@ const WorkOrdersPage = () => {
             </button>
           </div>
 
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative w-full sm:max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search by Work Order Name or description..."
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all placeholder:text-slate-400"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter work orders by status"
+              className="w-full sm:w-48 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:border-blue-500 transition-all font-medium text-slate-600"
+            >
+              <option value="ALL">All Status</option>
+              <option value="IN PROGRESS">In Progress</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="ASSIGNED">Assigned</option>
+            </select>
+          </div>
+
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left font-inter">
                 <thead>
-                  <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
-                    <th className="px-4 py-3 whitespace-nowrap">Work Order No.</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Project</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Contractor</th>
-                    <th className="px-4 py-3 min-w-[200px]">Work Description</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Total Quantity</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Completed Qty</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Rate</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Total Amount</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Start Date</th>
-                    <th className="px-4 py-3 whitespace-nowrap">End Date</th>
-                    <th className="px-4 py-3 whitespace-nowrap">BOQ</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Status</th>
-                    <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
+                  <tr className="bg-slate-50/50 text-slate-600 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Work Order No.</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Project</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Contractor</th>
+                    <th className="px-4 py-3 min-w-[200px] font-bold">Work Description</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Total Quantity</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Completed Qty</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Rate</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Total Amount</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Start Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">End Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">BOQ</th>
+                    <th className="px-4 py-3 whitespace-nowrap font-bold">Status</th>
+                    <th className="px-4 py-3 whitespace-nowrap text-right font-bold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -464,9 +507,11 @@ const WorkOrdersPage = () => {
                     <tr>
                       <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">Loading work orders...</td>
                     </tr>
-                  ) : workOrders.length === 0 ? (
+                  ) : filteredWorkOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">No work orders found. Create one to get started.</td>
+                      <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">
+                        {workOrders.length === 0 ? "No work orders found. Create one to get started." : "No work orders match your search or status filter."}
+                      </td>
                     </tr>
                   ) : (
                     paginatedWorkOrders.map((order) => {
@@ -525,7 +570,7 @@ const WorkOrdersPage = () => {
             {!isLoading && (
               <Pagination
                 currentPage={Math.max(0, currentPage - 1)}
-                totalItems={workOrders.length}
+                totalItems={filteredWorkOrders.length}
                 pageSize={itemsPerPage}
                 onPageChange={(page) => setCurrentPage(page + 1)}
                 label="Work Orders"

@@ -2436,11 +2436,11 @@ const WorkUpdatesPage: React.FC = () => {
                         </div>
 
                         {/* Modal Footer - Clean Close Only */}
-                        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex items-center justify-end shrink-0">
+                        <div className="p-4 sm:p-5 bg-white border-t border-slate-100 flex items-center justify-end shrink-0">
                             <button
                                 type="button"
                                 onClick={() => setSelectedHistoryItem(null)}
-                                className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm active:scale-98 cursor-pointer"
+                                className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-xl text-sm font-bold transition-all active:scale-98 cursor-pointer"
                             >
                                 Close
                             </button>

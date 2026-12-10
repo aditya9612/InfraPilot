@@ -15,6 +15,13 @@ import { materialService, type MaterialItem, type Supplier, type PurchaseOrder, 
 import { projectService } from "../../../services/projectService";
 import { masterService } from "../../../services/masterService";
 import { boqService } from "../../../services/boqService";
+import MaterialMasterMultiSelect from "../../../components/inventory/MaterialMasterMultiSelect";
+import {
+    extractSupplierFormValues,
+    toSupplierRequestBody,
+    validateSupplierFormValues,
+    type SupplierFormValues,
+} from "../../../utils/supplierValidation";
 
 
 
@@ -128,7 +135,7 @@ const MaterialReceiptPage = () => {
     // Forms
     const [materialForm, setMaterialForm] = useState<Partial<MaterialItem & { material_master_id?: number }>>({ category: "Construction", unit: "Bags" });
     const [purchaseForm, setPurchaseForm] = useState<any>({ quantity: undefined, rate: undefined, amount_paid: undefined, project_id: 1, supplier_id: 0, boq_item_id: undefined, issue_type: "SYSTEM" as IssueType });
-    const [supplierForm, setSupplierForm] = useState<Partial<Supplier>>({});
+    const [supplierForm, setSupplierForm] = useState<SupplierFormValues>(() => extractSupplierFormValues(null));
     const [poForm, setPoForm] = useState<Partial<PurchaseOrder>>({});
 
     // Fetch Methods
@@ -384,77 +391,48 @@ const MaterialReceiptPage = () => {
         finally { setIsSubmitting(false); }
     };
 
+    const openSupplierModal = (sup: Supplier | null) => {
+        setSelectedSupplier(sup);
+        setFieldErrors({});
+        setFormNotification(null);
+        setSupplierForm(extractSupplierFormValues(sup));
+        setIsSupplierModalOpen(true);
+        if (sup?.id) {
+            materialService.getSupplier(sup.id)
+                .then((fresh) => {
+                    if (!fresh) return;
+                    setSupplierForm((prev) => ({
+                        ...prev,
+                        material_master_ids:
+                            Array.isArray(fresh.material_master_ids) && fresh.material_master_ids.length > 0
+                                ? fresh.material_master_ids
+                                : prev.material_master_ids,
+                    }));
+                })
+                .catch(() => {});
+        }
+    };
+
     const handleSupplierSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setFormNotification(null);
         setFieldErrors({});
 
-        const missingFields: string[] = [];
-        const errors: Record<string, string> = {};
-
-        if (!supplierForm.name?.trim()) {
-            missingFields.push("Supplier Name");
-            errors["Supplier Name"] = "REQUIRED";
-        }
-        if (!supplierForm.contactPerson?.trim()) {
-            missingFields.push("Contact Person");
-            errors["Contact Person"] = "REQUIRED";
-        }
-        if (!supplierForm.contact?.trim()) {
-            missingFields.push("Phone / Email");
-            errors["Phone / Email"] = "REQUIRED";
-        }
-        if (!supplierForm.gst?.trim()) {
-            missingFields.push("GST Number");
-            errors["GST Number"] = "REQUIRED";
-        }
-
-        if (missingFields.length > 0) {
+        const errors = validateSupplierFormValues(supplierForm);
+        const errorKeys = Object.keys(errors);
+        if (errorKeys.length > 0) {
             setFieldErrors(errors);
             setFormNotification({
                 type: 'error',
-                message: 'Please fill all mandatory fields.',
-                fields: missingFields
+                message: Object.values(errors).join('; '),
+                fields: errorKeys,
             });
-            return;
-        }
-
-        // Front-end validations
-        const nameRegex = /^[a-zA-Z\s]+$/;
-        if (!nameRegex.test(supplierForm.name || "")) {
-            setFieldErrors({ "Supplier Name": "Only letters and spaces allowed" });
-            setFormNotification({ type: 'error', message: 'Supplier name must contain only letters and spaces.', fields: ["Supplier Name"] });
-            return;
-        }
-        if (!nameRegex.test(supplierForm.contactPerson || "")) {
-            setFieldErrors({ "Contact Person": "Only letters and spaces allowed" });
-            setFormNotification({ type: 'error', message: 'Contact person must contain only letters and spaces.', fields: ["Contact Person"] });
-            return;
-        }
-        const contactVal = supplierForm.contact?.trim() || "";
-        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactVal);
-        const isPhone = /^\+?[0-9]{10,15}$/.test(contactVal);
-        if (!isEmail && !isPhone) {
-            setFieldErrors({ "Phone / Email": "Enter valid phone (10-15 digits) or email" });
-            setFormNotification({ type: 'error', message: 'Please enter a valid phone number (10-15 digits) or a valid email address.', fields: ["Phone / Email"] });
-            return;
-        }
-        const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}[Z]{1}[0-9A-Z]{1}$/;
-        if (!gstRegex.test(supplierForm.gst || "")) {
-            setFieldErrors({ "GST Number": "Invalid GST format (e.g. 27ABCDE1234F1Z5)" });
-            setFormNotification({ type: 'error', message: 'Invalid GST Number format. e.g. 27ABCDE1234F1Z5', fields: ["GST Number"] });
             return;
         }
 
         setIsSubmitting(true);
         try {
-            const payload = {
-                name: supplierForm.name,
-                contactPerson: supplierForm.contactPerson,
-                contact: supplierForm.contact,
-                gst: supplierForm.gst,
-                address: supplierForm.address || ""
-            };
+            const payload = toSupplierRequestBody(supplierForm);
 
             if (selectedSupplier) {
                 await materialService.updateSupplier(selectedSupplier.id, payload);
@@ -621,7 +599,7 @@ const MaterialReceiptPage = () => {
                         </button>
                     )}
                     {activeTab === "Suppliers" && (
-                        <button onClick={() => { setSelectedSupplier(null); setSupplierForm({}); setIsSupplierModalOpen(true); }} className="flex items-center gap-2 px-6 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-95">
+                        <button onClick={() => openSupplierModal(null)} className="flex items-center gap-2 px-6 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-95">
                             Add Supplier
                         </button>
                     )}
@@ -860,7 +838,7 @@ const MaterialReceiptPage = () => {
                                                                         setIsViewSupplierOpen(true);
                                                                     } catch (e) { toast.error("Failed to load supplier details"); }
                                                                 }} className="p-1.5 text-slate-500 hover:text-primary rounded-lg" title="View Supplier"><Eye className="w-4 h-4" /></button>
-                                                                <button onClick={() => { setSelectedSupplier(s); setSupplierForm(s); setIsSupplierModalOpen(true); }} className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg"><Edit2 className="w-4 h-4" /></button>
+                                                                <button onClick={() => openSupplierModal(s)} className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg"><Edit2 className="w-4 h-4" /></button>
                                                                 <button onClick={() => { setDeleteTarget({ type: 'supplier', id: s.id }); setIsDeleteModalOpen(true); }} className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                                                             </div>
                                                         </td>
@@ -1081,7 +1059,7 @@ const MaterialReceiptPage = () => {
             </Modal>
 
             {/* Modal G & H: Add/Edit Supplier */}
-            <Modal isOpen={isSupplierModalOpen} onClose={() => { setIsSupplierModalOpen(false); setFieldErrors({}); setFormNotification(null); }} title={selectedSupplier ? "Edit Supplier" : "Add Supplier"} maxWidth="max-w-2xl" footer={<><button type="button" onClick={() => { setIsSupplierModalOpen(false); setFieldErrors({}); setFormNotification(null); }} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button><button form="supplier-form" type="submit" disabled={isSubmitting} className="px-8 py-2.5 bg-emerald-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all flex items-center gap-2 active:scale-95">{isSubmitting ? "Saving..." : (selectedSupplier ? "Edit Supplier" : "Save Supplier")}</button></>}>
+            <Modal isOpen={isSupplierModalOpen} onClose={() => { setIsSupplierModalOpen(false); setFieldErrors({}); setFormNotification(null); }} title={selectedSupplier ? "Edit Supplier" : "Create Supplier"} maxWidth="max-w-2xl" footer={<><button type="button" onClick={() => { setIsSupplierModalOpen(false); setFieldErrors({}); setFormNotification(null); }} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button><button form="supplier-form" type="submit" disabled={isSubmitting} className="px-8 py-2.5 bg-emerald-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all flex items-center gap-2 active:scale-95">{isSubmitting ? "Saving..." : (selectedSupplier ? "Save Changes" : "Save Supplier")}</button></>}>
 
                 <form id="supplier-form" noValidate onSubmit={handleSupplierSubmit} className="space-y-6">
                     {/* Inline Validation Error Banner */}
@@ -1092,7 +1070,7 @@ const MaterialReceiptPage = () => {
                             </svg>
                             <div className="flex-1 min-w-0">
                                 <p className="text-sm font-bold text-red-600">{formNotification.fields && formNotification.fields.length > 0 ? "Validation Error" : "Error"}</p>
-                                <p className="text-xs text-red-500 mt-0.5">{formNotification.fields && formNotification.fields.length > 0 ? `Mandatory fields required: ${formNotification.fields.join(', ')}` : formNotification.message}</p>
+                                <p className="text-xs text-red-500 mt-0.5">{formNotification.message}</p>
                             </div>
                             <button type="button" onClick={() => setFormNotification(null)} className="text-red-300 hover:text-red-500 text-base leading-none">×</button>
                         </div>
@@ -1100,81 +1078,95 @@ const MaterialReceiptPage = () => {
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
                         <h3 className="text-sm font-bold text-slate-800 mb-4 border-b border-slate-50 pb-2">Supplier Details</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* 1. supplier_name */}
                             <div>
                                 <label className={labelClasses}>Supplier Name <span className="text-rose-500">*</span></label>
-                                <input 
-                                    required 
+                                <input
+                                    required
+                                    maxLength={255}
                                     placeholder="Enter supplier name"
-                                    value={supplierForm.name || ""} 
+                                    value={supplierForm.supplier_name}
                                     onChange={e => {
-                                        setSupplierForm({ ...supplierForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '') });
-                                        if (fieldErrors["Supplier Name"]) setFieldErrors(prev => { const n = { ...prev }; delete n["Supplier Name"]; return n; });
-                                    }} 
-                                    className={`${inputClasses} ${fieldErrors["Supplier Name"] || formNotification?.fields?.includes("Supplier Name") ? "!border-rose-500 !bg-rose-50" : ""}`} 
+                                        setSupplierForm({ ...supplierForm, supplier_name: e.target.value });
+                                        if (fieldErrors.supplier_name) setFieldErrors(prev => { const n = { ...prev }; delete n.supplier_name; return n; });
+                                    }}
+                                    className={`${inputClasses} ${fieldErrors.supplier_name ? "!border-rose-500 !bg-rose-50" : ""}`}
                                 />
-                                {(fieldErrors["Supplier Name"] || formNotification?.fields?.includes("Supplier Name")) && (
-                                    <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">{fieldErrors["Supplier Name"] || "REQUIRED"}</p>
+                                {fieldErrors.supplier_name && (
+                                    <p className="text-[10px] font-bold text-rose-500 mt-1">{fieldErrors.supplier_name}</p>
                                 )}
                             </div>
+                            {/* 2. contact_person */}
                             <div>
-                                <label className={labelClasses}>Contact Person <span className="text-rose-500">*</span></label>
-                                <input 
-                                    required 
+                                <label className={labelClasses}>Contact Person</label>
+                                <input
+                                    maxLength={255}
                                     placeholder="Enter contact person name"
-                                    value={supplierForm.contactPerson || ""} 
+                                    value={supplierForm.contact_person}
                                     onChange={e => {
-                                        setSupplierForm({ ...supplierForm, contactPerson: e.target.value.replace(/[^a-zA-Z\s]/g, '') });
-                                        if (fieldErrors["Contact Person"]) setFieldErrors(prev => { const n = { ...prev }; delete n["Contact Person"]; return n; });
-                                    }} 
-                                    className={`${inputClasses} ${fieldErrors["Contact Person"] || formNotification?.fields?.includes("Contact Person") ? "!border-rose-500 !bg-rose-50" : ""}`} 
+                                        setSupplierForm({ ...supplierForm, contact_person: e.target.value.replace(/[^a-zA-Z\s.]/g, '') });
+                                        if (fieldErrors.contact_person) setFieldErrors(prev => { const n = { ...prev }; delete n.contact_person; return n; });
+                                    }}
+                                    className={`${inputClasses} ${fieldErrors.contact_person ? "!border-rose-500 !bg-rose-50" : ""}`}
                                 />
-                                {(fieldErrors["Contact Person"] || formNotification?.fields?.includes("Contact Person")) && (
-                                    <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">{fieldErrors["Contact Person"] || "REQUIRED"}</p>
+                                {fieldErrors.contact_person && (
+                                    <p className="text-[10px] font-bold text-rose-500 mt-1">{fieldErrors.contact_person}</p>
                                 )}
                             </div>
+                            {/* 3. phone_email */}
                             <div>
-                                <label className={labelClasses}>Phone / Email <span className="text-rose-500">*</span></label>
-                                <input 
-                                    required 
-                                    type="text" 
-                                    placeholder="Enter phone number or email"
-                                    pattern="^(\+?[0-9]{10,15}|[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})$" 
-                                    title="Please enter a valid phone number (10-15 digits) or a valid email address." 
-                                    value={supplierForm.contact || ""} 
+                                <label className={labelClasses}>Phone / Email</label>
+                                <input
+                                    type="text"
+                                    maxLength={100}
+                                    placeholder="e.g. 9876543210 | supplier@domain.com"
+                                    value={supplierForm.phone_email}
                                     onChange={e => {
-                                        setSupplierForm({ ...supplierForm, contact: e.target.value });
-                                        if (fieldErrors["Phone / Email"]) setFieldErrors(prev => { const n = { ...prev }; delete n["Phone / Email"]; return n; });
-                                    }} 
-                                    className={`${inputClasses} text-slate-900 font-semibold placeholder:text-slate-400 ${fieldErrors["Phone / Email"] || formNotification?.fields?.includes("Phone / Email") ? "!border-rose-500 !bg-rose-50" : ""}`} 
+                                        setSupplierForm({ ...supplierForm, phone_email: e.target.value });
+                                        if (fieldErrors.phone_email) setFieldErrors(prev => { const n = { ...prev }; delete n.phone_email; return n; });
+                                    }}
+                                    className={`${inputClasses} text-slate-900 font-semibold placeholder:text-slate-400 ${fieldErrors.phone_email ? "!border-rose-500 !bg-rose-50" : ""}`}
                                 />
-                                {(fieldErrors["Phone / Email"] || formNotification?.fields?.includes("Phone / Email")) && (
-                                    <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">{fieldErrors["Phone / Email"] || "REQUIRED"}</p>
+                                {fieldErrors.phone_email && (
+                                    <p className="text-[10px] font-bold text-rose-500 mt-1">{fieldErrors.phone_email}</p>
                                 )}
                             </div>
+                            {/* 4. gst_number */}
                             <div>
-                                <label className={labelClasses}>GST Number <span className="text-rose-500">*</span></label>
-                                <input 
-                                    required 
-                                    placeholder="Enter GST number (e.g. 27ABCDE1234F1Z5)"
-                                    value={supplierForm.gst || ""} 
+                                <label className={labelClasses}>GST Number</label>
+                                <input
+                                    maxLength={20}
+                                    placeholder="e.g. 27ABCDE1234F1Z5"
+                                    value={supplierForm.gst_number}
                                     onChange={e => {
-                                        setSupplierForm({ ...supplierForm, gst: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) });
-                                        if (fieldErrors["GST Number"]) setFieldErrors(prev => { const n = { ...prev }; delete n["GST Number"]; return n; });
-                                    }} 
-                                    className={`${inputClasses} ${fieldErrors["GST Number"] || formNotification?.fields?.includes("GST Number") ? "!border-rose-500 !bg-rose-50" : ""}`} 
+                                        setSupplierForm({ ...supplierForm, gst_number: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20) });
+                                        if (fieldErrors.gst_number) setFieldErrors(prev => { const n = { ...prev }; delete n.gst_number; return n; });
+                                    }}
+                                    className={`${inputClasses} ${fieldErrors.gst_number ? "!border-rose-500 !bg-rose-50" : ""}`}
                                 />
-                                {(fieldErrors["GST Number"] || formNotification?.fields?.includes("GST Number")) && (
-                                    <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">{fieldErrors["GST Number"] || "REQUIRED"}</p>
+                                {fieldErrors.gst_number && (
+                                    <p className="text-[10px] font-bold text-rose-500 mt-1">{fieldErrors.gst_number}</p>
                                 )}
                             </div>
+                            {/* 5. address */}
                             <div className="md:col-span-2">
                                 <label className={labelClasses}>Address</label>
-                                <textarea 
+                                <textarea
+                                    maxLength={255}
                                     placeholder="Enter supplier address (optional)"
-                                    value={supplierForm.address || ""} 
-                                    onChange={e => setSupplierForm({ ...supplierForm, address: e.target.value })} 
-                                    className={inputClasses} 
-                                    rows={3} 
+                                    value={supplierForm.address}
+                                    onChange={e => setSupplierForm({ ...supplierForm, address: e.target.value })}
+                                    className={inputClasses}
+                                    rows={2}
+                                />
+                            </div>
+                            {/* 6. material_master_ids */}
+                            <div className="md:col-span-2">
+                                <label className={labelClasses}>Material Masters</label>
+                                <MaterialMasterMultiSelect
+                                    masterMaterials={masterMaterials}
+                                    selectedIds={supplierForm.material_master_ids}
+                                    onChange={(nextIds) => setSupplierForm({ ...supplierForm, material_master_ids: nextIds })}
                                 />
                             </div>
                         </div>
@@ -1200,6 +1192,27 @@ const MaterialReceiptPage = () => {
                                 <div><p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Phone / Email</p><p className="font-bold text-slate-700">{selectedSupplier.contact || '-'}</p></div>
                                 <div><p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Address</p><p className="font-bold text-slate-700">{selectedSupplier.address || '-'}</p></div>
                             </div>
+                        </div>
+
+                        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                            <h4 className="text-sm font-bold text-slate-800 border-b border-slate-50 pb-2 mb-3">
+                                Material Masters ({selectedSupplier.material_master_ids?.length || 0})
+                            </h4>
+                            {(!selectedSupplier.material_master_ids || selectedSupplier.material_master_ids.length === 0) ? (
+                                <p className="text-xs font-medium text-slate-400">No material masters assigned</p>
+                            ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {selectedSupplier.material_master_ids.map((id) => {
+                                        const mm = masterMaterials.find((m: any) => Number(m.id) === Number(id));
+                                        const label = mm?.title || mm?.name || mm?.material_name || `Master #${id}`;
+                                        return (
+                                            <span key={id} className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700">
+                                                {label}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
 

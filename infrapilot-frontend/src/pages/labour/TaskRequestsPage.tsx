@@ -975,15 +975,15 @@ const TaskRequestsPage: React.FC = () => {
                                     <div className="hidden md:block overflow-x-auto">
                                         <table className="w-full text-left border-collapse min-w-[850px]">
                                             <thead>
-                                                <tr className="bg-slate-50/50 border-b border-slate-100">
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Title</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Description</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Category</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Priority</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Attachment</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Date Submitted</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Status</th>
-                                                    <th className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Action</th>
+                                                <tr className="bg-slate-100 border-b border-slate-200">
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Title</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Description</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Category</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Priority</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Attachment</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Date Submitted</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">Status</th>
+                                                    <th className="px-5 py-4 text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap text-right">Action</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-50">

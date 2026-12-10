@@ -87,7 +87,7 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
   }, [isOpen, activity?.project_id]);
 
   useEffect(() => {
-    if (activity) {
+    if (isOpen && activity) {
       setFormData({
         boq_item_id: activity.boq_item_id || undefined,
         work_order_id: activity.work_order_id || undefined,
@@ -96,17 +96,19 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
         engineer_id: activity.engineer_id || undefined,
         location: activity.location || ""
       });
+      setErrors({});
     }
-  }, [activity]);
+  }, [isOpen, activity]);
 
   const validate = () => {
     const errs: Record<string, string> = {};
 
-    if (!formData.start_date) errs.start_date = "Start date is required";
-    if (!formData.end_date) errs.end_date = "End date is required";
+    if (!formData.boq_item_id) errs.boq_item_id = "BOQ Item is required";
+    if (!formData.start_date) errs.start_date = "Mobilization Date is required";
+    if (!formData.end_date) errs.end_date = "Estimated Completion is required";
 
     if (formData.start_date && formData.end_date && new Date(formData.start_date) > new Date(formData.end_date)) {
-      errs.end_date = "End date cannot be before start date";
+      errs.end_date = "Estimated Completion cannot be before Mobilization Date";
     }
 
     setErrors(errs);
@@ -151,7 +153,7 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
   const labelClasses = "block text-sm font-semibold text-slate-700 mb-1.5 ml-1 font-inter";
   const inputClasses = (error?: string) => `
     w-full px-4 py-2.5 bg-white border 
-    ${error ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} 
+    ${error ? 'border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} 
     rounded-xl text-sm font-bold outline-none transition-all placeholder:text-slate-300 font-inter
   `;
 
@@ -178,7 +180,7 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Modify Activity Registry" footer={modalFooter} maxWidth="max-w-2xl">
-      <form id="edit-activity-form" onSubmit={handleSubmit} className="space-y-6">
+      <form id="edit-activity-form" noValidate onSubmit={handleSubmit} className="space-y-6">
         
         {/* Core Identity Section */}
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
@@ -189,9 +191,8 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
             <div className="min-w-0">
               <label className={labelClasses}>BOQ Item <span className="text-rose-500">*</span></label>
               <select
-                required
                 name="boq_item_id"
-                className={inputClasses()}
+                className={inputClasses(errors.boq_item_id)}
                 value={formData.boq_item_id || ""}
                 onChange={handleChange}
               >
@@ -202,6 +203,7 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
                   </option>
                 ))}
               </select>
+              {errors.boq_item_id && <p className="mt-1 text-xs text-rose-600 font-semibold ml-1 font-inter">{errors.boq_item_id}</p>}
             </div>
             <div className="min-w-0">
               <label className={labelClasses}>Work Order</label>
@@ -280,18 +282,18 @@ const EditActivityModal = ({ isOpen, onClose, onSubmit, activity }: EditActivity
             <div>
               <label className={labelClasses}>Mobilization Date <span className="text-rose-500">*</span></label>
               <input
-                required type="date" name="start_date" className={inputClasses(errors.start_date)}
+                type="date" name="start_date" className={inputClasses(errors.start_date)}
                 value={formData.start_date} onChange={handleChange}
               />
-              {errors.start_date && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.start_date}</p>}
+              {errors.start_date && <p className="mt-1 text-xs text-rose-600 font-semibold ml-1 font-inter">{errors.start_date}</p>}
             </div>
             <div>
               <label className={labelClasses}>Estimated Completion <span className="text-rose-500">*</span></label>
               <input
-                required type="date" name="end_date" className={inputClasses(errors.end_date)}
+                type="date" name="end_date" className={inputClasses(errors.end_date)}
                 value={formData.end_date} onChange={handleChange}
               />
-              {errors.end_date && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.end_date}</p>}
+              {errors.end_date && <p className="mt-1 text-xs text-rose-600 font-semibold ml-1 font-inter">{errors.end_date}</p>}
             </div>
           </div>
         </div>

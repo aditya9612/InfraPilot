@@ -18,24 +18,32 @@ export type ValuationMethod = 'WAC' | 'FIFO' | 'LPR';
 export interface Supplier {
   id: number;
   name: string;
+  supplier_name?: string;
   contact: string;
   contactPerson?: string;
+  contact_person?: string | null;
   phone?: string;
   email?: string;
-  phone_email?: string;
+  phone_email?: string | null;
   gst?: string;
-  address?: string;
+  gst_number?: string | null;
+  address?: string | null;
+  material_master_ids?: number[];
 }
 
 export interface SupplierCreate {
-  name: string;
-  contact: string;
+  supplier_name: string;
+  contact_person?: string | null;
+  phone_email?: string | null;
+  gst_number?: string | null;
+  address?: string | null;
+  material_master_ids?: number[] | null;
+  name?: string;
+  contact?: string;
   contactPerson?: string;
   phone?: string;
   email?: string;
-  phone_email?: string;
   gst?: string;
-  address?: string;
 }
 
 // Full material object — returned by ALL material APIs
@@ -175,24 +183,35 @@ export interface PurchaseOrder {
   created_at?: string;
 }
 
+export interface POCreateItem {
+  material_master_id?: number | null;
+  material_id?: number | null;
+  material_name?: string | null;
+  unit?: string | null;
+  quantity?: number;
+  ordered_qty?: number;
+  rate: number;
+  line_total?: number;
+}
+
 export interface POCreate {
   company_id?: number;
   po_type?: POType;
   is_company_wide?: boolean;
-  po_number?: string;
+  po_number?: string | null;
   supplier_id: number;
   project_id: number | null;
-  material_id: number;
+  material_id?: number;
   boq_item_id?: number | null;
   site_request_id?: number | null;
-  quantity: number;
-  rate: number;
+  quantity?: number;
+  rate?: number;
   delivery_date?: string;
   payment_terms?: string;
   notes?: string;
   overrun_reason?: string | null;
   status?: POStatus;
-  items?: Omit<POLineItem, 'id' | 'received_qty' | 'pending_balance_qty'>[];
+  items?: Array<POCreateItem | Omit<POLineItem, 'id' | 'received_qty' | 'pending_balance_qty'>>;
 }
 
 export interface BulkPOItemPayload {

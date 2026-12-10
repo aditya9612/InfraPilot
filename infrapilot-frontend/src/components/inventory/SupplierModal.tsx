@@ -1,11 +1,21 @@
 import { useState, useEffect } from "react";
+import { masterService } from "../../services/masterService";
+import { materialService } from "../../services/materialService";
+import MaterialMasterMultiSelect from "./MaterialMasterMultiSelect";
+import {
+  extractSupplierFormValues,
+  toSupplierRequestBody,
+  validateSupplierFormValues,
+  type SupplierFormValues,
+} from "../../utils/supplierValidation";
 
 interface SupplierModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  onSubmit: (data: any) => void | Promise<void>;
   initialData?: any | null;
   apiErrors?: Record<string, string>;
+  masterMaterials?: any[];
 }
 
 export default function SupplierModal({
@@ -14,16 +24,12 @@ export default function SupplierModal({
   onSubmit,
   initialData,
   apiErrors,
+  masterMaterials = [],
 }: SupplierModalProps) {
-  const [formData, setFormData] = useState({
-    name: "",
-    contactPerson: "",
-    phone: "",
-    email: "",
-    gst: "",
-    address: "",
-  });
-
+  const [formData, setFormData] = useState<SupplierFormValues>(() => extractSupplierFormValues(null));
+  const [localMasters, setLocalMasters] = useState<any[]>([]);
+  const [loadingMasters, setLoadingMasters] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const handleClose = () => {
@@ -32,37 +38,54 @@ export default function SupplierModal({
   };
 
   useEffect(() => {
+    if (!isOpen) return;
     setErrors({});
-    if (initialData) {
-      const contactStr = initialData.contact || initialData.phone_email || "";
-      const emailMatch = contactStr.match(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/);
-      const email = initialData.email || emailMatch?.[0] || (contactStr.includes("@") ? contactStr : "");
-      const withoutEmail = contactStr.replace(/[^\s@|,;]+@[^\s@|,;]+\.[^\s@|,;]+/g, " ").trim();
-      const phone = initialData.phone || withoutEmail.match(/\d{10,15}/)?.[0] || (!contactStr.includes("@") ? contactStr.replace(/\D/g, "").slice(0, 10) : "");
-      setFormData({
-        name: initialData.name || "",
-        contactPerson: initialData.contactPerson || "",
-        phone: phone || "",
-        email: email || "",
-        gst: initialData.gst || "",
-        address: initialData.address || "",
-      });
-    } else {
-      setFormData({
-        name: "",
-        contactPerson: "",
-        phone: "",
-        email: "",
-        gst: "",
-        address: "",
-      });
+    setFormData(extractSupplierFormValues(initialData));
+
+    let active = true;
+    if (masterMaterials.length === 0) {
+      setLoadingMasters(true);
+      masterService
+        .getEntities("materials")
+        .then((res: any) => {
+          const list = Array.isArray(res) ? res : res?.items || res?.data || [];
+          if (active) setLocalMasters(list);
+        })
+        .catch(() => {
+          if (active) setLocalMasters([]);
+        })
+        .finally(() => {
+          if (active) setLoadingMasters(false);
+        });
     }
-  }, [initialData, isOpen]);
+
+    if (initialData?.id) {
+      materialService
+        .getSupplier(Number(initialData.id))
+        .then((fresh) => {
+          if (!active || !fresh) return;
+          setFormData((prev) => ({
+            ...prev,
+            material_master_ids:
+              Array.isArray(fresh.material_master_ids) && fresh.material_master_ids.length > 0
+                ? fresh.material_master_ids
+                : prev.material_master_ids,
+          }));
+        })
+        .catch(() => {
+          // Keep initialData values
+        });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [initialData, isOpen, masterMaterials.length]);
 
   // Merge backend errors into form errors
   useEffect(() => {
     if (apiErrors && Object.keys(apiErrors).length > 0) {
-      setErrors(prev => ({ ...prev, ...apiErrors }));
+      setErrors((prev) => ({ ...prev, ...apiErrors }));
     }
   }, [apiErrors]);
 
@@ -79,65 +102,41 @@ export default function SupplierModal({
 
   if (!isOpen) return null;
 
+  const effectiveMasters = masterMaterials.length > 0 ? masterMaterials : localMasters;
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
     let { name, value } = e.target;
-    if (name === "contactPerson") {
-      value = value.replace(/[^a-zA-Z\s]/g, "");
-    } else if (name === "phone") {
-      value = value.replace(/\D/g, "").slice(0, 10);
-    } else if (name === "gst") {
-      value = value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15);
+    if (name === "contact_person") {
+      value = value.replace(/[^a-zA-Z\s.]/g, "");
+    } else if (name === "gst_number") {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
     }
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newErrors: Record<string, string> = {};
-
-    if (!formData.name.trim()) newErrors.name = "Supplier name is required.";
-    if (!formData.contactPerson.trim()) newErrors.contactPerson = "Contact person is required.";
-
-    const phoneVal = formData.phone.trim();
-    const emailVal = formData.email.trim();
-
-    if (!phoneVal) {
-      newErrors.phone = "Phone number is required.";
-    } else if (!/^\d{10}$/.test(phoneVal)) {
-      newErrors.phone = "Enter a valid 10-digit phone number.";
-    }
-    if (!emailVal) {
-      newErrors.email = "Email ID is required.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-      newErrors.email = "Enter a valid email address.";
-    }
-
-    if (!formData.gst.trim()) newErrors.gst = "GST Number is required.";
-    else if (formData.gst.length !== 15) newErrors.gst = "GST Number must be 15 characters.";
-
-    if (!formData.address.trim()) newErrors.address = "Office Address is required.";
-
+    const newErrors = validateSupplierFormValues(formData);
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
     }
 
     setErrors({});
-    const combinedContact = [phoneVal, emailVal].filter(Boolean).join(" | ");
-    onSubmit({
-      ...formData,
-      contact: combinedContact,
-      phone: phoneVal,
-      email: emailVal,
-    });
+    setSubmitting(true);
+    try {
+      await onSubmit(toSupplierRequestBody(formData));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity font-inter">
-      <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-100 flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-100 flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-100 bg-white shrink-0">
           <div className="flex items-center gap-3">
@@ -148,7 +147,7 @@ export default function SupplierModal({
             </div>
             <div>
               <h2 className="text-xl font-bold text-gray-800 tracking-tight">
-                {initialData ? "Edit Supplier" : "Register New Supplier"}
+                {initialData ? "Edit Supplier" : "Create Supplier"}
               </h2>
               <p className="text-xs font-medium text-gray-500 uppercase tracking-widest mt-0.5">
                 Supplier Database Management
@@ -156,6 +155,7 @@ export default function SupplierModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={handleClose}
             className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-xl transition-colors"
           >
@@ -175,126 +175,135 @@ export default function SupplierModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 custom-scrollbar">
+        <form noValidate onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 custom-scrollbar">
           <div>
             <div className="flex items-center gap-2 mb-4">
               <div className="w-1 h-6 bg-primary rounded-full"></div>
-              <h3 className="font-semibold text-gray-700">Business Identity & Contact</h3>
+              <h3 className="font-semibold text-gray-700">Supplier Information</h3>
             </div>
 
+            {/* Request Body Fields in Exact Sequence */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* 1. supplier_name */}
               <div className="space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Supplier / Agency Name <span className="text-rose-500">*</span>
+                  Supplier Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  name="name"
-                  value={formData.name}
+                  name="supplier_name"
+                  maxLength={255}
+                  value={formData.supplier_name}
                   onChange={handleChange}
-                  placeholder="e.g. Ultra Tech Agency"
-                  className={`w-full px-4 py-2 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.name
+                  placeholder="e.g. UltraTech Agency"
+                  className={`w-full px-4 py-2.5 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.supplier_name
                     ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
                     : "border-slate-300 focus:ring-primary/10 focus:border-primary"
                     }`}
                 />
-                {errors.name && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.name}</p>}
+                {errors.supplier_name && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.supplier_name}</p>}
               </div>
+
+              {/* 2. contact_person */}
               <div className="space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Contact Person <span className="text-rose-500">*</span>
+                  Contact Person
                 </label>
                 <input
                   type="text"
-                  name="contactPerson"
-                  value={formData.contactPerson}
+                  name="contact_person"
+                  maxLength={255}
+                  value={formData.contact_person}
                   onChange={handleChange}
                   placeholder="e.g. Rahul Sharma"
-                  className={`w-full px-4 py-2 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.contactPerson
+                  className={`w-full px-4 py-2.5 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.contact_person
                     ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
                     : "border-slate-300 focus:ring-primary/10 focus:border-primary"
                     }`}
                 />
-                {errors.contactPerson && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.contactPerson}</p>}
+                {errors.contact_person && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.contact_person}</p>}
               </div>
 
+              {/* 3. phone_email */}
               <div className="space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Phone Number <span className="text-rose-500">*</span>
+                  Phone / Email
                 </label>
                 <input
                   type="text"
-                  name="phone"
-                  value={formData.phone}
+                  name="phone_email"
+                  maxLength={100}
+                  value={formData.phone_email}
                   onChange={handleChange}
-                  placeholder="10-digit mobile number"
-                  maxLength={10}
-                  className={`w-full px-4 py-2 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.phone
+                  placeholder="e.g. 9876543210 | supplier@domain.com"
+                  className={`w-full px-4 py-2.5 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.phone_email
                     ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
                     : "border-slate-300 focus:ring-primary/10 focus:border-primary"
                     }`}
                 />
-                {errors.phone && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.phone}</p>}
+                {errors.phone_email && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.phone_email}</p>}
               </div>
 
+              {/* 4. gst_number */}
               <div className="space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Email ID <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="e.g. supplier@domain.com"
-                  className={`w-full px-4 py-2 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.email
-                    ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
-                    : "border-slate-300 focus:ring-primary/10 focus:border-primary"
-                    }`}
-                />
-                {errors.email && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.email}</p>}
-              </div>
-
-              <div className="md:col-span-2 space-y-1">
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  GST Number <span className="text-rose-500">*</span>
+                  GST Number
                 </label>
                 <input
                   type="text"
-                  name="gst"
-                  value={formData.gst}
+                  name="gst_number"
+                  maxLength={20}
+                  value={formData.gst_number}
                   onChange={handleChange}
-                  className={`w-full px-4 py-2 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none uppercase text-slate-900 font-semibold placeholder:text-slate-400 ${errors.gst
-                    ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
-                    : "border-slate-300 focus:ring-primary/10 focus:border-primary"
-                    }`}
-                  maxLength={15}
                   placeholder="e.g. 27AAAAA0000A1Z5"
+                  className={`w-full px-4 py-2.5 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none uppercase text-slate-900 font-semibold placeholder:text-slate-400 ${errors.gst_number
+                    ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
+                    : "border-slate-300 focus:ring-primary/10 focus:border-primary"
+                    }`}
                 />
-                {!errors.gst && (
-                  <p className="text-[10px] text-slate-500 font-medium ml-1 mt-1">
-                    Format: 2 numbers, 5 alphabets, 4 numbers, 1 alphabet, 1 number, 1 alphabet, 1 number
-                  </p>
-                )}
-                {errors.gst && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.gst}</p>}
+                {errors.gst_number && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.gst_number}</p>}
               </div>
 
+              {/* 5. address */}
               <div className="md:col-span-2 space-y-1">
                 <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  Office Address <span className="text-rose-500">*</span>
+                  Address
                 </label>
                 <textarea
                   name="address"
+                  maxLength={255}
                   value={formData.address}
                   onChange={handleChange}
                   placeholder="Enter full office or registered address"
                   rows={2}
-                  className={`w-full px-4 py-2 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none resize-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.address
+                  className={`w-full px-4 py-2.5 bg-white border rounded-xl focus:ring-4 transition-all text-sm outline-none resize-none text-slate-900 font-semibold placeholder:text-slate-400 ${errors.address
                     ? "border-rose-300 focus:ring-rose-500/10 focus:border-rose-500"
                     : "border-slate-300 focus:ring-primary/10 focus:border-primary"
                     }`}
                 />
                 {errors.address && <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.address}</p>}
+              </div>
+
+              {/* 6. material_master_ids */}
+              <div className="md:col-span-2 space-y-1">
+                <label className="block text-sm font-semibold text-slate-700 mb-1">
+                  Material Masters
+                </label>
+                <MaterialMasterMultiSelect
+                  masterMaterials={effectiveMasters}
+                  selectedIds={formData.material_master_ids}
+                  loading={loadingMasters}
+                  error={errors.material_master_ids}
+                  onChange={(nextIds) => {
+                    setFormData((prev) => ({ ...prev, material_master_ids: nextIds }));
+                    if (errors.material_master_ids) {
+                      setErrors((prev) => ({ ...prev, material_master_ids: "" }));
+                    }
+                  }}
+                />
+                {errors.material_master_ids && (
+                  <p className="text-[11px] text-rose-500 font-medium ml-1 mt-1">{errors.material_master_ids}</p>
+                )}
               </div>
             </div>
           </div>
@@ -309,9 +318,10 @@ export default function SupplierModal({
             </button>
             <button
               type="submit"
-              className="flex-1 px-8 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center justify-center gap-2 active:scale-95"
+              disabled={submitting}
+              className="flex-1 px-8 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 disabled:opacity-50 transition-all flex items-center justify-center gap-2 active:scale-95"
             >
-              {initialData ? "Save Changes" : "Register Supplier"}
+              {submitting ? "Saving..." : initialData ? "Save Changes" : "Create Supplier"}
             </button>
           </div>
         </form>

@@ -16,11 +16,13 @@ import { workProgressService } from "../../../services/workProgressService";
 import { projectService } from "../../../services/projectService";
 import type { ActivityItem, DailyEntry } from "../../../types/workProgress";
 import { useProject } from "../../../context/ProjectContext";
+import { formatApiError } from "../../../utils/apiError";
 
 
 // Modular Components
 import LogProgressModal from "../../../components/WorkProgress/LogProgressModal";
 import EditDailyEntryModal from "../../../components/WorkProgress/EditDailyEntryModal";
+import { CustomSelect } from "../../../components/common/CustomDropdown";
 
 
 
@@ -365,8 +367,7 @@ const DailyProgressEntryPage = () => {
       if (activeTab === 'today') loadTodayProgress();
       else loadAllEntries();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.message || "Failed to log progress";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to log progress"));
     }
   };
 
@@ -379,8 +380,7 @@ const DailyProgressEntryPage = () => {
       if (activeTab === 'today') loadTodayProgress();
       else loadAllEntries();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.message || err?.message || "Failed to update daily entry";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to update daily entry"));
       throw err;
     }
   };
@@ -583,7 +583,7 @@ const DailyProgressEntryPage = () => {
             }}
             className={`bg-white rounded-xl p-5 shadow-sm border border-slate-100 transition-all cursor-pointer hover:shadow-md hover:border-primary/20 hover:scale-[1.02] active:scale-95 group ${activeStatFilter === c.label ? "ring-2 ring-primary/20" : ""}`}
           >
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 group-hover:text-primary transition-colors font-inter">
+            <p className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 group-hover:text-primary transition-colors font-inter">
               {c.label}
             </p>
             <p className={`text-2xl font-bold font-inter ${c.colorClass}`}>{c.count}</p>
@@ -611,11 +611,24 @@ const DailyProgressEntryPage = () => {
               Log and track daily execution activities on site.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="h-[42px] flex items-center gap-2.5 bg-white border border-slate-200 rounded-xl px-3.5 shadow-sm font-inter shrink-0">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Project:</span>
+              <select
+                value={projectId || ""}
+                onChange={(e) => setSelectedProjectId(Number(e.target.value) || null)}
+                className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer uppercase tracking-wider font-inter min-w-[140px] max-w-[240px] truncate"
+              >
+                {projectsList.length > 1 && <option value="">ALL ASSIGNED PROJECTS</option>}
+                {projectsList.map(p => (
+                  <option key={p.id || p.project_id} value={p.id || p.project_id}>{p.name || p.project_name}</option>
+                ))}
+              </select>
+            </div>
             {activeTab === 'all' && (
               <button
                 onClick={() => setIsLogModalOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95"
+                className="h-[42px] flex items-center gap-2 px-4 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95"
               >
                 Add Daily Progress
               </button>
@@ -668,7 +681,7 @@ const DailyProgressEntryPage = () => {
 
                 {/* 1. Search Box */}
                 <div className="relative flex-1 min-w-[220px] max-w-md font-inter">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-inter">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-inter">
                     <Search className="w-4 h-4" />
                   </span>
                   <input
@@ -676,7 +689,7 @@ const DailyProgressEntryPage = () => {
                     placeholder="Search by activity ref or BOQ identity..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-11 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
+                    className="w-full h-[42px] pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
                   />
                 </div>
 
@@ -684,57 +697,51 @@ const DailyProgressEntryPage = () => {
                 <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
                   {/* 2. Date Filter */}
                   {activeTab === 'all' && (
-                    <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
+                    <div className="h-[42px] flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3.5 shadow-sm font-inter shrink-0">
                       <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
                       <input
                         type="date"
                         value={filterDate}
                         onChange={(e) => setFilterDate(e.target.value)}
-                        className="bg-transparent text-[10px] font-bold uppercase tracking-widest text-slate-600 outline-none cursor-pointer font-inter w-[95px]"
+                        className="bg-transparent text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer font-inter w-[115px]"
                       />
                     </div>
                   )}
 
-                  {/* 3. Project Filter */}
-                  <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Project:</span>
-                    <select
-                      value={projectId || ""}
-                      onChange={(e) => setSelectedProjectId(Number(e.target.value) || null)}
-                      className="bg-transparent text-[10px] font-bold text-slate-700 outline-none cursor-pointer uppercase tracking-widest font-inter max-w-[160px] truncate"
-                    >
-                      {projectsList.length > 1 && <option value="">ALL ASSIGNED PROJECTS</option>}
-                      {projectsList.map(p => (
-                        <option key={p.id || p.project_id} value={p.id || p.project_id}>{p.name || p.project_name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* 4. All Activity Filter */}
+                  {/* 3. All Activity Filter */}
                   {(activeTab === 'all' || activeTab === 'history') && (
-                    <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Activity:</span>
-                      <select
-                        value={selectedActivityId}
-                        onChange={(e) => setSelectedActivityId(e.target.value)}
-                        className="bg-transparent text-[10px] font-bold uppercase tracking-widest text-slate-700 outline-none cursor-pointer font-inter max-w-[160px] truncate"
-                      >
-                        <option value="all">ALL ACTIVITIES</option>
-                        {activitiesList.map(a => (
-                          <option key={a.id} value={a.id}>{a.activity_name}</option>
-                        ))}
-                      </select>
+                    <div className="flex items-center gap-2 font-inter shrink-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Activity:</span>
+                      <div className="w-[210px]">
+                        <CustomSelect
+                          value={selectedActivityId}
+                          onChange={(val) => setSelectedActivityId(val ? String(val) : "all")}
+                          options={[
+                            { id: "all", label: "ALL ACTIVITIES" },
+                            ...activitiesList.map(a => ({
+                              id: String(a.id),
+                              label: a.activity_name,
+                            })),
+                          ]}
+                          placeholder="ALL ACTIVITIES"
+                          searchable={false}
+                          placement="bottom"
+                          maxHeight="max-h-44"
+                          portal
+                          triggerClassName="!h-[42px] !py-0 !px-3.5 !text-xs !font-bold !text-slate-700 !rounded-xl"
+                        />
+                      </div>
                     </div>
                   )}
 
-                  {/* 5. Status Filter */}
+                  {/* 4. Status Filter */}
                   {activeTab === 'all' && (
-                    <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Status:</span>
+                    <div className="h-[42px] flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3.5 shadow-sm font-inter shrink-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Status:</span>
                       <select
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
-                        className="bg-transparent text-[10px] font-bold uppercase tracking-widest text-slate-700 outline-none cursor-pointer font-inter max-w-[130px] truncate"
+                        className="bg-transparent text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer font-inter max-w-[130px] truncate"
                       >
                         <option value="all">ALL STATUS</option>
                         <option value="ON_TRACK">ON TRACK</option>
@@ -822,13 +829,13 @@ const DailyProgressEntryPage = () => {
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                     <table className="w-full text-left font-inter min-w-[1200px]">
                       <thead>
-                        <tr className="bg-white text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-100 font-inter">
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">ACTIVITY</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">DATE</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">PROGRESS ADDED</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">REMARKS</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">LOGGED AT</th>
-                          {activeTab === 'all' && <th className="px-6 py-4 font-inter whitespace-nowrap text-right">ACTIONS</th>}
+                        <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200 font-inter">
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">ACTIVITY</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">DATE</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">PROGRESS ADDED</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">REMARKS</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">LOGGED AT</th>
+                          {activeTab === 'all' && <th className="px-6 py-4 font-bold font-inter whitespace-nowrap text-right">ACTIONS</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter bg-white">
@@ -906,12 +913,12 @@ const DailyProgressEntryPage = () => {
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                     <table className="w-full text-left font-inter min-w-[1200px]">
                       <thead>
-                        <tr className="bg-slate-50/50 text-slate-500 text-xs font-bold uppercase tracking-wider border-b border-slate-50 font-inter">
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Date & Time</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Activity</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Progress Added</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Total Completed</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Remaining Quantity</th>
+                        <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200 font-inter">
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Date & Time</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Activity</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Progress Added</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Total Completed</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Remaining Quantity</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter">
@@ -968,14 +975,14 @@ const DailyProgressEntryPage = () => {
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                     <table className="w-full text-left font-inter min-w-[1500px]">
                       <thead>
-                        <tr className="bg-slate-50/50 text-slate-500 text-xs font-bold uppercase tracking-wider border-b border-slate-50 font-inter">
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Activity</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Status</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Progress (%)</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Completed / Planned</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Remaining</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">Start Date</th>
-                          <th className="px-6 py-4 font-inter whitespace-nowrap">End Date</th>
+                        <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200 font-inter">
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Activity</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Status</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Progress (%)</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Completed / Planned</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Remaining</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">Start Date</th>
+                          <th className="px-6 py-4 font-bold font-inter whitespace-nowrap">End Date</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter">

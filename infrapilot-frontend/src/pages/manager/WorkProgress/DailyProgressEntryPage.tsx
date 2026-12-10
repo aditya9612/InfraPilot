@@ -24,16 +24,19 @@ import LogProgressModal from "../../../components/WorkProgress/LogProgressModal"
 import EditDailyEntryModal from "../../../components/WorkProgress/EditDailyEntryModal";
 import ConfirmModal from "../../../components/common/ConfirmModal";
 import ProjectSelector from "../../../components/common/ProjectSelector";
-
+import { CustomSelect } from "../../../components/common/CustomDropdown";
+import { formatApiError } from "../../../utils/apiError";
 
 const statusBadge: Record<string, string> = {
-  "On Track": "bg-emerald-50 text-emerald-600 border-emerald-100 shadow-emerald-50",
-  "ON_TRACK": "bg-emerald-50 text-emerald-600 border-emerald-100 shadow-emerald-50",
-  "ON TRACK": "bg-emerald-50 text-emerald-600 border-emerald-100 shadow-emerald-50",
-  "Delay": "bg-rose-50 text-rose-600 border-rose-100 shadow-rose-50",
-  "Completed": "bg-emerald-50 text-emerald-600 border-emerald-100 shadow-emerald-50",
-  "COMPLETED": "bg-emerald-50 text-emerald-600 border-emerald-100 shadow-emerald-50",
-  "Not Started": "bg-slate-50 text-slate-500 border-slate-100 shadow-slate-50"
+  "On Track": "bg-blue-50 text-blue-700 border-blue-200 shadow-blue-50",
+  "ON_TRACK": "bg-blue-50 text-blue-700 border-blue-200 shadow-blue-50",
+  "ON TRACK": "bg-blue-50 text-blue-700 border-blue-200 shadow-blue-50",
+  "Delay": "bg-rose-50 text-rose-700 border-rose-200 shadow-rose-50",
+  "DELAY": "bg-rose-50 text-rose-700 border-rose-200 shadow-rose-50",
+  "Completed": "bg-emerald-50 text-emerald-700 border-emerald-200 shadow-emerald-50",
+  "COMPLETED": "bg-emerald-50 text-emerald-700 border-emerald-200 shadow-emerald-50",
+  "Not Started": "bg-slate-100 text-slate-600 border-slate-200 shadow-slate-50",
+  "NOT_STARTED": "bg-slate-100 text-slate-600 border-slate-200 shadow-slate-50"
 };
 
 const DailyProgressEntryPage = () => {
@@ -387,7 +390,7 @@ const DailyProgressEntryPage = () => {
       if (activeTab === 'today') loadTodayProgress();
       else loadAllEntries();
     } catch (err) {
-      toast.error((err as any)?.response?.data?.detail || "Failed to log progress");
+      toast.error(formatApiError(err, "Failed to log progress"));
     }
   };
 
@@ -400,8 +403,7 @@ const DailyProgressEntryPage = () => {
       if (activeTab === 'today') loadTodayProgress();
       else loadAllEntries();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.message || err?.message || "Failed to update daily entry";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to update daily entry"));
       throw err;
     }
   };
@@ -720,18 +722,18 @@ const DailyProgressEntryPage = () => {
                     placeholder="Search by activity ref or BOQ identity..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
+                    className="w-full h-[42px] pl-11 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
                   />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0 font-inter">
                   {activeTab === 'delay' && (
-                    <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Status:</span>
+                    <div className="h-[42px] flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3.5 shadow-sm font-inter shrink-0">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Status:</span>
                       <select
                         value={delayStatusFilter}
                         onChange={(e) => setDelayStatusFilter(e.target.value)}
-                        className="bg-transparent text-[10px] font-bold uppercase tracking-widest text-slate-700 outline-none cursor-pointer font-inter"
+                        className="bg-transparent text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer font-inter"
                       >
                         <option value="all">ALL STATUSES</option>
                         <option value="DELAY">DELAY</option>
@@ -744,28 +746,37 @@ const DailyProgressEntryPage = () => {
                   {(activeTab === 'all' || activeTab === 'history') && (
                     <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0 font-inter">
                       {activeTab === 'all' && (
-                        <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
+                        <div className="h-[42px] flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3.5 shadow-sm font-inter shrink-0">
                           <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
                           <input
                             type="date"
                             value={filterDate}
                             onChange={(e) => setFilterDate(e.target.value)}
-                            className="bg-transparent text-[10px] font-bold uppercase tracking-widest text-slate-600 outline-none cursor-pointer font-inter w-[95px]"
+                            className="bg-transparent text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer font-inter w-[115px]"
                           />
                         </div>
                       )}
-                      <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm font-inter shrink-0">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Activity:</span>
-                        <select
-                          value={selectedActivityId}
-                          onChange={(e) => setSelectedActivityId(e.target.value)}
-                          className="bg-transparent text-[10px] font-bold uppercase tracking-widest text-slate-700 outline-none cursor-pointer font-inter max-w-[160px] truncate"
-                        >
-                          <option value="all">ALL ACTIVITIES</option>
-                          {activitiesList.map(a => (
-                            <option key={a.id} value={a.id}>{a.activity_name}</option>
-                          ))}
-                        </select>
+                      <div className="flex items-center gap-2 font-inter shrink-0">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Activity:</span>
+                        <div className="w-[210px]">
+                          <CustomSelect
+                            value={selectedActivityId}
+                            onChange={(val) => setSelectedActivityId(val ? String(val) : "all")}
+                            options={[
+                              { id: "all", label: "ALL ACTIVITIES" },
+                              ...activitiesList.map(a => ({
+                                id: String(a.id),
+                                label: a.activity_name,
+                              })),
+                            ]}
+                            placeholder="ALL ACTIVITIES"
+                            searchable={false}
+                            placement="bottom"
+                            maxHeight="max-h-44"
+                            portal
+                            triggerClassName="!h-[42px] !py-0 !px-3.5 !text-xs !font-bold !text-slate-700 !rounded-xl"
+                          />
+                        </div>
                       </div>
                     </div>
                   )}

@@ -122,7 +122,7 @@ const LogProgressModal = ({ isOpen, onClose, onSubmit, activity, activitiesList 
       <button
         form="log-progress-form"
         type="submit"
-        disabled={isSubmitting || !formData.activity_id}
+        disabled={isSubmitting}
         className={`px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 ${isSubmitting ? "opacity-70 cursor-not-allowed" : "active:scale-95"}`}
       >
         {isSubmitting ? "Saving..." : "Save daily progress"}
@@ -176,7 +176,7 @@ const LogProgressModal = ({ isOpen, onClose, onSubmit, activity, activitiesList 
         </div>
       )}
 
-      <form id="log-progress-form" onSubmit={handleSubmit} className="space-y-6 p-2 font-inter relative">
+      <form id="log-progress-form" noValidate onSubmit={handleSubmit} className="space-y-6 p-2 font-inter relative">
         {/* Inline Validation Error Banner */}
         {formNotification && formNotification.type === 'error' && (
           <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200">

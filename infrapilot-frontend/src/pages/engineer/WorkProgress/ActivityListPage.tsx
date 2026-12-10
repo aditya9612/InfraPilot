@@ -30,12 +30,27 @@ import AddActivityModal from "../../../components/WorkProgress/AddActivityModal"
 import EditActivityModal from "../../../components/WorkProgress/EditActivityModal";
 import ActivityDetailModal from "../../../components/WorkProgress/ActivityDetailModal";
 import LogProgressModal from "../../../components/WorkProgress/LogProgressModal";
+import { CustomSelect } from "../../../components/common/CustomDropdown";
+import { formatApiError } from "../../../utils/apiError";
 
 const statusBadge: Record<string, string> = {
-  "ON_TRACK": "bg-blue-100 text-blue-600",
-  "DELAY": "bg-red-100 text-red-600",
-  "COMPLETED": "bg-emerald-100 text-emerald-600",
-  "NOT_STARTED": "bg-slate-100 text-slate-500"
+  "ON_TRACK": "bg-blue-50 text-blue-700 border-blue-200",
+  "ON TRACK": "bg-blue-50 text-blue-700 border-blue-200",
+  "On Track": "bg-blue-50 text-blue-700 border-blue-200",
+  "DELAY": "bg-rose-50 text-rose-700 border-rose-200",
+  "Delay": "bg-rose-50 text-rose-700 border-rose-200",
+  "COMPLETED": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "Completed": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "NOT_STARTED": "bg-slate-100 text-slate-600 border-slate-200",
+  "Not Started": "bg-slate-100 text-slate-600 border-slate-200"
+};
+
+const getWorkOrderLabel = (w: any): string => {
+  const candidates = [w?.work_description, w?.title, w?.work_order_no, w?.work_order_number];
+  const valid = candidates.find(
+    (v) => typeof v === "string" && v.trim() !== "" && v.trim().toLowerCase() !== "null"
+  );
+  return valid ? valid.trim() : `WO #${w?.id ?? ""}`;
 };
 
 const ActivityListPage = () => {
@@ -73,8 +88,7 @@ const ActivityListPage = () => {
       doc.text(`Project : ${projName}`, 14, 30);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(`Project ID : ${projectId}`, 14, 36);
-      doc.text(`Generated On : ${genOn}`, 14, 42);
+      doc.text(`Generated On : ${genOn}`, 14, 36);
 
       const tableData = activities.map((a) => {
         const planned = Number(a.planned_quantity || 0);
@@ -97,7 +111,7 @@ const ActivityListPage = () => {
       });
 
       autoTable(doc, {
-        startY: 48,
+        startY: 42,
         head: [["Activity", "Planned", "Completed", "Remaining", "%", "Status"]],
         body: tableData,
         theme: "grid",
@@ -422,9 +436,7 @@ const ActivityListPage = () => {
     }
 
     const filtered = data.filter(a =>
-      (searchTerm === "" || a.activity_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (a.boq_code && String(a.boq_code).toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (a.location && a.location.toLowerCase().includes(searchTerm.toLowerCase()))) &&
+      (searchTerm.trim() === "" || (a.activity_name || "").toLowerCase().includes(searchTerm.trim().toLowerCase())) &&
       (filterStatus === "All Status" || a.status === filterStatus) &&
       (selectedWorkOrder === "" || a.work_order_id === Number(selectedWorkOrder))
     );
@@ -438,6 +450,21 @@ const ActivityListPage = () => {
 
   const paginatedActivities = filteredActivities.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
+  const handleRefresh = () => {
+    setSearchTerm("");
+    setSelectedWorkOrder("");
+    setFilterStatus("All Status");
+    setActiveStatFilter("All");
+    setCurrentPage(1);
+    const defaultProjectId =
+      projectsList.length > 0 ? Number(projectsList[0].id || projectsList[0].project_id) : 0;
+    if (defaultProjectId > 0 && Number(projectId) !== defaultProjectId) {
+      setSelectedProjectId(defaultProjectId);
+      return;
+    }
+    loadActivities();
+  };
+
   const handleAddSubmit = async (data: any) => {
     try {
       await workProgressService.createActivity(data);
@@ -445,8 +472,7 @@ const ActivityListPage = () => {
       setIsAddModalOpen(false);
       loadActivities();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.message || "Failed to create activity";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to create activity"));
     }
   };
 
@@ -462,8 +488,7 @@ const ActivityListPage = () => {
       } catch (_) { }
       loadActivities();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.message || "Failed to update activity";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to update activity"));
     }
   };
 
@@ -474,8 +499,7 @@ const ActivityListPage = () => {
       setIsLogModalOpen(false);
       loadActivities();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.message || "Failed to log progress";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to log progress"));
     }
   };
 
@@ -488,8 +512,7 @@ const ActivityListPage = () => {
       setIsDeleteModalOpen(false);
       loadActivities();
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.message || "Failed to delete activity";
-      toast.error(detail);
+      toast.error(formatApiError(err, "Failed to delete activity"));
     } finally {
       setIsSubmitting(false);
     }
@@ -524,11 +547,13 @@ const ActivityListPage = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={loadActivities}
-              className="p-2.5 text-slate-400 hover:text-primary hover:bg-white rounded-xl transition-all border border-slate-100 bg-white/50 shadow-sm active:scale-95"
-              title="Sync Ledger"
+              type="button"
+              onClick={handleRefresh}
+              className="flex items-center gap-2 px-3.5 py-2 text-slate-600 hover:text-primary hover:bg-white rounded-xl text-sm font-bold transition-all border border-slate-200 bg-white shadow-sm active:scale-95"
+              title="Reset filters & refresh activity list"
             >
-              <RotateCcw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+              <RotateCcw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
             <button
               onClick={handleExportPdf}
@@ -592,7 +617,7 @@ const ActivityListPage = () => {
               onClick={() => setActiveStatFilter(s.status as any)}
               className={`bg-white rounded-xl p-5 shadow-sm border border-slate-100 transition-all cursor-pointer hover:shadow-md hover:border-primary/20 hover:scale-[1.02] active:scale-95 group ${activeStatFilter === s.status ? "ring-2 ring-primary/20" : ""}`}
             >
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 group-hover:text-primary transition-colors">
+              <p className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 group-hover:text-primary transition-colors">
                 {s.title}
               </p>
               <p className={`text-2xl font-bold ${s.accent}`}>{s.value}</p>
@@ -608,80 +633,91 @@ const ActivityListPage = () => {
         {/* ─── Filter Bar & Registry Container ───────────────────────────────────── */}
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden mb-6 font-inter flex-1 flex flex-col min-h-0">
           {/* Integrated Filter Bar */}
-          <div className="p-4 border-b border-slate-50 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white font-inter">
+          <div className="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white font-inter">
             <div className="relative w-full lg:w-auto flex-1 max-w-md font-inter">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
                 <Search className="w-4 h-4" />
               </span>
               <input
                 type="text"
-                placeholder="Search by activity name or BOQ code..."
+                placeholder="Search by activity name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
+                className="w-full h-[42px] pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
               />
             </div>
 
-            {/* Project Filter */}
-            <div className="flex items-center gap-3 font-inter">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Project:</span>
-              <select
-                value={projectId || ""}
-                onChange={(e) => handleProjectChange(Number(e.target.value))}
-                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-slate-600 outline-none cursor-pointer uppercase tracking-widest font-inter"
-              >
-                {projectsList.length > 1 && <option value="">ALL ASSIGNED PROJECTS</option>}
-                {projectsList.map(p => (
-                  <option key={p.id || p.project_id} value={p.id || p.project_id}>{p.name || p.project_name}</option>
-                ))}
-              </select>
-            </div>
-            {/* Work Order Filter */}
-            <div className="flex items-center gap-3 font-inter">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Work Order:</span>
-              <select
-                value={selectedWorkOrder}
-                onChange={(e) => setSelectedWorkOrder(e.target.value ? Number(e.target.value) : "")}
-                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-slate-600 outline-none cursor-pointer uppercase tracking-widest font-inter min-w-[200px] max-w-[350px] truncate"
-              >
-                <option value="">ALL WORK ORDERS</option>
-                {workOrdersList.map(w => (
-                  <option key={w.id} value={w.id}>{w.work_description || w.title || w.work_order_no || w.work_order_number || `WO #${w.id}`}</option>
-                ))}
-              </select>
-            </div>
-            <div className="flex items-center gap-3 font-inter">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status:</span>
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-slate-600 outline-none cursor-pointer font-inter uppercase tracking-widest"
-              >
-                <option value="All Status">ALL STATUS</option>
-                <option value="NOT_STARTED">NOT_STARTED</option>
-                <option value="ON_TRACK">ON_TRACK</option>
-                <option value="DELAY">DELAY</option>
-                <option value="COMPLETED">COMPLETED</option>
-              </select>
-              {activeStatFilter !== "All" && (
-                <button onClick={() => setActiveStatFilter("All")} className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors">
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              )}
+            <div className="flex flex-wrap items-center gap-3 font-inter">
+              {/* Project Filter */}
+              <div className="flex items-center gap-2 font-inter">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Project:</span>
+                <select
+                  value={projectId || ""}
+                  onChange={(e) => handleProjectChange(Number(e.target.value))}
+                  className="h-[42px] bg-white border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-700 outline-none cursor-pointer uppercase tracking-wider font-inter"
+                >
+                  {projectsList.length > 1 && <option value="">ALL ASSIGNED PROJECTS</option>}
+                  {projectsList.map(p => (
+                    <option key={p.id || p.project_id} value={p.id || p.project_id}>{p.name || p.project_name}</option>
+                  ))}
+                </select>
+              </div>
+              {/* Work Order Filter */}
+              <div className="flex items-center gap-2 font-inter">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Work Order:</span>
+                <div className="w-[230px]">
+                  <CustomSelect
+                    value={selectedWorkOrder === "" ? "" : String(selectedWorkOrder)}
+                    onChange={(val) => setSelectedWorkOrder(val ? Number(val) : "")}
+                    options={[
+                      { id: "", label: "ALL WORK ORDERS" },
+                      ...workOrdersList.map((w) => ({
+                        id: String(w.id),
+                        label: getWorkOrderLabel(w),
+                      })),
+                    ]}
+                    placeholder="ALL WORK ORDERS"
+                    searchable={false}
+                    placement="bottom"
+                    maxHeight="max-h-56"
+                    portal
+                    triggerClassName="!h-[42px] !py-0 !px-3.5 !text-xs !font-bold !text-slate-700 !rounded-xl"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2 font-inter">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Status:</span>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="h-[42px] bg-white border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-700 outline-none cursor-pointer font-inter uppercase tracking-wider"
+                >
+                  <option value="All Status">ALL STATUS</option>
+                  <option value="NOT_STARTED">NOT_STARTED</option>
+                  <option value="ON_TRACK">ON_TRACK</option>
+                  <option value="DELAY">DELAY</option>
+                  <option value="COMPLETED">COMPLETED</option>
+                </select>
+                {activeStatFilter !== "All" && (
+                  <button onClick={() => setActiveStatFilter("All")} className="p-2 text-slate-400 hover:text-rose-500 transition-colors">
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="flex-1 overflow-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
             <table className="w-full text-left font-inter min-w-[1200px]">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
-                  <th className="px-6 py-4 font-inter">Activity Description</th>
-                  <th className="px-6 py-4 font-inter">Location</th>
-                  <th className="px-6 py-4 font-inter">Logistics</th>
+                <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase tracking-wider border-b border-slate-200 font-inter">
+                  <th className="px-6 py-4 font-bold font-inter">Activity Description</th>
+                  <th className="px-6 py-4 font-bold font-inter">Location</th>
+                  <th className="px-6 py-4 font-bold font-inter">Logistics</th>
 
-                  <th className="px-6 py-4 font-inter">Timeline</th>
-                  <th className="px-6 py-4 font-inter">Status</th>
-                  <th className="px-6 py-4 text-right font-inter">Actions</th>
+                  <th className="px-6 py-4 font-bold font-inter">Timeline</th>
+                  <th className="px-6 py-4 font-bold font-inter">Status</th>
+                  <th className="px-6 py-4 text-right font-bold font-inter">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 font-inter">

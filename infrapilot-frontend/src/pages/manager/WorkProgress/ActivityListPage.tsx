@@ -27,12 +27,18 @@ import EditActivityModal from "../../../components/WorkProgress/EditActivityModa
 import ActivityDetailModal from "../../../components/WorkProgress/ActivityDetailModal";
 import LogProgressModal from "../../../components/WorkProgress/LogProgressModal";
 import ProjectSelector from "../../../components/common/ProjectSelector";
+import { formatApiError } from "../../../utils/apiError";
 
 const statusBadge: Record<string, string> = {
-  "ON_TRACK": "bg-emerald-100 text-emerald-600",
-  "DELAY": "bg-red-100 text-red-600",
-  "COMPLETED": "bg-emerald-100 text-emerald-700 border-emerald-300",
-  "NOT_STARTED": "bg-slate-100 text-slate-500"
+  "ON_TRACK": "bg-blue-50 text-blue-700 border-blue-200",
+  "ON TRACK": "bg-blue-50 text-blue-700 border-blue-200",
+  "On Track": "bg-blue-50 text-blue-700 border-blue-200",
+  "DELAY": "bg-rose-50 text-rose-700 border-rose-200",
+  "Delay": "bg-rose-50 text-rose-700 border-rose-200",
+  "COMPLETED": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "Completed": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "NOT_STARTED": "bg-slate-100 text-slate-600 border-slate-200",
+  "Not Started": "bg-slate-100 text-slate-600 border-slate-200"
 };
 
 const ActivityListPage = () => {
@@ -151,9 +157,7 @@ const ActivityListPage = () => {
     }
 
     const filtered = data.filter(a =>
-      (searchTerm === "" || a.activity_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (a.boq_code && String(a.boq_code).toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (a.location && a.location.toLowerCase().includes(searchTerm.toLowerCase()))) &&
+      (searchTerm.trim() === "" || (a.activity_name || "").toLowerCase().includes(searchTerm.trim().toLowerCase())) &&
       (filterStatus === "All Status" || a.status === filterStatus)
     );
     return [...filtered].sort((a, b) => b.id - a.id);
@@ -173,7 +177,7 @@ const ActivityListPage = () => {
       setIsAddModalOpen(false);
       loadActivities();
     } catch (err) {
-      toast.error("Failed to create activity");
+      toast.error(formatApiError(err, "Failed to create activity"));
     }
   };
 
@@ -189,7 +193,7 @@ const ActivityListPage = () => {
       } catch (_) { }
       loadActivities();
     } catch (err) {
-      toast.error("Failed to update activity");
+      toast.error(formatApiError(err, "Failed to update activity"));
     }
   };
 
@@ -200,7 +204,7 @@ const ActivityListPage = () => {
       setIsLogModalOpen(false);
       loadActivities();
     } catch (err) {
-      toast.error((err as any)?.response?.data?.detail || "Failed to log progress");
+      toast.error(formatApiError(err, "Failed to log progress"));
     }
   };
 
@@ -213,7 +217,7 @@ const ActivityListPage = () => {
       setIsDeleteModalOpen(false);
       loadActivities();
     } catch (err) {
-      toast.error("Failed to delete activity");
+      toast.error(formatApiError(err, "Failed to delete activity"));
     } finally {
       setIsSubmitting(false);
     }
@@ -266,8 +270,7 @@ const ActivityListPage = () => {
       doc.text(`Project : ${projName}`, 14, 30);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(`Project ID : ${projectId}`, 14, 36);
-      doc.text(`Generated On : ${genOn}`, 14, 42);
+      doc.text(`Generated On : ${genOn}`, 14, 36);
 
       const tableData = activities.map((a) => {
         const planned = Number(a.planned_quantity || 0);
@@ -290,7 +293,7 @@ const ActivityListPage = () => {
       });
 
       autoTable(doc, {
-        startY: 48,
+        startY: 42,
         head: [["Activity", "Planned", "Completed", "Remaining", "%", "Status"]],
         body: tableData,
         theme: "grid",
@@ -422,11 +425,19 @@ const ActivityListPage = () => {
               Excel
             </button>
             <button
-              onClick={loadActivities}
-              className="p-2.5 text-slate-400 hover:text-primary hover:bg-white rounded-xl transition-all border border-slate-100 bg-white/50 shadow-sm active:scale-95"
-              title="Sync Ledger"
+              type="button"
+              onClick={() => {
+                setSearchTerm("");
+                setFilterStatus("All Status");
+                setActiveStatFilter("All");
+                setCurrentPage(1);
+                loadActivities();
+              }}
+              className="flex items-center gap-2 px-3.5 py-2 text-slate-600 hover:text-primary hover:bg-white rounded-xl text-sm font-bold transition-all border border-slate-200 bg-white shadow-sm active:scale-95"
+              title="Reset filters & refresh activity list"
             >
-              <RotateCcw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+              <RotateCcw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
             <button
               onClick={() => setIsAddModalOpen(true)}
@@ -496,18 +507,18 @@ const ActivityListPage = () => {
               </span>
               <input
                 type="text"
-                placeholder="Search by activity name or BOQ code..."
+                placeholder="Search by activity name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
+                className="w-full h-[42px] pl-11 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
               />
             </div>
             <div className="flex items-center gap-3 font-inter">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status:</span>
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status:</span>
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-slate-600 outline-none cursor-pointer font-inter uppercase tracking-widest"
+                className="h-[42px] bg-white border border-slate-200 rounded-xl px-3.5 text-xs font-bold text-slate-700 outline-none cursor-pointer font-inter uppercase tracking-wider"
               >
                 <option value="All Status">ALL STATUS</option>
                 <option value="NOT_STARTED">NOT_STARTED</option>
