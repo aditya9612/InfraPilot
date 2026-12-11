@@ -1,4 +1,5 @@
 export type EquipmentCondition = "GOOD" | "FAIR" | "POOR" | "REPAIR" | "SERVICE" | "DAMAGED" | "MAINTENANCE";
+export type EquipmentCostUnit = "PER_DAY" | "PER_WEEK" | "PER_MONTH" | "PER_HOUR" | "LUMP_SUM";
 
 export interface EquipmentItem {
   id: number;
@@ -11,7 +12,7 @@ export interface EquipmentItem {
   condition: EquipmentCondition | string;
   status?: string;
   rental_cost: number;
-  cost_unit?: string;
+  cost_unit?: EquipmentCostUnit;
   maintenance_date: string;
   is_deleted: boolean;
   created_at: string;
@@ -27,7 +28,7 @@ export interface CreateEquipmentRequest {
   fuel_used: number;
   condition: EquipmentCondition | string;
   rental_cost: number;
-  cost_unit?: string;
+  cost_unit?: EquipmentCostUnit;
   maintenance_date: string;
 }
 
@@ -40,6 +41,7 @@ export interface UpdateEquipmentRequest {
   fuel_used?: number;
   condition?: EquipmentCondition | string;
   rental_cost?: number;
+  cost_unit?: EquipmentCostUnit;
   maintenance_date?: string;
 }
 

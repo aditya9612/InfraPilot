@@ -1,9 +1,19 @@
 import api from './api';
 
+const ensureWorkOrderMutationSucceeded = <T,>(data: T): T => {
+  if (data && typeof data === "object" && "detail" in data) {
+    throw Object.assign(new Error("Work order request was rejected"), {
+      response: { data },
+    });
+  }
+  return data;
+};
+
 export interface WorkOrder {
   id: number;
   project_id: number;
   contractor_id: number | null;
+  contractor_name?: string | null;
   work_order_number: string;
   work_description: string;
   total_quantity: number;
@@ -81,7 +91,7 @@ export const workOrderService = {
     payment_terms?: string | null;
   }) {
     const response = await api.post('/work-orders', data);
-    return response.data;
+    return ensureWorkOrderMutationSucceeded(response.data);
   },
 
   async updateWorkOrder(id: number, data: {
@@ -97,7 +107,7 @@ export const workOrderService = {
     payment_terms?: string | null;
   }) {
     const response = await api.put(`/work-orders/${id}`, data);
-    return response.data;
+    return ensureWorkOrderMutationSucceeded(response.data);
   },
 
   async deleteWorkOrder(id: number) {

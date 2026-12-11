@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { AlertCircle } from 'lucide-react';
 import Modal from '../common/Modal';
 import { boqService } from '../../services/boqService';
-import type { CreateRentalRequest } from '../../services/equipmentService';
+import { normalizeEquipmentCostUnit, type CreateRentalRequest } from '../../services/equipmentService';
 import { CustomSelect } from '../common/CustomDropdown';
 
 interface CreateRentalModalProps {
@@ -41,6 +41,9 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const selectedEquipment = equipmentList.find(eq => Number(eq.id) === Number(equipmentId));
+    const selectedBillingMode = formData.billing_mode || normalizeEquipmentCostUnit(selectedEquipment?.cost_unit || selectedEquipment?.unit);
+    const isHourlyRental = selectedBillingMode === 'PER_HOUR';
 
     const resetForm = () => {
         setEquipmentId('');
@@ -118,6 +121,9 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
         if (!formData.start_date) newErrors.start_date = 'Start date is required';
         if (!formData.end_date) newErrors.end_date = 'End date is required';
         if (!formData.rental_cost) newErrors.rental_cost = 'Rental cost is required';
+        if (isHourlyRental && (!(Number(formData.total_hours) > 0) || !Number.isFinite(Number(formData.total_hours)))) {
+            newErrors.total_hours = 'Total hours must be greater than 0';
+        }
         if (!formData.client_name) newErrors.client_name = 'Client name is required';
         if (!formData.expected_end_date) newErrors.expected_end_date = 'Expected end date is required';
 
@@ -139,6 +145,8 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
             const payload = {
                 ...formData,
                 rental_cost: Number(formData.rental_cost),
+                billing_mode: selectedBillingMode,
+                total_hours: isHourlyRental ? Number(formData.total_hours) : undefined,
                 project_id: formData.project_id ? Number(formData.project_id) : null,
                 boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : null,
             };
@@ -236,6 +244,7 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
                             value={equipmentId}
                             onChange={(val) => {
                                 setEquipmentId(val ? Number(val) : '');
+                                setFormData(prev => ({ ...prev, billing_mode: undefined, total_hours: undefined }));
                                 if (errors.equipment_id) {
                                     setErrors(prev => ({ ...prev, equipment_id: '' }));
                                 }
@@ -341,6 +350,30 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
                         {errors.end_date && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.end_date}</p>}
                     </div>
 
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Billing Mode <span className="text-rose-500">*</span></label>
+                        <select
+                            name="billing_mode"
+                            value={selectedBillingMode}
+                            onChange={(event) => {
+                                const billingMode = normalizeEquipmentCostUnit(event.target.value);
+                                setFormData(prev => ({
+                                    ...prev,
+                                    billing_mode: billingMode,
+                                    total_hours: billingMode === 'PER_HOUR' ? prev.total_hours : undefined,
+                                }));
+                                if (errors.total_hours) setErrors(prev => ({ ...prev, total_hours: '' }));
+                            }}
+                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
+                        >
+                            <option value="PER_DAY">Per Day</option>
+                            <option value="PER_WEEK">Per Week</option>
+                            <option value="PER_MONTH">Per Month</option>
+                            <option value="PER_HOUR">Per Hour</option>
+                            <option value="LUMP_SUM">Lump Sum</option>
+                        </select>
+                    </div>
+
                     {/* Rental Cost */}
                     <div>
                         <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Rental Cost / Rate <span className="text-rose-500">*</span></label>
@@ -354,6 +387,25 @@ const CreateRentalModal: React.FC<CreateRentalModalProps> = ({
                         />
                         {errors.rental_cost && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.rental_cost}</p>}
                     </div>
+
+                    {/* Expected End Date */}
+                    {isHourlyRental && (
+                        <div>
+                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Total Hours <span className="text-rose-500">*</span></label>
+                            <input
+                                type="number"
+                                name="total_hours"
+                                min="0.01"
+                                step="any"
+                                required
+                                value={formData.total_hours ?? ''}
+                                onChange={handleChange}
+                                className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
+                                placeholder="Enter total rental hours"
+                            />
+                            {errors.total_hours && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.total_hours}</p>}
+                        </div>
+                    )}
 
                     {/* Expected End Date */}
                     <div>

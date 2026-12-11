@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 
 interface MaterialMasterMultiSelectProps {
   masterMaterials: any[];
@@ -24,6 +24,23 @@ const MaterialMasterMultiSelect: React.FC<MaterialMasterMultiSelectProps> = ({
     const list = filtered.length > 0 ? filtered : masterMaterials.filter((mm: any) => mm && Number(mm.id) > 0);
     return [...list].sort((a, b) => getMasterLabel(a).localeCompare(getMasterLabel(b)));
   }, [masterMaterials]);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const visibleMasters = React.useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return activeMasters;
+
+    return activeMasters.filter((mm: any) =>
+      [
+        getMasterLabel(mm),
+        mm?.brand,
+        mm?.category,
+        mm?.unit,
+        mm?.unit_name,
+        mm?.material_code,
+        mm?.specification,
+      ].some(value => String(value || "").toLowerCase().includes(query))
+    );
+  }, [activeMasters, searchQuery]);
 
   const selectedSet = React.useMemo(() => new Set<number>(selectedIds.map(Number)), [selectedIds]);
 
@@ -57,6 +74,18 @@ const MaterialMasterMultiSelect: React.FC<MaterialMasterMultiSelectProps> = ({
             Clear
           </button>
         )}
+      </div>
+
+      <div className="relative border-b border-slate-100 px-3 py-2">
+        <Search className="pointer-events-none absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={event => setSearchQuery(event.target.value)}
+          placeholder="Search material masters..."
+          aria-label="Search material masters"
+          className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs font-medium text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/10"
+        />
       </div>
 
       {/* Selected pills */}
@@ -96,8 +125,12 @@ const MaterialMasterMultiSelect: React.FC<MaterialMasterMultiSelectProps> = ({
           <div className="px-3 py-4 text-center text-xs font-medium text-slate-400">
             No material masters found.
           </div>
+        ) : visibleMasters.length === 0 ? (
+          <div className="px-3 py-4 text-center text-xs font-medium text-slate-400">
+            No material masters match your search.
+          </div>
         ) : (
-          activeMasters.map((mm: any) => {
+          visibleMasters.map((mm: any) => {
             const id = Number(mm.id);
             const checked = selectedSet.has(id);
             const label = getMasterLabel(mm);

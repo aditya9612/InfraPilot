@@ -9,6 +9,7 @@ import type { Owner } from "../../types/owner";
 import toast from "react-hot-toast";
 import SortDropdown from "../../components/common/SortDropdown";
 import { getFullImageUrl } from "../../utils/imageUtils";
+import { formatApiError } from "../../utils/apiError";
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 const validate = (form: Omit<Owner, "id">) => {
@@ -214,15 +215,23 @@ export default function OwnersListPage() {
       setIsModalOpen(false);
       fetchOwners();
     } catch (error: any) {
-      const errorMsg = error?.response?.data?.detail || error?.response?.data?.message || "";
-      if (typeof errorMsg === "string" && (errorMsg.toLowerCase().includes("pan") || errorMsg.toLowerCase().includes("already registered") || errorMsg.toLowerCase().includes("already exists"))) {
+      const errorMsg = formatApiError(error, "");
+      const normalizedError = errorMsg.toLowerCase();
+      const isDuplicate = /already exists|already registered|duplicate/i.test(normalizedError);
+      if (isDuplicate && (normalizedError.includes("mobile") || normalizedError.includes("phone"))) {
+        setErrors((prev) => ({
+          ...prev,
+          mobile: "Mobile number already exists.",
+        }));
+        toast.error("Mobile number already exists.");
+      } else if (isDuplicate && normalizedError.includes("pan")) {
         setErrors((prev) => ({
           ...prev,
           pan: "This PAN card number is already registered.",
         }));
         toast.error("This PAN card number is already registered.");
       } else {
-        toast.error(typeof errorMsg === "string" && errorMsg ? errorMsg : "Synchronization failed. Check connectivity.");
+        toast.error(errorMsg || "Synchronization failed. Check connectivity.");
       }
     } finally {
       setIsSaving(false);

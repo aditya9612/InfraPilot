@@ -27,6 +27,37 @@ export interface MasterStats {
     total_units: number;
 }
 
+export interface MaterialMasterBulkItem {
+    name: string;
+    category?: string;
+    unit_id?: number;
+    unit_name?: string;
+    brand?: string;
+    specification?: string;
+    hsn_code?: string;
+    default_rate?: number;
+    minimum_stock_level?: number;
+    is_active?: boolean;
+}
+
+export interface MaterialMasterBulkPayload {
+    items: MaterialMasterBulkItem[];
+    skip_duplicates: boolean;
+}
+
+export interface MaterialMasterBulkResult {
+    success?: boolean;
+    message?: string;
+    total_count?: number;
+    total_rows?: number;
+    created_count?: number;
+    skipped_count?: number;
+    materials?: MasterEntity[];
+    created_items?: MasterEntity[];
+    skipped_items?: Array<{ row: number; name: string; reason: string }>;
+    errors?: string[];
+}
+
 export const masterService = {
     /**
      * Get overall master data statistics
@@ -72,6 +103,49 @@ export const masterService = {
             console.error(`Get ${entity} Error:`, error.response?.data || error.message);
             throw error;
         }
+    },
+
+    /**
+     * Download a Material Master bulk-upload template.
+     * GET /api/v1/master/materials/bulk-upload/template?format=xlsx|csv
+     */
+    async downloadMaterialBulkTemplate(format: "xlsx" | "csv" = "xlsx"): Promise<Blob> {
+        const response = await api.get("/master/materials/bulk-upload/template", {
+            params: { format },
+            responseType: "blob"
+        });
+        const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+        if (blob.type.includes("application/json")) {
+            throw new Error("Server returned JSON instead of a Material Master template.");
+        }
+        return blob;
+    },
+
+    /**
+     * Upload a Material Master file.
+     * POST /api/v1/master/materials/bulk-upload (multipart: file, skip_duplicates)
+     */
+    async bulkUploadMaterialFile(file: File, skipDuplicates: boolean): Promise<MaterialMasterBulkResult> {
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await api.post<MaterialMasterBulkResult>(
+            "/master/materials/bulk-upload",
+            formData,
+            { params: { skip_duplicates: skipDuplicates } }
+        );
+        return response.data;
+    },
+
+    /**
+     * Create Material Master records from JSON rows.
+     * POST /api/v1/master/materials/bulk
+     */
+    async bulkCreateMaterials(payload: MaterialMasterBulkPayload): Promise<MaterialMasterBulkResult> {
+        const response = await api.post<MaterialMasterBulkResult>(
+            "/master/materials/bulk",
+            payload
+        );
+        return response.data;
     },
 
     /**

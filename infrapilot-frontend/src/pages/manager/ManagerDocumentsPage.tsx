@@ -72,7 +72,7 @@ const normalizeDrawingToDocument = (drawing: any, projectName?: string): Documen
         approval_status: status,
         is_folder: false,
         parent_id: null,
-        uploaded_by_user_id: Number(drawing.uploaded_by_user_id || 0),
+        uploaded_by_user_id: drawing.uploaded_by_user_id != null ? Number(drawing.uploaded_by_user_id) : undefined,
         uploaded_at: drawing.created_at || drawing.date || "",
         remarks: drawing.remarks || null,
         uploaded_by_name: drawing.uploaded_by_name || null,
@@ -203,6 +203,8 @@ const ManagerDocumentsPage = () => {
                             date: d.date || existing.date,
                             project_id: d.project_id || existing.project_id,
                             remarks: d.remarks || existing.remarks,
+                            uploaded_by_user_id: d.uploaded_by_user_id ?? existing.uploaded_by_user_id,
+                            uploaded_by_name: d.uploaded_by_name || existing.uploaded_by_name,
                         });
                     }
                 }
@@ -751,6 +753,7 @@ const ManagerDocumentsPage = () => {
                                             <th className="px-6 py-4 w-14">Type</th>
                                             <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Name" : "Document Name"}</th>
                                             <th className="px-6 py-4">Project Name</th>
+                                            <th className="px-6 py-4">Uploaded By</th>
                                             {mainTab !== "Drawings" && <th className="px-6 py-4">Category</th>}
                                             <th className="px-6 py-4">Status</th>
                                             <th className="px-6 py-4">Version</th>
@@ -760,7 +763,7 @@ const ManagerDocumentsPage = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-50">
                                         {isLoading ? (
-                                            <tr><td colSpan={mainTab === "Drawings" ? 7 : 8} className="px-6 py-20 text-center">
+                                            <tr><td colSpan={mainTab === "Drawings" ? 8 : 9} className="px-6 py-20 text-center">
                                                 <div className="flex flex-col items-center gap-3">
                                                     <Loader2 className="w-8 h-8 text-primary animate-spin" />
                                                     <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Syncing document vault...</p>
@@ -790,6 +793,9 @@ const ManagerDocumentsPage = () => {
                                                                 <span className="text-xs font-bold text-slate-700">
                                                                     {doc.project_name || getProjectName(doc.project_id) || "—"}
                                                                 </span>
+                                                            </td>
+                                                            <td className="px-6 py-4 text-xs font-medium text-slate-600">
+                                                                {doc.uploaded_by_name || (doc.uploaded_by_user_id ? usersMap[doc.uploaded_by_user_id] || `User #${doc.uploaded_by_user_id}` : "—")}
                                                             </td>
                                                             {mainTab !== "Drawings" && (
                                                                 <td className="px-6 py-4">
@@ -864,7 +870,7 @@ const ManagerDocumentsPage = () => {
                                                 })}
                                             </>
                                         ) : (
-                                            <tr><td colSpan={mainTab === "Drawings" ? 7 : 8} className="px-6 py-20 text-center text-[10px] font-bold text-slate-300 uppercase tracking-widest italic">
+                                            <tr><td colSpan={mainTab === "Drawings" ? 8 : 9} className="px-6 py-20 text-center text-[10px] font-bold text-slate-300 uppercase tracking-widest italic">
                                                 No documents found in this location.
                                             </td></tr>
                                         )}
@@ -1121,7 +1127,7 @@ const ManagerDocumentsPage = () => {
                         return `${API_BASE_URL.replace('/api/v1', '')}/${rawUrl.replace(/^\//, '')}`;
                     })(),
                     contentType: (docViewerDoc as any).contentType || (docViewerDoc as any).content_type,
-                    uploaded_by: (docViewerDoc as any).uploaded_by || "—",
+                    uploaded_by: docViewerDoc.uploaded_by_name || usersMap[docViewerDoc.uploaded_by_user_id || 0] || (docViewerDoc as any).uploaded_by || "—",
                     isDrawing: (docViewerDoc.document_type || "").toLowerCase() === "drawing" || mainTab === "Drawings"
                 } : null}
                 onDownload={handleDownload}

@@ -165,6 +165,24 @@ const ViewRentalModal: React.FC<ViewRentalModalProps> = ({
                                         <p className="text-sm font-bold text-slate-800">{displayRental.duration ? `${displayRental.duration} ${displayRental.duration === 1 ? 'Day' : 'Days'}` : "—"}</p>
                                     </div>
 
+                                    <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/50">
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <Tag className="w-4 h-4 text-slate-400" />
+                                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Billing Mode</p>
+                                        </div>
+                                        <p className="text-sm font-bold text-slate-800">{displayRental.billing_mode || "—"}</p>
+                                    </div>
+
+                                    {displayRental.total_hours != null && (
+                                        <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/50">
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <Clock className="w-4 h-4 text-slate-400" />
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Total Hours</p>
+                                            </div>
+                                            <p className="text-sm font-bold text-slate-800">{displayRental.total_hours} hrs</p>
+                                        </div>
+                                    )}
+
                                     {/* Billing Reference */}
                                     <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/50">
                                         <div className="flex items-center gap-2 mb-2">

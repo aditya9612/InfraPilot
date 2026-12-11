@@ -25,6 +25,8 @@ export interface DrawingResponse {
     approval_id?: string | null;
     created_at?: string;
     updated_at?: string;
+    uploaded_by_user_id?: number | null;
+    uploaded_by_name?: string | null;
 }
 
 // ─── Drawing Service ──────────────────────────────────────────────────────────
@@ -274,7 +276,7 @@ export const drawingService = {
 
             // Extract original filename from Content-Disposition header if available
             let headerFileName = '';
-            const disposition = response.headers?.['content-disposition'] || (response.headers?.get ? response.headers.get('content-disposition') : null);
+            const disposition = response.headers?.['content-disposition'];
             if (disposition) {
                 const match = String(disposition).match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
                 if (match && match[1]) {
@@ -325,6 +327,7 @@ export const drawingService = {
             // First: get the signed URL / metadata from BE
             const response = await api.get(`/drawings/documents/view/${numericId}`);
             const data = response.data;
+            const metadata = data && typeof data === "object" ? data : {};
 
             // BE returns JSON with file_url field
             const fileUrl = data?.file_url || data?.url || data?.download_url || data?.signed_url;
@@ -341,10 +344,10 @@ export const drawingService = {
                     else if (ext.endsWith('.jpg') || ext.endsWith('.jpeg')) ct = 'image/jpeg';
                     else if (ext.endsWith('.pdf')) ct = 'application/pdf';
                     else if (ext.endsWith('.svg')) ct = 'image/svg+xml';
-                    return { data: blob, contentType: ct, fileUrl };
+                    return { ...metadata, data: blob, contentType: ct, fileUrl };
                 } catch {
                     // CORS fallback — return raw URL
-                    return { fileUrl };
+                    return { ...metadata, fileUrl };
                 }
             }
 
@@ -354,7 +357,7 @@ export const drawingService = {
                 return { data, contentType: ct };
             }
 
-            return { fileUrl: '' };
+            return { ...metadata, fileUrl: '' };
         } catch (err) {
             console.error(`viewDocument ${numericId} failed:`, err);
             return { fileUrl: '' };

@@ -1,6 +1,7 @@
 import React from "react";
 import Modal from "../../../components/common/Modal";
 import { Link2 } from "lucide-react";
+import { getEquipmentCostUnitLabel } from "../../../services/equipmentService";
 
 interface EquipmentViewModalProps {
     isOpen: boolean;
@@ -95,7 +96,7 @@ const EquipmentViewModal: React.FC<EquipmentViewModalProps> = ({
                             <p className="font-bold text-purple-600 font-mono text-base">
                                 {equipment.rental_cost ? `₹${equipment.rental_cost.toLocaleString()}` : "N/A"}
                                 <span className="text-sm text-slate-500 font-sans ml-1">
-                                    {(equipment.cost_unit || equipment.unit || '').toUpperCase().includes('DAY') ? '/ Day' : (equipment.cost_unit || equipment.unit || '').toUpperCase().includes('MONTH') ? '/ Month' : ''}
+                                    {getEquipmentCostUnitLabel(equipment.cost_unit || equipment.unit)}
                                 </span>
                             </p>
                         </div>

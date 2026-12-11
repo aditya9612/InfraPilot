@@ -329,9 +329,7 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               <InfoItem label="Linked Project" value={document.project || document.project_name || "General"} />
               <InfoItem label="Status" value={document.status || document.approval_status || "PENDING"} />
               <InfoItem label="Remarks" value={document.remarks !== undefined && document.remarks !== null && String(document.remarks).trim() !== "" ? String(document.remarks) : (document.remarks === null ? "null" : "No remarks")} />
-              {!isDrawing && (
-                <InfoItem label="Uploaded By" value={document.uploaded_by_name || document.user_name || (typeof document.uploaded_by === 'string' && isNaN(Number(document.uploaded_by)) ? document.uploaded_by : null) || (document.uploaded_by_user_id || document.uploaded_by ? `User #${document.uploaded_by_user_id || document.uploaded_by}` : "NA")} />
-              )}
+              <InfoItem label="Uploaded By" value={document.uploaded_by_name || document.user_name || (typeof document.uploaded_by === 'string' && isNaN(Number(document.uploaded_by)) ? document.uploaded_by : null) || (document.uploaded_by_user_id || document.uploaded_by ? `User #${document.uploaded_by_user_id || document.uploaded_by}` : "NA")} />
             </Section>
           </div>
 

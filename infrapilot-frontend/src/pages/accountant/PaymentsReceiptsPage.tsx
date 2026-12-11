@@ -11,23 +11,11 @@ import { projectService } from "../../services/projectService";
 import { PROJECTS } from "../../config/projectSeed";
 import { materialService } from "../../services/materialService";
 import { contractorService } from "../../services/contractorService";
+import type { AccountantReceipt, AccountantReceiptsSummary } from "../../types/accountantReceipt";
+import { formatApiError } from "../../utils/apiError";
 
 const handleApiError = (err: any, defaultMsg: string) => {
-  const detail = err.response?.data?.detail;
-  if (typeof detail === 'string') {
-    toast.error(detail);
-  } else if (Array.isArray(detail) && detail.length > 0) {
-    const errObj = detail[0];
-    if (errObj.type === "missing" || errObj.msg?.toLowerCase().includes("required")) {
-      const fieldName = errObj.loc?.slice(-1)[0] || "Field";
-      const formattedField = String(fieldName).replace(/_/g, ' ').toUpperCase();
-      toast.error(`${formattedField} is mandatory and missing`);
-    } else {
-      toast.error(errObj.msg || "Validation Error");
-    }
-  } else {
-    toast.error(defaultMsg);
-  }
+  toast.error(formatApiError(err, defaultMsg));
 };
 
 // --- DATE HELPERS (Exact API Response String) ---
@@ -202,11 +190,12 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
   const [receiptToReverse, setReceiptToReverse] = useState<any>(null);
   const [reverseReason, setReverseReason] = useState("");
 
-  const [receipts, setReceipts] = useState<any[]>([]);
-  const [summary, setSummary] = useState<any>(null);
+  const [receipts, setReceipts] = useState<AccountantReceipt[]>([]);
+  const [summary, setSummary] = useState<AccountantReceiptsSummary | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [projects, setProjects] = useState<any[]>([]);
+  const [filterProjectId, setFilterProjectId] = useState("");
   
   const [formData, setFormData] = useState({
     project_id: "",
@@ -240,16 +229,19 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
 
   const fetchReceipts = async () => {
     try {
-      const data = await accountingService.getReceipts();
+      const params = filterProjectId ? { project_id: filterProjectId } : undefined;
+      const data = await accountingService.getReceipts(params);
       const raw = Array.isArray(data) ? data : data?.data || [];
       const sorted = [...raw].sort((a: any, b: any) => {
         const timeA = new Date(a.created_at || a.date || a.updated_at || 0).getTime() || (Number(a.id) || 0);
         const timeB = new Date(b.created_at || b.date || b.updated_at || 0).getTime() || (Number(b.id) || 0);
         return timeB - timeA;
       });
-      setReceipts(sorted);
+      setReceipts(filterProjectId
+        ? sorted.filter((receipt: any) => String(receipt.project_id ?? "") === filterProjectId)
+        : sorted);
 
-      const sumData = await accountingService.getReceiptsSummary();
+      const sumData = await accountingService.getReceiptsSummary(params);
       setSummary(sumData);
     } catch (err) {
       toast.error("Failed to fetch receipts");
@@ -260,7 +252,7 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
     if (activeSubTab === "list" || activeSubTab === "approval") {
       fetchReceipts();
     }
-  }, [activeSubTab]);
+  }, [activeSubTab, filterProjectId]);
 
 
 
@@ -292,13 +284,13 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
 
     try {
       setIsLoading(true);
-      await accountingService.createReceipt({
+      const result = await accountingService.createReceipt({
         project_id: Number(formData.project_id || 0),
         amount: Number(formData.amount || 0),
         mode: formData.mode || "Cash",
         reference: formData.reference || ""
       });
-      toast.success("Receipt recorded!");
+      toast.success(result?.message || "Receipt recorded!");
       fetchReceipts();
       setIsCreateModalOpen(false);
       setFormData({ project_id: "", amount: "", mode: "Cash", reference: "" });
@@ -340,7 +332,27 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h2 className="text-lg font-bold text-slate-800">Receipts</h2>
         <div className="flex items-center gap-3">
-
+          {activeSubTab === "list" && (
+            <select
+              aria-label="Filter receipts by project"
+              value={filterProjectId}
+              onChange={(e) => {
+                setFilterProjectId(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white text-slate-700"
+            >
+              <option value="">All Projects</option>
+              {projects.map((project) => {
+                const id = project.id ?? project.project_id;
+                return (
+                  <option key={id} value={String(id)}>
+                    {project.project_name || project.projectName || project.name || project.title || `Project #${id}`}
+                  </option>
+                );
+              })}
+            </select>
+          )}
           <button onClick={() => setIsCreateModalOpen(true)} className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition-all shadow-sm shadow-emerald-500/20 active:scale-95 whitespace-nowrap">
             Create Receipt
           </button>
@@ -356,12 +368,12 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
           <div className="overflow-x-auto">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4 p-5">
               <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl">
-                <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400 mb-1">Total Receipts</p>
-                <p className="text-xl font-black text-emerald-600">₹ {summary?.total_receipts ? summary.total_receipts.toLocaleString() : summary?.total_amount ? summary.total_amount.toLocaleString() : "0"}</p>
+                <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400 mb-1">Total Amount</p>
+                <p className="text-xl font-black text-emerald-600">₹ {Number(summary?.total_amount ?? summary?.total_receipts ?? 0).toLocaleString()}</p>
               </div>
               <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl">
                 <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400 mb-1">Total Count</p>
-                <p className="text-xl font-black text-slate-700">{summary?.total_count || "0"}</p>
+                <p className="text-xl font-black text-slate-700">{Number(summary?.total_count ?? 0).toLocaleString()}</p>
               </div>
             </div>
 
@@ -389,7 +401,7 @@ const ReceiptsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
                     <td className="px-4 py-3 text-slate-700 font-medium">
                       <ProjectNameCell projectId={r.project_id} item={r} projects={projects} />
                     </td>
-                    <td className="px-4 py-3 font-bold text-emerald-600">₹ {(r.amount || 0).toLocaleString()}</td>
+                    <td className="px-4 py-3 font-bold text-emerald-600">₹ {Number(r.amount || 0).toLocaleString()}</td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-700">{r.reference || '-'}</td>
                     <td className="px-4 py-3 text-slate-700 text-xs">
                       <div><span className="text-slate-400">Cre:</span> {r.created_at ? formatDateTimeDMY(r.created_at) : '-'}</div>
@@ -625,6 +637,24 @@ const PaymentsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
     if (formData.party_type === "Contractor" && !formData.contractor_id) newErrors.contractor_id = "Contractor is required";
     if (!formData.base_amount || Number(formData.base_amount) <= 0) newErrors.base_amount = "Valid Base Amount is required";
     if (!formData.net_payable_amount || Number(formData.net_payable_amount) <= 0) newErrors.net_payable_amount = "Valid Net Payable is required";
+
+    const monetaryFields = ["base_amount", "gst_amount", "gross_amount", "tds_amount", "retention_amount", "net_payable_amount"] as const;
+    monetaryFields.forEach(field => {
+      if (formData[field] !== "" && Number(formData[field]) < 0) {
+        newErrors[field] = `${field.replace(/_/g, " ")} cannot be negative`;
+      }
+    });
+
+    const grossAmount = Number(formData.gross_amount || 0);
+    const tdsAmount = Number(formData.tds_amount || 0);
+    const retentionAmount = Number(formData.retention_amount || 0);
+    if (retentionAmount > grossAmount) {
+      newErrors.retention_amount = "Retention Amount cannot exceed Gross Amount";
+    }
+    if (tdsAmount + retentionAmount > grossAmount) {
+      newErrors.tds_amount = "TDS and Retention together cannot exceed Gross Amount";
+      newErrors.retention_amount = "TDS and Retention together cannot exceed Gross Amount";
+    }
     
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) {
@@ -811,21 +841,25 @@ const PaymentsSection = ({ initialSubTab }: { initialSubTab?: string }) => {
             <div className="space-y-1.5">
               <label className="text-[10px] font-black text-slate-800 uppercase tracking-widest">GST Amount</label>
               <input type="number" name="gst_amount" value={formData.gst_amount} onChange={handleChange} className={inputClasses(errors.gst_amount)} />
+              {errors.gst_amount && <p className="text-rose-500 text-[10px] font-bold mt-1 ml-1">{errors.gst_amount}</p>}
             </div>
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-black text-slate-800 uppercase tracking-widest">Gross Amount</label>
               <input type="number" name="gross_amount" value={formData.gross_amount} onChange={handleChange} className={inputClasses(errors.gross_amount)} />
+              {errors.gross_amount && <p className="text-rose-500 text-[10px] font-bold mt-1 ml-1">{errors.gross_amount}</p>}
             </div>
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-black text-slate-800 uppercase tracking-widest">TDS Amount</label>
               <input type="number" name="tds_amount" value={formData.tds_amount} onChange={handleChange} className={inputClasses(errors.tds_amount)} />
+              {errors.tds_amount && <p className="text-rose-500 text-[10px] font-bold mt-1 ml-1">{errors.tds_amount}</p>}
             </div>
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-black text-slate-800 uppercase tracking-widest">Retention Amount</label>
               <input type="number" name="retention_amount" value={formData.retention_amount} onChange={handleChange} className={inputClasses(errors.retention_amount)} />
+              {errors.retention_amount && <p className="text-rose-500 text-[10px] font-bold mt-1 ml-1">{errors.retention_amount}</p>}
             </div>
 
             <div className="space-y-1.5">

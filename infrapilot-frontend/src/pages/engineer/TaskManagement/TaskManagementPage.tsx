@@ -178,9 +178,6 @@ const TaskManagementPage = () => {
                 const approvedBoqs = boqs.filter((boq: any) => boq.approval_status && boq.approval_status.toUpperCase() === 'APPROVED');
                 const finalBoqs = approvedBoqs.length > 0 ? approvedBoqs : boqs;
                 setAvailableBoqs(finalBoqs);
-                if (finalBoqs.length > 0) {
-                    setGenerateBoqId(Number(finalBoqs[0].id));
-                }
                 const milestonesList = Array.isArray(milestones) ? milestones : ((milestones as any).items || []);
                 setProjectMilestones(milestonesList);
             }).catch(err => {
@@ -943,7 +940,11 @@ const TaskManagementPage = () => {
                         {activeTab !== "Task Requests" && activeTab !== "Project Tasks" && (
                             <>
                                 <button
-                                    onClick={() => setIsGenerateBoqModalOpen(true)}
+                                    onClick={() => {
+                                        setGenerateBoqId("");
+                                        setGenerateMilestoneId("");
+                                        setIsGenerateBoqModalOpen(true);
+                                    }}
                                     className="flex items-center gap-2 px-4 py-2 bg-indigo-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-500/20 hover:bg-indigo-600 transition-all"
                                 >
                                     <FileText className="w-4 h-4" />
@@ -1258,7 +1259,7 @@ const TaskManagementPage = () => {
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-2">
                                                                 <User className="w-4 h-4 text-slate-400" />
-                                                                <span className="text-xs font-medium text-slate-500">To:</span>
+                                                                <span className="text-xs font-medium text-slate-500">Assigned To:</span>
                                                             </div>
                                                             <div className="text-right">
                                                                 <p className="text-xs font-bold text-slate-800">{task.assignedTo.name}</p>
@@ -1269,7 +1270,7 @@ const TaskManagementPage = () => {
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-2">
                                                                 <User className="w-4 h-4 text-slate-400" />
-                                                                <span className="text-xs font-medium text-slate-500">By:</span>
+                                                                <span className="text-xs font-medium text-slate-500">Created By:</span>
                                                             </div>
                                                             <div className="text-right">
                                                                 <p className="text-xs font-bold text-slate-800">{task.assignedBy.name}</p>
@@ -2755,14 +2756,22 @@ const TaskManagementPage = () => {
             {/* Generate BOQ to Task Modal */}
             <Modal
                 isOpen={isGenerateBoqModalOpen}
-                onClose={() => setIsGenerateBoqModalOpen(false)}
+                onClose={() => {
+                    setIsGenerateBoqModalOpen(false);
+                    setGenerateBoqId("");
+                    setGenerateMilestoneId("");
+                }}
                 title="Generate Tasks from BOQ"
                 maxWidth="max-w-md"
                 footer={
                     <>
                         <button
                             type="button"
-                            onClick={() => setIsGenerateBoqModalOpen(false)}
+                            onClick={() => {
+                                setIsGenerateBoqModalOpen(false);
+                                setGenerateBoqId("");
+                                setGenerateMilestoneId("");
+                            }}
                             className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                             disabled={isGeneratingBoq}
                         >

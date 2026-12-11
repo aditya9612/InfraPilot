@@ -12,6 +12,7 @@ import { useProject } from "../../../context/ProjectContext";
 import { contractorService } from "../../../services/contractorService";
 import { boqService } from "../../../services/boqService";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
+import { formatApiError } from "../../../utils/apiError";
 
 const WorkOrdersPage = () => {
   const { user } = useAuth();
@@ -34,6 +35,28 @@ const WorkOrdersPage = () => {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedViewOrder, setSelectedViewOrder] = useState<WorkOrder | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const handleWorkOrderMutationError = (error: unknown, fallback: string) => {
+    const apiError = error as { response?: { data?: { detail_raw?: unknown; detail?: unknown } } };
+    const detail = apiError?.response?.data?.detail_raw ?? apiError?.response?.data?.detail;
+    if (Array.isArray(detail)) {
+      const backendErrors: Record<string, string> = {};
+      detail.forEach((item: unknown) => {
+        const validationError = item && typeof item === "object"
+          ? item as { loc?: unknown; msg?: unknown; message?: unknown }
+          : null;
+        const path = Array.isArray(validationError?.loc)
+          ? validationError.loc.filter((part) => part !== "body").map(String)
+          : [];
+        const field = path[path.length - 1];
+        const message = validationError?.msg || validationError?.message;
+        if (field && message) backendErrors[field] = String(message);
+      });
+      if (Object.keys(backendErrors).length > 0) {
+        setFormErrors((prev) => ({ ...prev, ...backendErrors }));
+      }
+    }
+    toast.error(formatApiError(error, fallback));
+  };
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
@@ -280,6 +303,19 @@ const WorkOrdersPage = () => {
     if (formData.start_date && formData.end_date && formData.end_date < formData.start_date) {
       errors.end_date = "End Date cannot be earlier than Start Date.";
     }
+    const completedQty = Number(formData.completed_quantity);
+    if (!Number.isFinite(completedQty) || completedQty < 0) {
+      errors.completed_quantity = "Completed Qty must be zero or greater.";
+    }
+    const normalizedStatus = String(formData.status || "").trim().toLowerCase().replace(/_/g, " ");
+    const validStatuses = ["pending", "assigned", "in progress", "completed", "on hold", "cancelled"];
+    if (!validStatuses.includes(normalizedStatus)) {
+      errors.status = "Choose a valid work order status.";
+    } else if (normalizedStatus === "completed" && completedQty < totalQty) {
+      errors.status = `Completed Qty (${completedQty}) must be at least Total Qty (${totalQty}) before completing the work order.`;
+    } else if (normalizedStatus === "assigned" && completedQty > 0) {
+      errors.status = "A work order with completed quantity cannot be set to Assigned.";
+    }
     setFormErrors(errors);
     return { isValid: Object.keys(errors).length === 0, errors };
   };
@@ -308,26 +344,7 @@ const WorkOrdersPage = () => {
       setIsCreateModalOpen(false);
       loadWorkOrders();
     } catch (error: any) {
-      if (error?.response?.data?.detail && Array.isArray(error.response.data.detail)) {
-        const backendErrors: Record<string, string> = {};
-        error.response.data.detail.forEach((err: any) => {
-          const field = err.loc?.[err.loc.length - 1];
-          if (field) {
-            if (field === 'total_quantity') backendErrors.total_quantity = "Total Qty: Must be greater than 0.";
-            else if (field === 'rate') backendErrors.rate = "Rate (₹): Must be greater than 0.";
-            else backendErrors[field] = err.msg || "Invalid value";
-          }
-        });
-        if (Object.keys(backendErrors).length > 0) {
-          setFormErrors(backendErrors);
-          const messages: string[] = [];
-          if (backendErrors.total_quantity) messages.push(backendErrors.total_quantity);
-          if (backendErrors.rate) messages.push(backendErrors.rate);
-          toast.error(messages.length > 0 ? messages.join(" | ") : (Object.values(backendErrors).join(" | ") || "Please resolve the validation errors"));
-          return;
-        }
-      }
-      toast.error(error?.response?.data?.message || "Failed to create work order");
+      handleWorkOrderMutationError(error, "Failed to create work order");
     }
   };
 
@@ -356,26 +373,7 @@ const WorkOrdersPage = () => {
       setIsEditModalOpen(false);
       loadWorkOrders();
     } catch (error: any) {
-      if (error?.response?.data?.detail && Array.isArray(error.response.data.detail)) {
-        const backendErrors: Record<string, string> = {};
-        error.response.data.detail.forEach((err: any) => {
-          const field = err.loc?.[err.loc.length - 1];
-          if (field) {
-            if (field === 'total_quantity') backendErrors.total_quantity = "Total Qty: Must be greater than 0.";
-            else if (field === 'rate') backendErrors.rate = "Rate (₹): Must be greater than 0.";
-            else backendErrors[field] = err.msg || "Invalid value";
-          }
-        });
-        if (Object.keys(backendErrors).length > 0) {
-          setFormErrors(backendErrors);
-          const messages: string[] = [];
-          if (backendErrors.total_quantity) messages.push(backendErrors.total_quantity);
-          if (backendErrors.rate) messages.push(backendErrors.rate);
-          toast.error(messages.length > 0 ? messages.join(" | ") : (Object.values(backendErrors).join(" | ") || "Please resolve the validation errors"));
-          return;
-        }
-      }
-      toast.error(error?.response?.data?.message || "Failed to update work order");
+      handleWorkOrderMutationError(error, "Failed to update work order");
     }
   };
 
@@ -760,7 +758,8 @@ const WorkOrdersPage = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Completed Qty</label>
-                  <input type="number" name="completed_quantity" min="0" step="any" value={formData.completed_quantity} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" />
+                  <input type="number" name="completed_quantity" min="0" step="any" value={formData.completed_quantity} onChange={handleInputChange} className={`w-full bg-slate-50 border ${formErrors.completed_quantity ? "border-rose-500 bg-rose-50/20" : "border-slate-200"} rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors`} />
+                  {formErrors.completed_quantity && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.completed_quantity}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -782,11 +781,15 @@ const WorkOrdersPage = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Status</label>
-                  <select name="status" value={formData.status} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                  <select name="status" value={formData.status} onChange={handleInputChange} className={`w-full bg-slate-50 border ${formErrors.status ? 'border-rose-500 bg-rose-50/20' : 'border-slate-200'} rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors`}>
                     <option value="Pending">Pending</option>
+                    <option value="Assigned">Assigned</option>
                     <option value="In Progress">In Progress</option>
                     <option value="Completed">Completed</option>
+                    <option value="On Hold">On Hold</option>
+                    <option value="Cancelled">Cancelled</option>
                   </select>
+                  {formErrors.status && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.status}</p>}
                 </div>
               </div>
               <div className="pt-4 flex justify-end gap-3">

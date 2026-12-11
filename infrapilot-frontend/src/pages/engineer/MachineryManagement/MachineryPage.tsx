@@ -5,7 +5,7 @@ import ConfirmModal from "../../../components/common/ConfirmModal";
 import Modal from "../../../components/common/Modal";
 import CommonPagination from "../../../components/common/Pagination";
 import toast from "react-hot-toast";
-import { equipmentService } from "../../../services/equipmentService";
+import { equipmentService, getEquipmentCostUnitLabel, normalizeEquipmentCostUnit } from "../../../services/equipmentService";
 import { projectService } from "../../../services/projectService";
 import { boqService } from "../../../services/boqService";
 import { userService } from "../../../services/userService";
@@ -740,7 +740,7 @@ const MachineryPage = () => {
 
     const handleSaveEquipmentModal = async (submittedData: any) => {
         try {
-            const targetUnit = (submittedData.cost_unit || submittedData.unit || '').toUpperCase().includes('DAY') ? 'PER_DAY' : 'PER_MONTH';
+            const targetUnit = normalizeEquipmentCostUnit(submittedData.cost_unit || submittedData.unit);
             try {
                 const stored = JSON.parse(localStorage.getItem('infrapilot_equipment_units') || '{}');
                 if (submittedData.id) stored[submittedData.id] = targetUnit;
@@ -1307,11 +1307,17 @@ const MachineryPage = () => {
 
     const handleSaveRental = async (e: React.FormEvent) => {
         e.preventDefault();
+        const rentalEquipment = equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id)) || selectedEquipment;
+        const billingMode = normalizeEquipmentCostUnit(formData.billing_mode || rentalEquipment?.cost_unit || (rentalEquipment as any)?.unit);
+        const isHourlyRental = billingMode === 'PER_HOUR';
 
         const form = e.target as HTMLFormElement;
         const missing: string[] = [];
         if (!formData.client_name || !String(formData.client_name).trim()) {
             missing.push("CLIENT NAME");
+        }
+        if (isHourlyRental && (!(Number(formData.total_hours) > 0) || !Number.isFinite(Number(formData.total_hours)))) {
+            missing.push("TOTAL HOURS");
         }
 
         if (!form.checkValidity() || missing.length > 0) {
@@ -1330,11 +1336,13 @@ const MachineryPage = () => {
                 ...formData,
                 client_name: String(formData.client_name || '').trim(),
                 start_date: formData.start_date || today.toISOString().split('T')[0],
-                end_date: formData.end_date || tomorrow.toISOString().split('T')[0]
+                end_date: formData.end_date || tomorrow.toISOString().split('T')[0],
+                billing_mode: billingMode,
+                total_hours: isHourlyRental ? Number(formData.total_hours) : undefined
             } as any;
 
             if (formData.id) {
-                await equipmentService.updateRental(formData.id, payload);
+                await equipmentService.updateRental(formData.equipment_id, formData.id, payload);
                 toast.success("Rental updated successfully!");
             } else {
                 await equipmentService.createRental(formData.equipment_id, payload);
@@ -2786,7 +2794,7 @@ const MachineryPage = () => {
                                             ? `${(selectedEquipment as any).fuel_used} L`
                                             : 'N/A'}
                             </p></div>
-                            <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-purple-600">₹{selectedEquipment.rental_cost.toLocaleString()} <span className="text-xs text-slate-500 font-normal">{selectedEquipment.cost_unit === 'PER_DAY' ? '/ Day' : selectedEquipment.cost_unit === 'PER_MONTH' ? '/ Month' : ''}</span></p></div>
+                            <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-purple-600">₹{selectedEquipment.rental_cost.toLocaleString()} <span className="text-xs text-slate-500 font-normal">{getEquipmentCostUnitLabel(selectedEquipment.cost_unit || (selectedEquipment as any).unit)}</span></p></div>
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Maintenance Date</p><p className="text-sm font-bold text-slate-800">{selectedEquipment.maintenance_date}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Created At</p><p className="text-sm font-bold text-slate-800">{selectedEquipment.created_at ? new Date(selectedEquipment.created_at).toLocaleString() : 'N/A'}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Updated At</p><p className="text-sm font-bold text-slate-800">{selectedEquipment.updated_at ? new Date(selectedEquipment.updated_at).toLocaleString() : 'N/A'}</p></div>
@@ -3019,7 +3027,7 @@ const MachineryPage = () => {
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">EQUIPMENT <span className="text-red-600">*</span></label>
                         <CustomSelect
                             value={formData.equipment_id ? String(formData.equipment_id) : ""}
-                            onChange={(val) => setFormData({ ...formData, equipment_id: val ? Number(val) : undefined })}
+                            onChange={(val) => setFormData({ ...formData, equipment_id: val ? Number(val) : undefined, billing_mode: undefined, total_hours: undefined })}
                             options={modalEquipmentList.filter(eq => {
                                 if (Number(eq.id) === Number(formData.equipment_id)) return true;
                                 const isRented = allRentals.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
@@ -3035,6 +3043,23 @@ const MachineryPage = () => {
                             error={formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT')}
                         />
                         {formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                    </div>
+                    <div>
+                        <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">BILLING MODE <span className="text-red-600">*</span></label>
+                        <select
+                            value={normalizeEquipmentCostUnit(formData.billing_mode || (equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id)) || selectedEquipment)?.cost_unit)}
+                            onChange={(e) => {
+                                const billingMode = normalizeEquipmentCostUnit(e.target.value);
+                                setFormData({ ...formData, billing_mode: billingMode, total_hours: billingMode === 'PER_HOUR' ? formData.total_hours : undefined });
+                            }}
+                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
+                        >
+                            <option value="PER_DAY">Per Day</option>
+                            <option value="PER_WEEK">Per Week</option>
+                            <option value="PER_MONTH">Per Month</option>
+                            <option value="PER_HOUR">Per Hour</option>
+                            <option value="LUMP_SUM">Lump Sum</option>
+                        </select>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div>
@@ -3053,6 +3078,12 @@ const MachineryPage = () => {
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'END DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                     </div>
+                    {normalizeEquipmentCostUnit(formData.billing_mode || (equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id)) || selectedEquipment)?.cost_unit) === 'PER_HOUR' && (
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">TOTAL HOURS <span className="text-red-600">*</span></label>
+                            <input type="number" min="0.01" step="any" required value={formData.total_hours ?? ''} onChange={(e) => setFormData({ ...formData, total_hours: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all" />
+                        </div>
+                    )}
                     <div>
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">CLIENT NAME <span className="text-red-600">*</span></label>
                         <input
@@ -3180,7 +3211,7 @@ const MachineryPage = () => {
                                                 {vals.operator_name && <div><span className="text-slate-400 text-xs">Operator: </span><span className="font-bold text-slate-900">{vals.operator_name}</span></div>}
                                                 {vals.condition && <div><span className="text-slate-400 text-xs">Condition: </span><span className="font-bold text-slate-900">{vals.condition}</span></div>}
                                                 {vals.project_id && <div><span className="text-slate-400 text-xs">Project: </span><span className="font-bold text-slate-900">{getProjectName(vals.project_id)}</span></div>}
-                                                {vals.rental_cost !== undefined && <div><span className="text-slate-400 text-xs">Rental Cost: </span><span className="font-bold text-slate-900">₹{vals.rental_cost} <span className="font-normal text-slate-500 text-[10px]">{vals.cost_unit === 'PER_DAY' ? '/ Day' : vals.cost_unit === 'PER_MONTH' ? '/ Month' : ''}</span></span></div>}
+                                                {vals.rental_cost !== undefined && <div><span className="text-slate-400 text-xs">Rental Cost: </span><span className="font-bold text-slate-900">₹{vals.rental_cost} <span className="font-normal text-slate-500 text-[10px]">{getEquipmentCostUnitLabel(vals.cost_unit || vals.unit)}</span></span></div>}
                                             </div>
                                         );
                                     }
@@ -3334,7 +3365,9 @@ const MachineryPage = () => {
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Client Name</p><p className="text-sm font-bold text-slate-800">{rentalToView.client_name || 'N/A'}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Project</p><p className="text-sm font-bold text-slate-800 font-mono">{rentalToView.project_id ? (projects.find(p => p.id === rentalToView.project_id)?.project_name || `Project #${rentalToView.project_id}`) : 'N/A'}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">BOQ Item</p><p className="text-sm font-bold text-slate-800 font-mono">{rentalToView.boq_item_id ? (rentalToView.boq_item_name || rentalToView.boq_name || rentalToView.boq_item?.item_name || rentalToView.boq_item?.name || boqsList.find(b => Number(b.id) === Number(rentalToView.boq_item_id))?.item_name || `BOQ Item #${rentalToView.boq_item_id}`) : 'N/A'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-purple-600">₹{rentalToView.rental_cost?.toLocaleString()} <span className="text-xs text-slate-500 font-normal">/ Day</span></p></div>
+                            <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-purple-600">₹{rentalToView.rental_cost?.toLocaleString()}</p></div>
+                            <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Billing Mode</p><p className="text-sm font-bold text-slate-800">{rentalToView.billing_mode || 'N/A'}</p></div>
+                            {rentalToView.total_hours != null && <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Total Hours</p><p className="text-sm font-bold text-slate-800">{rentalToView.total_hours} hrs</p></div>}
                             <div><p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Per Day Cost</p><p className="text-sm font-bold text-blue-600">₹{rentalToView.per_day_cost?.toLocaleString()}</p></div>
                             <div className="col-span-2">
                                 <p className="text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Notes</p>

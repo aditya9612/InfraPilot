@@ -23,8 +23,8 @@ export interface Document {
     approval_status?: ApprovalStatus;
     is_folder: boolean;
     parent_id: number | null;
-    uploaded_by_user_id: number;
-    uploaded_by_name?: string;
+    uploaded_by_user_id?: number | null;
+    uploaded_by_name?: string | null;
     uploaded_at: string;
     remarks: string | null;
 }

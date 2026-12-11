@@ -53,7 +53,9 @@ interface DrawingRecord {
     is_folder?: boolean;
     parent_id?: number | null;
     uploaded_at?: string;
-    uploaded_by_user_id?: number;
+    uploaded_by_user_id?: number | string | null;
+    uploaded_by_name?: string | null;
+    uploaded_by?: string | number | null;
     project_name?: string;
 }
 
@@ -198,6 +200,19 @@ const DrawingsDocumentsPage = () => {
         }
     }, []);
 
+    const getUploaderName = useCallback((record?: any) => {
+        if (!record) return "—";
+        if (record.uploaded_by_name) return record.uploaded_by_name;
+
+        const uploaderId = record.uploaded_by_user_id;
+        if (uploaderId && usersMap[String(uploaderId)]) return usersMap[String(uploaderId)];
+        if (typeof record.uploaded_by === "string" && isNaN(Number(record.uploaded_by))) {
+            return record.uploaded_by;
+        }
+        if (uploaderId || record.uploaded_by) return `User #${uploaderId || record.uploaded_by}`;
+        return "—";
+    }, [usersMap]);
+
     const fetchDrawings = useCallback(async () => {
         setIsLoading(true);
         try {
@@ -260,6 +275,8 @@ const DrawingsDocumentsPage = () => {
                             version: d.version || existing.version,
                             date: d.date || existing.date,
                             remarks: d.remarks || existing.remarks,
+                            uploaded_by_user_id: d.uploaded_by_user_id ?? existing.uploaded_by_user_id,
+                            uploaded_by_name: d.uploaded_by_name || existing.uploaded_by_name,
                         });
                     }
                 }
@@ -508,7 +525,8 @@ const DrawingsDocumentsPage = () => {
                 originalFileName: metadata.upload_file || metadata.file_url || drawing.upload_file || drawing.file_url || "",
                 file_url: blobUrl || metadata.file_url || metadata.upload_file || drawing.upload_file || "",
                 contentType: finalContentType,
-                uploaded_by: (metadata.uploaded_by_user_id ? usersMap[metadata.uploaded_by_user_id] : null) || (drawing.uploaded_by_user_id ? usersMap[drawing.uploaded_by_user_id] : null) || metadata.uploaded_by || "-"
+                uploaded_by: getUploaderName({ ...drawing, ...metadata }),
+                uploaded_by_name: getUploaderName({ ...drawing, ...metadata })
             });
             setIsPreviewModalOpen(true);
             toast.dismiss(toastId);
@@ -1036,6 +1054,7 @@ const DrawingsDocumentsPage = () => {
                                             <th className="px-4 py-4 text-slate-700 font-inter">Document Type</th>
                                             <th className="px-4 py-4 text-slate-700 font-inter">Version</th>
                                             <th className="px-4 py-4 text-slate-700 font-inter">Status</th>
+                                            <th className="px-4 py-4 text-slate-700 font-inter">Uploaded By</th>
                                             <th className="px-4 py-4 text-slate-700 font-inter">Updated At</th>
                                             <th className="px-4 py-4 text-slate-700 font-inter">Remarks</th>
                                             <th className="px-4 py-4 text-right text-slate-700 font-inter">Actions</th>
@@ -1086,6 +1105,7 @@ const DrawingsDocumentsPage = () => {
                                                             );
                                                         })()}
                                                     </td>
+                                                    <td className="px-4 py-3">{getUploaderName(drawing)}</td>
                                                     <td className="px-4 py-3 whitespace-nowrap">
                                                         {formatDateTime(drawing.updated_at || drawing.uploaded_at || drawing.date || (drawing as any).created_at)}
                                                     </td>
@@ -1126,6 +1146,7 @@ const DrawingsDocumentsPage = () => {
                                             <th className="px-6 py-4 font-inter text-slate-700">Project Name</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Version Profile</th>
                                             <th className="px-4 py-4 font-inter text-slate-700">Approval Status</th>
+                                            <th className="px-6 py-4 font-inter text-slate-700">Uploaded By</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Updated At</th>
                                             <th className="px-6 py-4 text-right font-inter text-slate-700">Actions</th>
                                         </tr>
@@ -1133,7 +1154,7 @@ const DrawingsDocumentsPage = () => {
                                     <tbody className="divide-y divide-slate-50 font-inter">
                                         {isLoading ? (
                                             <tr>
-                                                <td colSpan={7} className="px-6 py-20 text-center font-inter">
+                                                <td colSpan={8} className="px-6 py-20 text-center font-inter">
                                                     <div className="flex flex-col items-center gap-3 font-inter">
                                                         <Loader2 className="w-8 h-8 text-primary animate-spin" />
                                                         <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-inter">Syncing vault intelligence...</p>
@@ -1246,6 +1267,9 @@ const DrawingsDocumentsPage = () => {
                                                                 </span>
                                                             );
                                                         })()}
+                                                    </td>
+                                                    <td className="px-6 py-4 font-inter text-xs font-medium text-slate-600">
+                                                        {getUploaderName(drawing)}
                                                     </td>
                                                     <td className="px-6 py-4 font-inter whitespace-nowrap">
                                                         <span className="text-xs font-bold text-slate-500 font-inter">
@@ -1639,7 +1663,7 @@ const DrawingsDocumentsPage = () => {
                     isFolder: viewingDoc.isFolder ?? (viewingDoc.is_folder || false),
                     file_url: viewingDoc.file_url || viewingDoc.blob_url || buildFileUrl(viewingDoc.file_url || viewingDoc.upload_file || ""),
                     contentType: viewingDoc.contentType || viewingDoc.content_type,
-                    uploaded_by: usersMap[String(viewingDoc.uploaded_by_user_id || viewingDoc.uploaded_by)] || viewingDoc.uploaded_by_name || viewingDoc.uploaded_by || "—",
+                    uploaded_by: viewingDoc.uploaded_by_name || usersMap[String(viewingDoc.uploaded_by_user_id || viewingDoc.uploaded_by)] || viewingDoc.uploaded_by || "—",
                     isDrawing: viewingDoc.isDrawing ?? (viewingDoc.type === "Drawing" || !!viewingDoc.drawing_name)
                 } : null}
                 onDownload={handleDownloadDocument}

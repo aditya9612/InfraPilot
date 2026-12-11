@@ -26,6 +26,7 @@ import { projectService } from "../../services/projectService";
 import { quotationService } from "../../services/quotationService";
 import { userService } from "../../services/userService";
 import { financeService } from "../../services/financeService";
+import { formatApiError } from "../../utils/apiError";
 import type { LabourItem, MaterialItem } from "../../types/quotation";
 import type { Project } from "../../types/project";
 import toast from "react-hot-toast";
@@ -774,12 +775,21 @@ const CreateDraftQuotationPage = () => {
     isSavingRef.current = true;
     setIsSaving(true);
 
-    const hasValidItem = items.some(item => (item.description && item.description.trim() !== "") || (item.quantity && Number(item.quantity) > 0) || (item.amount && Number(item.amount) > 0))
-      || labourItems.length > 0
-      || materialItems.length > 0;
+    const targetId = id || savedDraftId;
+    const itemsAreSupplied = !targetId || Array.isArray(items);
 
-    if (!hasValidItem) {
-      toast.error("Please add at least one item", { id: "draft-quotation-save" });
+    if (itemsAreSupplied && items.length === 0) {
+      toast.error("Please add at least one quotation item", { id: "draft-quotation-save" });
+      isSavingRef.current = false;
+      setIsSaving(false);
+      return null;
+    }
+
+    const blankTitleIndex = items.findIndex(item =>
+      !((item.title || item.description?.split("\n")[0] || "").trim())
+    );
+    if (itemsAreSupplied && blankTitleIndex !== -1) {
+      toast.error(`Quotation item ${blankTitleIndex + 1} needs a title`, { id: "draft-quotation-save" });
       isSavingRef.current = false;
       setIsSaving(false);
       return null;
@@ -808,7 +818,6 @@ const CreateDraftQuotationPage = () => {
       console.log("Create Dummy Quotation Payload:", JSON.stringify(dummyPayload, null, 2));
 
       let response: any;
-      const targetId = id || savedDraftId;
       if (targetId) {
         if (isRejected) {
           dummyPayload.status = "draft";
@@ -851,7 +860,7 @@ const CreateDraftQuotationPage = () => {
 
       return response && response.id ? String(response.id) : null;
     } catch (error: any) {
-      toast.error(error.message || "Failed to save quotation", { id: "draft-quotation-save" });
+      toast.error(formatApiError(error, "Failed to save quotation"), { id: "draft-quotation-save" });
       return null;
     } finally {
       isSavingRef.current = false;

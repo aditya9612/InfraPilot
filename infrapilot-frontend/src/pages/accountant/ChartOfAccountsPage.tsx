@@ -11,6 +11,7 @@ import { accountingService } from "../../services/accountingService";
 import type { ChartAccount, AccountType } from "../../types/accounting";
 import { Eye, BookOpen, Pencil, Trash2 } from "lucide-react";
 import Pagination from "../../components/common/Pagination";
+import { formatApiError } from "../../utils/apiError";
 
 
 
@@ -127,7 +128,7 @@ const ChartOfAccountsPage = () => {
       toast.success("Chart of Accounts imported successfully!");
       fetchAccounts();
     } catch (err) {
-      toast.error("Failed to import Chart of Accounts");
+      toast.error(formatApiError(err, "Failed to import Chart of Accounts"));
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = "";
     }

@@ -3,6 +3,7 @@ import Modal from "../../../components/common/Modal";
 import { Building2 } from "lucide-react";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
 import { projectService } from "../../../services/projectService";
+import { normalizeEquipmentCostUnit } from "../../../services/equipmentService";
 
 interface EquipmentFormModalProps {
     isOpen: boolean;
@@ -47,7 +48,7 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
         if (isOpen) {
             // If adding new equipment, default the project_id to the currently selected project
             const rawUnit = String(initialData?.cost_unit || initialData?.unit || initialData?.rental_cost_unit || '').toUpperCase();
-            const normalizedUnit = rawUnit.includes('DAY') ? 'PER_DAY' : 'PER_MONTH';
+            const normalizedUnit = normalizeEquipmentCostUnit(rawUnit);
             const defaultData = initialData && Object.keys(initialData).length > 0
                 ? {
                     ...initialData,
@@ -106,7 +107,7 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
         setIsSaving(true);
         setFormNotification(null);
         try {
-            const selectedUnit = (formData.cost_unit || formData.unit || '').toUpperCase().includes('DAY') ? 'PER_DAY' : 'PER_MONTH';
+            const selectedUnit = normalizeEquipmentCostUnit(formData.cost_unit || formData.unit);
         await onSave({
             ...formData,
             cost_unit: selectedUnit,
@@ -256,12 +257,15 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                             <div className="w-[140px]">
                                 <label className={labelClasses}>Unit</label>
                                 <select
-                                    value={(formData.cost_unit || formData.unit || '').toUpperCase().includes('DAY') ? 'PER_DAY' : 'PER_MONTH'}
+                                    value={normalizeEquipmentCostUnit(formData.cost_unit || formData.unit)}
                                     onChange={(e) => setFormData({ ...formData, cost_unit: e.target.value, unit: e.target.value })}
                                     className={inputClasses}
                                 >
                                     <option value="PER_MONTH">Per Month</option>
                                     <option value="PER_DAY">Per Day</option>
+                                    <option value="PER_WEEK">Per Week</option>
+                                    <option value="PER_HOUR">Per Hour</option>
+                                    <option value="LUMP_SUM">Lump Sum</option>
                                 </select>
                             </div>
                         </div>

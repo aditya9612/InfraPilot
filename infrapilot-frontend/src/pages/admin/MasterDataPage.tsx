@@ -8,9 +8,10 @@ import CreateMaterialModal from "../../components/forms/CreateMaterialModal";
 import CreateLabourModal from "../../components/forms/CreateLabourModal";
 import CreateActivityModal from "../../components/forms/CreateActivityModal";
 import CreateUnitModal from "../../components/forms/CreateUnitModal";
+import BulkMaterialMasterModal from "../../components/admin/master/BulkMaterialMasterModal";
 import toast from "react-hot-toast";
 import ConfirmModal from "../../components/common/ConfirmModal";
-import { Eye, Trash2, Edit2 } from "lucide-react";
+import { Download, Eye, FileJson, Loader2, Trash2, Upload, Edit2 } from "lucide-react";
 import MasterDataDetailsModal from "../../components/dashboard/MasterDataDetailsModal";
 import { masterService } from "../../services/masterService";
 import type { MasterEntity, MasterStats } from "../../services/masterService";
@@ -51,6 +52,10 @@ const MasterDataPage = () => {
   }, [location.pathname]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isBulkMaterialModalOpen, setIsBulkMaterialModalOpen] = useState(false);
+  const [bulkMaterialMode, setBulkMaterialMode] = useState<"file" | "json">("file");
+  const [templateFormat, setTemplateFormat] = useState<"xlsx" | "csv">("xlsx");
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [viewingItem, setViewingItem] = useState<any>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
@@ -292,6 +297,30 @@ const MasterDataPage = () => {
     toast.success("Schema downloaded successfully!");
   };
 
+  const downloadMaterialTemplate = async () => {
+    setIsDownloadingTemplate(true);
+    try {
+      const blob = await masterService.downloadMaterialBulkTemplate(templateFormat);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `material_master_template.${templateFormat}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error: unknown) {
+      const candidate = error as {
+        response?: { data?: { detail?: unknown } };
+        message?: string;
+      } | null;
+      const detail = candidate?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : candidate?.message || "Failed to download the Material Master template.");
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
   if (isLoading && items.length === 0) {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-50">
@@ -314,6 +343,52 @@ const MasterDataPage = () => {
             <p className="text-slate-500 text-sm">Manage reusable data entities across the entire platform.</p>
           </div>
           <div className="flex gap-2">
+            {activeTab === "Material" && (
+              <>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Material template format"
+                    value={templateFormat}
+                    onChange={(event) => setTemplateFormat(event.target.value as "xlsx" | "csv")}
+                    className="rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700"
+                  >
+                    <option value="xlsx">XLSX</option>
+                    <option value="csv">CSV</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={downloadMaterialTemplate}
+                    disabled={isDownloadingTemplate}
+                    className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {isDownloadingTemplate ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                    Download Template
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkMaterialMode("file");
+                    setIsBulkMaterialModalOpen(true);
+                  }}
+                  className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50"
+                >
+                  <Upload className="h-4 w-4" />
+                  Upload Excel/CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkMaterialMode("json");
+                    setIsBulkMaterialModalOpen(true);
+                  }}
+                  className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50"
+                >
+                  <FileJson className="h-4 w-4" />
+                  Bulk Create JSON
+                </button>
+              </>
+            )}
             <button
               onClick={downloadSchema}
               className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all"
@@ -554,6 +629,13 @@ const MasterDataPage = () => {
         }}
         item={viewingItem}
         unitsMap={unitsMap}
+      />
+
+      <BulkMaterialMasterModal
+        isOpen={isBulkMaterialModalOpen}
+        onClose={() => setIsBulkMaterialModalOpen(false)}
+        onImported={fetchMasterData}
+        mode={bulkMaterialMode}
       />
     </>
   );

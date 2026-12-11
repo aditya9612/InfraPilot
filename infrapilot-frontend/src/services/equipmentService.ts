@@ -1,5 +1,24 @@
 import api from './api';
 
+export type EquipmentCostUnit = 'PER_DAY' | 'PER_WEEK' | 'PER_MONTH' | 'PER_HOUR' | 'LUMP_SUM';
+export type EquipmentBillingMode = 'PER_DAY' | 'PER_WEEK' | 'PER_MONTH' | 'PER_HOUR' | 'LUMP_SUM';
+
+export const normalizeEquipmentCostUnit = (value?: string | null): EquipmentCostUnit => {
+    const normalized = String(value || '').toUpperCase();
+    if (['PER_DAY', 'PER_WEEK', 'PER_MONTH', 'PER_HOUR', 'LUMP_SUM'].includes(normalized)) {
+        return normalized as EquipmentCostUnit;
+    }
+    return 'PER_MONTH';
+};
+
+export const getEquipmentCostUnitLabel = (value?: string | null): string => ({
+    PER_DAY: '/ Day',
+    PER_WEEK: '/ Week',
+    PER_MONTH: '/ Month',
+    PER_HOUR: '/ Hour',
+    LUMP_SUM: 'Lump Sum'
+}[normalizeEquipmentCostUnit(value)]);
+
 export interface EquipmentItem {
     id: number;
     project_id: number;
@@ -55,6 +74,8 @@ export interface RentalItem {
     status: string;
     duration: number;
     per_day_cost: number;
+    billing_mode?: EquipmentBillingMode | null;
+    total_hours?: number;
     created_at: string;
     client_id?: number | null;
     invoice_id?: number | null;
@@ -76,6 +97,20 @@ export interface CreateRentalRequest {
     is_returned?: boolean;
     project_id?: number | null;
     boq_item_id?: number | null;
+    billing_mode?: EquipmentBillingMode | null;
+    total_hours?: number | null;
+}
+
+export interface UpdateRentalRequest {
+    start_date: string;
+    end_date: string;
+    rental_cost: number;
+    client_name: string;
+    notes?: string;
+    project_id?: number;
+    boq_item_id?: number;
+    billing_mode?: EquipmentBillingMode | null;
+    total_hours?: number | null;
 }
 
 export interface ReturnInspectionRequest {
@@ -193,6 +228,7 @@ export interface CreateEquipmentRequest {
     operator_name: string;
     condition: string;
     rental_cost: number;
+    cost_unit?: EquipmentCostUnit;
     maintenance_date: string;
 }
 
@@ -456,7 +492,7 @@ export const equipmentService = {
         return response.data;
     },
 
-    async updateRental(rental_id: number, data: { start_date: string, end_date: string, rental_cost: number, client_name: string, notes?: string, project_id?: number, boq_item_id?: number }): Promise<RentalItem> {
+    async updateRental(equipment_id: number, rental_id: number, data: UpdateRentalRequest): Promise<RentalItem> {
         const payload = {
             start_date: data.start_date,
             end_date: data.end_date,
@@ -464,9 +500,11 @@ export const equipmentService = {
             client_name: data.client_name,
             notes: data.notes,
             project_id: data.project_id || undefined,
-            boq_item_id: data.boq_item_id || null
+            boq_item_id: data.boq_item_id || null,
+            billing_mode: data.billing_mode || undefined,
+            total_hours: data.total_hours
         };
-        const response = await api.put<RentalItem>(`/equipment/rental/${rental_id}`, payload);
+        const response = await api.put<RentalItem>(`/equipment/${equipment_id}/rental/${rental_id}`, payload);
         return response.data;
     },
 

@@ -181,6 +181,8 @@ const DocumentsPage = () => {
                   date: d.date || existing.date,
                   project_id: d.project_id || existing.project_id,
                   remarks: d.remarks || existing.remarks,
+                  uploaded_by_user_id: d.uploaded_by_user_id ?? existing.uploaded_by_user_id,
+                  uploaded_by_name: d.uploaded_by_name || existing.uploaded_by_name,
                 });
               }
             }
@@ -509,9 +511,9 @@ const DocumentsPage = () => {
 
   const openPreview = async (doc: Document) => {
     setViewingDoc(doc);
-    setUploaderName("");
+    setUploaderName(doc.uploaded_by_name || "");
     setIsPreviewModalOpen(true);
-    if (doc.uploaded_by_user_id) {
+    if (!doc.uploaded_by_name && doc.uploaded_by_user_id) {
       try {
         const user = await userService.getUserById(doc.uploaded_by_user_id);
         setUploaderName(user.full_name || user.name || `User #${doc.uploaded_by_user_id}`);
@@ -785,6 +787,7 @@ const DocumentsPage = () => {
                   <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Name" : "Document Name"}</th>
                   <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Type" : "Category"}</th>
                   <th className="hidden md:table-cell px-6 py-4">Project Link</th>
+                  <th className="px-6 py-4">Uploaded By</th>
                   <th className="px-6 py-4">Status</th>
                   <th className="px-6 py-4">Version</th>
                   <th className="px-6 py-4">Uploaded</th>
@@ -838,6 +841,9 @@ const DocumentsPage = () => {
                           </span>
                         </td>
                         <td className="hidden md:table-cell px-6 py-4 text-xs font-bold text-slate-500 whitespace-nowrap">{doc.project_name || "General"}</td>
+                        <td className="px-6 py-4 text-xs font-medium text-slate-600">
+                          {doc.uploaded_by_name || (doc.uploaded_by_user_id ? `User #${doc.uploaded_by_user_id}` : "—")}
+                        </td>
                         <td className="px-6 py-4">
                           {!doc.is_folder ? (
                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest ${

@@ -125,6 +125,7 @@ const MeasurementPage = () => {
     const updatedForm = { ...formData, [field]: value };
     setFormData(updatedForm);
 
+    const nonNegativeFields = ["final_area", "approved_rate", "extra_area", "extra_rate", "measured_qty", "certified_qty", "rejected_qty", "retention_amount"];
     const standardSubtotal = (Number(updatedForm.final_area) || 0) * (Number(updatedForm.approved_rate) || 0);
     const extraSubtotal = (Number(updatedForm.extra_area) || 0) * (Number(updatedForm.extra_rate) || 0);
     const totalSubtotal = standardSubtotal + extraSubtotal;
@@ -135,6 +136,12 @@ const MeasurementPage = () => {
       
       // Clear empty required error for this field if populated
       if (value.trim() !== "") {
+        delete next[field];
+      }
+
+      if (nonNegativeFields.includes(field) && value.trim() !== "" && Number(value) < 0) {
+        next[field] = "This value cannot be negative";
+      } else if (next[field] === "This value cannot be negative") {
         delete next[field];
       }
 
@@ -162,6 +169,13 @@ const MeasurementPage = () => {
 
   const validateForm = () => {
     const errors: Record<string, string> = {};
+    const nonNegativeFields = ["final_area", "approved_rate", "extra_area", "extra_rate", "measured_qty", "certified_qty", "rejected_qty", "retention_amount"] as const;
+    nonNegativeFields.forEach((field) => {
+      const value = formData[field];
+      if (value.trim() !== "" && Number(value) < 0) {
+        errors[field] = "This value cannot be negative";
+      }
+    });
 
     const standardSubtotal = (Number(formData.final_area) || 0) * (Number(formData.approved_rate) || 0);
     const extraSubtotal = (Number(formData.extra_area) || 0) * (Number(formData.extra_rate) || 0);
@@ -867,6 +881,7 @@ const MeasurementPage = () => {
                 </label>
                 <input
                   type="number"
+                  min="0"
                   step="0.01"
                   disabled={isRestricted}
                   readOnly={isRestricted}
@@ -942,6 +957,7 @@ const MeasurementPage = () => {
                   <label className="block text-xs font-bold text-slate-600 mb-1.5">Final Area (sq.ft) <span className="text-rose-500">*</span></label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     disabled={isRestricted}
                     readOnly={isRestricted}
@@ -966,6 +982,7 @@ const MeasurementPage = () => {
                   <label className="block text-xs font-bold text-slate-600 mb-1.5">Apprv. Rate (₹) <span className="text-rose-500">*</span></label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     disabled={isRestricted}
                     readOnly={isRestricted}
@@ -1006,6 +1023,7 @@ const MeasurementPage = () => {
                   <label className="block text-xs font-bold text-slate-600 mb-1.5">Extra Area (sq.ft) <span className="text-rose-500">*</span></label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     disabled={isRestricted}
                     readOnly={isRestricted}
@@ -1030,6 +1048,7 @@ const MeasurementPage = () => {
                   <label className="block text-xs font-bold text-slate-600 mb-1.5">Extra Rate (₹) <span className="text-rose-500">*</span></label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     disabled={isRestricted}
                     readOnly={isRestricted}
@@ -1066,6 +1085,7 @@ const MeasurementPage = () => {
                 <label className="block text-xs font-bold text-slate-600 mb-1.5">Measured Qty <span className="text-rose-500">*</span></label>
                 <input
                   type="number"
+                  min="0"
                   step="0.01"
                   disabled={isRestricted}
                   readOnly={isRestricted}
@@ -1091,6 +1111,7 @@ const MeasurementPage = () => {
                 <label className="block text-xs font-bold text-slate-600 mb-1.5">Certified Qty <span className="text-rose-500">*</span></label>
                 <input
                   type="number"
+                  min="0"
                   step="0.01"
                   disabled={isRestricted}
                   readOnly={isRestricted}
@@ -1116,6 +1137,7 @@ const MeasurementPage = () => {
                 <label className="block text-xs font-bold text-slate-600 mb-1.5">Rejected Qty <span className="text-rose-500">*</span></label>
                 <input
                   type="number"
+                  min="0"
                   step="0.01"
                   disabled={isRestricted}
                   readOnly={isRestricted}

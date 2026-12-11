@@ -391,6 +391,7 @@ const TaskRequestsPage: React.FC = () => {
             }
 
             if (editingRequest) {
+                formData.append("status", editingRequest.status || "Pending");
                 // PUT /api/v1/projects/task-requests/{id} (multipart/form-data)
                 await taskRequestService.updateRequest(editingRequest.id, formData);
                 try {
@@ -1177,10 +1178,10 @@ const TaskRequestsPage: React.FC = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
                                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">
-                                        Project ID
+                                        Project Name
                                     </span>
                                     <span className="text-sm font-bold text-slate-800">
-                                        {viewingRequest.project_id || 'N/A'}
+                                        {projects.find(project => Number(project.id) === Number(viewingRequest.project_id))?.name || 'Project name unavailable'}
                                     </span>
                                 </div>
                                 <div>
@@ -1258,7 +1259,7 @@ const TaskRequestsPage: React.FC = () => {
                                 <button
                                     type="button"
                                     onClick={() => setViewingRequest(null)}
-                                    className="px-6 py-3 bg-slate-900 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-slate-800 transition-all"
+                                    className="px-6 py-3 bg-primary text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-600 transition-all"
                                 >
                                     Close
                                 </button>

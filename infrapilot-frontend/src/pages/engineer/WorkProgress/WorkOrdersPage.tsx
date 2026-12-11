@@ -7,6 +7,9 @@ import Pagination from "../../../components/common/Pagination";
 import Modal from "../../../components/common/Modal";
 import { workOrderService } from "../../../services/workOrderService";
 import type { WorkOrder } from "../../../services/workOrderService";
+import { contractorService, type Contractor } from "../../../services/contractorService";
+import { boqService } from "../../../services/boqService";
+import type { BoqItem } from "../../../types/boq";
 import { useProject } from "../../../context/ProjectContext";
 
 const statusBadge: Record<string, string> = {
@@ -21,11 +24,14 @@ const statusBadge: Record<string, string> = {
 const WorkOrdersPage = () => {
   const { selectedProjectId, assignedProjects } = useProject();
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [contractors, setContractors] = useState<Contractor[]>([]);
+  const [boqItems, setBoqItems] = useState<BoqItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // View Modal State
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null);
+  const [selectedBoqItem, setSelectedBoqItem] = useState<BoqItem | null>(null);
   const [isFetchingDetails, setIsFetchingDetails] = useState(false);
 
   // Search & Filters
@@ -54,6 +60,22 @@ const WorkOrdersPage = () => {
     setIsFetchingDetails(true);
     try {
       const data = await workOrderService.getWorkOrder(id);
+      const cachedBoq = data.boq_id
+        ? boqItems.find(item => Number(item.id) === Number(data.boq_id))
+        : undefined;
+      setSelectedBoqItem(cachedBoq || null);
+      if (data.boq_id && !cachedBoq) {
+        try {
+          const boqItem = await boqService.getBoqById(Number(data.boq_id));
+          setSelectedBoqItem(boqItem);
+          setBoqItems(current => current.some(item => Number(item.id) === Number(boqItem.id))
+            ? current
+            : [...current, boqItem]);
+        } catch (error) {
+          console.error("Failed to fetch BOQ item details:", error);
+          toast.error("Work order loaded, but BOQ details could not be loaded.");
+        }
+      }
       setSelectedWorkOrder(data);
       setIsViewModalOpen(true);
     } catch (error) {
@@ -66,6 +88,64 @@ const WorkOrdersPage = () => {
   useEffect(() => {
     fetchWorkOrders();
   }, [selectedProjectId]);
+
+  useEffect(() => {
+    let isActive = true;
+    setContractors([]);
+    setBoqItems([]);
+    const projectIds = Array.from(new Set(
+      workOrders
+        .map(workOrder => Number(workOrder.project_id))
+        .filter(projectId => Number.isFinite(projectId) && projectId > 0)
+    ));
+
+    if (projectIds.length === 0) {
+      setContractors([]);
+      setBoqItems([]);
+      return () => {
+        isActive = false;
+      };
+    }
+
+    const loadWorkOrderLookups = async () => {
+      try {
+        const results = await Promise.all(projectIds.map(async projectId => {
+          const [projectContractors, projectBoqs] = await Promise.all([
+            contractorService.getContractorsByProject(projectId),
+            boqService.getBoqsByProject(projectId),
+          ]);
+          return { projectContractors, projectBoqs };
+        }));
+
+        if (!isActive) return;
+
+        const contractorMap = new Map<number, Contractor>();
+        const boqMap = new Map<number, BoqItem>();
+        results.forEach(({ projectContractors, projectBoqs }) => {
+          projectContractors.forEach(contractor => {
+            if (Number.isFinite(Number(contractor.id))) {
+              contractorMap.set(Number(contractor.id), contractor);
+            }
+          });
+          projectBoqs.forEach(item => {
+            if (Number.isFinite(Number(item.id))) {
+              boqMap.set(Number(item.id), item);
+            }
+          });
+        });
+
+        setContractors(Array.from(contractorMap.values()));
+        setBoqItems(Array.from(boqMap.values()));
+      } catch (error) {
+        console.error("Failed to load work order contractor and BOQ details:", error);
+      }
+    };
+
+    loadWorkOrderLookups();
+    return () => {
+      isActive = false;
+    };
+  }, [workOrders]);
 
   const availableStatuses = useMemo(() => {
     const statuses = new Set<string>();
@@ -105,6 +185,15 @@ const WorkOrdersPage = () => {
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
+  const selectedContractorName = selectedWorkOrder
+    ? selectedWorkOrder.contractor_name ||
+      contractors.find(contractor => Number(contractor.id) === Number(selectedWorkOrder.contractor_id))?.name ||
+      (selectedWorkOrder.contractor_id ? `Contractor #${selectedWorkOrder.contractor_id}` : "Unassigned")
+    : "";
+  const workOrderBoqItem = selectedBoqItem ||
+    (selectedWorkOrder?.boq_id
+      ? boqItems.find(item => Number(item.id) === Number(selectedWorkOrder.boq_id))
+      : undefined);
 
   return (
     <>
@@ -176,11 +265,15 @@ const WorkOrdersPage = () => {
                   <tr>
                     <th className="px-6 py-4 whitespace-nowrap font-bold">Work Order No.</th>
                     <th className="px-6 py-4 whitespace-nowrap font-bold">Project</th>
+                    <th className="px-6 py-4 whitespace-nowrap font-bold">Contractor</th>
                     <th className="px-6 py-4 whitespace-nowrap font-bold">Work Description</th>
                     <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Total Quantity</th>
                     <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Completed Qty</th>
                     <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Rate</th>
                     <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Total Amount</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Start Date</th>
+                    <th className="px-6 py-4 whitespace-nowrap text-center font-bold">End Date</th>
+                    <th className="px-6 py-4 whitespace-nowrap font-bold">BOQ Details</th>
                     <th className="px-6 py-4 whitespace-nowrap text-center font-bold">Status</th>
                     <th className="px-6 py-4 whitespace-nowrap text-center font-bold"></th>
                   </tr>
@@ -188,7 +281,7 @@ const WorkOrdersPage = () => {
                 <tbody className="divide-y divide-slate-50">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={6} className="p-12 text-center">
+                      <td colSpan={13} className="p-12 text-center">
                         <div className="flex flex-col items-center justify-center">
                           <div className="w-8 h-8 border-4 border-slate-200 border-t-primary rounded-full animate-spin mb-3"></div>
                           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
@@ -199,7 +292,7 @@ const WorkOrdersPage = () => {
                     </tr>
                   ) : paginatedOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-12 text-center">
+                      <td colSpan={13} className="p-12 text-center">
                         <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-3">
                           <ClipboardList className="w-8 h-8 text-slate-300" />
                         </div>
@@ -215,6 +308,10 @@ const WorkOrdersPage = () => {
                       const badgeClass = statusBadge[statusVal] || "bg-slate-100 text-slate-600";
 
                       const projectName = assignedProjects.find(p => p.id === wo.project_id)?.project_name || "Rohan Harita";
+                      const contractorName = wo.contractor_name ||
+                        contractors.find(contractor => Number(contractor.id) === Number(wo.contractor_id))?.name ||
+                        (wo.contractor_id ? `Contractor #${wo.contractor_id}` : "Unassigned");
+                      const boqItem = boqItems.find(item => Number(item.id) === Number(wo.boq_id));
                       return (
                         <tr key={wo.id} className="hover:bg-slate-50/50 transition-colors bg-white">
                           <td className="px-6 py-4">
@@ -226,6 +323,9 @@ const WorkOrdersPage = () => {
                             <span className="text-sm font-medium text-slate-600">
                               {projectName}
                             </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="text-sm font-medium text-slate-600">{contractorName}</span>
                           </td>
                           <td className="px-6 py-4">
                             <p className="text-sm font-medium text-slate-600 max-w-[200px] truncate" title={wo.work_description}>
@@ -250,6 +350,17 @@ const WorkOrdersPage = () => {
                           <td className="px-6 py-4 text-center">
                             <span className="text-sm font-medium text-slate-600">
                               {wo.total_amount || 0}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-center">
+                            <span className="text-sm font-medium text-slate-600">{wo.start_date || "—"}</span>
+                          </td>
+                          <td className="px-6 py-4 text-center">
+                            <span className="text-sm font-medium text-slate-600">{wo.end_date || "—"}</span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="text-sm font-medium text-slate-600" title={boqItem?.description || undefined}>
+                              {boqItem?.item_name || (wo.boq_id ? `BOQ #${wo.boq_id}` : "—")}
                             </span>
                           </td>
                           <td className="px-6 py-4 text-center">
@@ -317,8 +428,10 @@ const WorkOrdersPage = () => {
                 {assignedProjects.find(p => p.id === selectedWorkOrder.project_id)?.project_name || "Rohan Harita"}
               </p>
             </div>
-            
-
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Contractor</p>
+              <p className="text-sm font-medium text-slate-800">{selectedContractorName}</p>
+            </div>
 
             <div className="col-span-2">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Work Description</p>
@@ -350,16 +463,49 @@ const WorkOrdersPage = () => {
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">BOQ Item</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.boq_id ? `#${selectedWorkOrder.boq_id}` : "—"}</p>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Start Date</p>
+              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.start_date || "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Start / End Date</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.start_date || selectedWorkOrder.end_date ? `${selectedWorkOrder.start_date || "?"} → ${selectedWorkOrder.end_date || "?"}` : "—"}</p>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">End Date</p>
+              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.end_date || "—"}</p>
             </div>
             <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Payment Terms</p>
               <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.payment_terms || "—"}</p>
+            </div>
+            <div className="col-span-2 rounded-xl border border-slate-100 bg-slate-50 p-4">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">BOQ Details</p>
+              {workOrderBoqItem ? (
+                <>
+                  <p className="text-sm font-bold text-slate-800">{workOrderBoqItem.item_name}</p>
+                  {workOrderBoqItem.description && (
+                    <p className="text-sm text-slate-600 mt-1">{workOrderBoqItem.description}</p>
+                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Quantity</p>
+                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.quantity} {workOrderBoqItem.unit}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Unit Cost</p>
+                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.unit_cost}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Total Cost</p>
+                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.total_cost ?? "—"}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Status</p>
+                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.status || "—"}</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm font-medium text-slate-600">
+                  {selectedWorkOrder.boq_id ? `BOQ #${selectedWorkOrder.boq_id}` : "No BOQ item assigned"}
+                </p>
+              )}
             </div>
           </div>
         )}

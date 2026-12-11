@@ -1,4 +1,11 @@
 import api from "./api";
+import type {
+  AccountantReceipt,
+  AccountantReceiptsParams,
+  AccountantReceiptsSummary,
+  CreateAccountantReceiptPayload,
+  CreateAccountantReceiptResponse,
+} from "../types/accountantReceipt";
 
 export const accountingService = {
   getAccounts: async (params?: any) => {
@@ -47,15 +54,19 @@ export const accountingService = {
   },
 
   // Receipts
-  getReceipts: async (params?: any) => {
+  getReceipts: async (params?: AccountantReceiptsParams): Promise<AccountantReceipt[] | { data: AccountantReceipt[] }> => {
     const response = await api.get("/accountant/receipts", { params });
     return response.data;
   },
-  getReceiptsSummary: async () => {
-    const response = await api.get("/accountant/receipts/summary");
+  getReceipt: async (id: number | string): Promise<AccountantReceipt> => {
+    const response = await api.get(`/accountant/receipts/${id}`);
     return response.data;
   },
-  createReceipt: async (data: any) => {
+  getReceiptsSummary: async (params?: AccountantReceiptsParams): Promise<AccountantReceiptsSummary> => {
+    const response = await api.get("/accountant/receipts/summary", { params });
+    return response.data;
+  },
+  createReceipt: async (data: CreateAccountantReceiptPayload): Promise<CreateAccountantReceiptResponse> => {
     const response = await api.post("/accountant/receipts", data);
     return response.data;
   },

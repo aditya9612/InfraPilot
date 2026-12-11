@@ -200,56 +200,32 @@ const LabourNotificationsPage = () => {
 
   /* ─── Mark Single Read ─── */
   const handleMarkRead = async (notif: LocalNotification) => {
+    await api.put(`/notifications/${encodeURIComponent(String(notif.id))}/read`);
     persistReadId(notif.id);
     setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, read: true } : n));
-    try {
-      const numericId = typeof notif.id === "number" ? notif.id : parseInt(String(notif.id).replace(/\D/g, ""), 10);
-      if (!isNaN(numericId) && numericId > 0) {
-        await Promise.allSettled([
-          api.patch(`/notifications/${numericId}/read`),
-          api.put(`/notifications/${numericId}/read`),
-          api.patch(`/notifications/${numericId}`, { is_read: true }),
-          api.put(`/notifications/${numericId}`, { is_read: true }),
-          api.patch(`/alerts/${numericId}/read`),
-          api.put(`/alerts/${numericId}/read`)
-        ]);
-      }
-      emitNotificationUpdate();
-    } catch (err) {
-      console.warn("API markRead failed:", err);
-    }
+    emitNotificationUpdate();
   };
 
   /* ─── Mark Single Unread ─── */
-  const handleMarkUnread = async (notif: LocalNotification) => {
+  const handleMarkUnread = (notif: LocalNotification) => {
     persistUnreadId(notif.id);
     setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, read: false } : n));
-    try {
-      const numericId = typeof notif.id === "number" ? notif.id : parseInt(String(notif.id).replace(/\D/g, ""), 10);
-      if (!isNaN(numericId) && numericId > 0) {
-        await Promise.allSettled([
-          api.patch(`/notifications/${numericId}/unread`),
-          api.put(`/notifications/${numericId}/unread`),
-          api.patch(`/notifications/${numericId}`, { is_read: false }),
-          api.put(`/notifications/${numericId}`, { is_read: false }),
-          api.patch(`/alerts/${numericId}/unread`),
-          api.put(`/alerts/${numericId}/unread`)
-        ]);
-      }
-      emitNotificationUpdate();
-    } catch (err) {
-      console.warn("API markUnread failed:", err);
-    }
+    emitNotificationUpdate();
   };
 
   /* ─── Toggle Read / Unread ─── */
   const handleToggleRead = async (notif: LocalNotification) => {
-    if (notif.read) {
-      await handleMarkUnread(notif);
-      toast.success("Marked as unread");
-    } else {
-      await handleMarkRead(notif);
-      toast.success("Marked as read");
+    try {
+      if (notif.read) {
+        handleMarkUnread(notif);
+        toast.success("Marked as unread on this device.");
+      } else {
+        await handleMarkRead(notif);
+        toast.success("Marked as read");
+      }
+    } catch (err) {
+      console.error("Failed to mark notification as read:", err);
+      toast.error("Failed to mark notification as read.");
     }
   };
 
@@ -260,28 +236,15 @@ const LabourNotificationsPage = () => {
       toast.success("All notifications are already read.");
       return;
     }
-    unread.forEach(n => persistReadId(n.id));
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    toast.success("All notifications marked as read.");
     try {
-      await Promise.allSettled([
-        api.patch('/notifications/read-all'),
-        api.put('/notifications/read-all'),
-        ...unread.map(n => {
-          const num = typeof n.id === "number" ? n.id : parseInt(String(n.id).replace(/\D/g, ""), 10);
-          return !isNaN(num) && num > 0
-            ? Promise.allSettled([
-                api.patch(`/notifications/${num}/read`),
-                api.put(`/notifications/${num}/read`),
-                api.patch(`/notifications/${num}`, { is_read: true }),
-                api.put(`/notifications/${num}`, { is_read: true })
-              ])
-            : Promise.resolve();
-        })
-      ]);
+      await api.put('/notifications/read-all');
+      unread.forEach(n => persistReadId(n.id));
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
       emitNotificationUpdate(0);
+      toast.success("All notifications marked as read.");
     } catch (err) {
-      console.warn("Mark all read API error:", err);
+      console.error("Mark all read API error:", err);
+      toast.error("Failed to mark all notifications as read.");
     }
   };
 
@@ -291,12 +254,16 @@ const LabourNotificationsPage = () => {
     setMarkingRead(true);
     try {
       const toMark = notifications.filter(n => selectedIds.includes(String(n.id)) && !n.read);
-      toMark.forEach(n => persistReadId(n.id));
-      setNotifications(prev => prev.map(n => selectedIds.includes(String(n.id)) ? { ...n, read: true } : n));
-      await Promise.allSettled(toMark.map(n => handleMarkRead(n)));
-      toast.success("Selected notifications marked as read.");
-      setSelectedIds([]);
+      const results = await Promise.allSettled(toMark.map(handleMarkRead));
+      const failedCount = results.filter(result => result.status === "rejected").length;
+      if (failedCount > 0) {
+        toast.error(`Could not mark ${failedCount} notification${failedCount === 1 ? "" : "s"} as read.`);
+      } else {
+        toast.success("Selected notifications marked as read.");
+        setSelectedIds([]);
+      }
     } catch (err) {
+      console.error("Failed to mark selected notifications as read:", err);
       toast.error("Failed to mark selected read.");
     } finally {
       setMarkingRead(false);
@@ -306,7 +273,12 @@ const LabourNotificationsPage = () => {
   const handleViewDetails = (notif: LocalNotification) => {
     setViewingNotif(notif);
     setIsViewModalOpen(true);
-    handleMarkRead(notif);
+    if (!notif.read) {
+      handleMarkRead(notif).catch(err => {
+        console.error("Failed to mark notification as read:", err);
+        toast.error("Failed to mark notification as read.");
+      });
+    }
   };
 
   /* ─── Filtering & Search ─── */
@@ -350,9 +322,15 @@ const LabourNotificationsPage = () => {
       <div className="p-6 bg-slate-50 min-h-\[calc(100vh-64px)\] pb-8 font-inter">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Notification Center</h1>
-            <p className="text-slate-500 text-sm">View all your alerts, approvals, and system messages.</p>
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+              <Bell className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight">Notification Center</h1>
+              <div className="mt-1.5 h-1 w-12 rounded-full bg-primary" />
+              <p className="text-slate-500 text-sm">View all your alerts, approvals, and system messages.</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {selectedIds.length > 0 && (

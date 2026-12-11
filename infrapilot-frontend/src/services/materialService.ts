@@ -908,6 +908,14 @@ export const materialService = {
     return list.map(mapMaterial);
   },
 
+  async assignSupplierMaterials(supplier_id: number, material_master_ids: number[]): Promise<void> {
+    await api.put(`/materials/suppliers/${supplier_id}/materials`, { material_master_ids });
+  },
+
+  async removeSupplierMaterial(supplier_id: number, material_master_id: number): Promise<void> {
+    await api.delete(`/materials/suppliers/${supplier_id}/materials/${material_master_id}`);
+  },
+
   async getMaterialAlerts(threshold?: number, project_id?: number): Promise<Material[]> {
     const params: any = {};
     if (threshold) params.threshold = threshold;

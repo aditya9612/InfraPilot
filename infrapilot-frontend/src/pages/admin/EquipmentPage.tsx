@@ -1,7 +1,7 @@
 import { generateEquipmentReportPDF } from "../../utils/equipmentPDFGenerator";
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { equipmentService, type EquipmentItem as Equipment, type UsageReport, type MaintenanceAlert, type EquipmentAlert, type UtilizationReport, type AvailabilityReport } from "../../services/equipmentService";
+import { equipmentService, normalizeEquipmentCostUnit, type EquipmentItem as Equipment, type UsageReport, type MaintenanceAlert, type EquipmentAlert, type UtilizationReport, type AvailabilityReport } from "../../services/equipmentService";
 import { boqService } from "../../services/boqService";
 import toast from "react-hot-toast";
 import PageTransition from "../../components/common/PageTransition";
@@ -721,6 +721,9 @@ const EquipmentPage = () => {
 
     const handleSaveRental = async (e: React.FormEvent) => {
         e.preventDefault();
+        const rentalEquipment = [...equipmentList, ...globalEquipment].find(eq => Number(eq.id) === Number(formData.equipment_id));
+        const billingMode = normalizeEquipmentCostUnit(formData.billing_mode || rentalEquipment?.cost_unit || (rentalEquipment as any)?.unit);
+        const isHourlyRental = billingMode === 'PER_HOUR';
         const missingFields: string[] = [];
         if (!formData.equipment_id) missingFields.push("Equipment");
         if (!formData.start_date) missingFields.push("Start Date");
@@ -730,6 +733,9 @@ const EquipmentPage = () => {
         }
         if (!formData.client_name || !String(formData.client_name).trim()) {
             missingFields.push("Client Name");
+        }
+        if (isHourlyRental && (!(Number(formData.total_hours) > 0) || !Number.isFinite(Number(formData.total_hours)))) {
+            missingFields.push("Total Hours");
         }
 
         if (missingFields.length > 0) {
@@ -752,12 +758,14 @@ const EquipmentPage = () => {
                 start_date: formData.start_date || new Date().toISOString().split('T')[0],
                 end_date: formData.end_date || new Date().toISOString().split('T')[0],
                 rental_cost: Number(formData.rental_cost),
+                billing_mode: billingMode,
+                total_hours: isHourlyRental ? Number(formData.total_hours) : undefined,
                 client_name: formData.client_name,
                 notes: formData.notes,
                 project_id: derivedProjectId
             };
             if (formData.rental_id) {
-                await equipmentService.updateRental(formData.rental_id, payload);
+                await equipmentService.updateRental(formData.equipment_id, formData.rental_id, payload);
                 toast.success("Rental updated successfully!");
             } else {
                 await equipmentService.createRental(formData.equipment_id, payload);
@@ -1914,7 +1922,7 @@ const EquipmentPage = () => {
                                 const eqId = val ? Number(val) : '';
                                 const selectedEq = modalEquipmentList.find(e => e.id === eqId);
                                 const pId = selectedEq?.project_id || formData.project_id || null;
-                                setFormData({ ...formData, equipment_id: eqId, project_id: pId, boq_item_id: null });
+                                setFormData({ ...formData, equipment_id: eqId, project_id: pId, boq_item_id: null, billing_mode: undefined, total_hours: undefined });
                                 setUsageErrors(prev => { const n = { ...prev }; delete n.equipment; return n; });
                             }}
                             options={[
@@ -2220,6 +2228,29 @@ const EquipmentPage = () => {
                         )}
                     </div>
                     <div>
+                        <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">BILLING MODE <span className="text-rose-500">*</span></label>
+                        <select
+                            value={normalizeEquipmentCostUnit(formData.billing_mode || ([...equipmentList, ...globalEquipment].find(eq => Number(eq.id) === Number(formData.equipment_id)) as any)?.cost_unit)}
+                            onChange={(e) => {
+                                const billingMode = normalizeEquipmentCostUnit(e.target.value);
+                                setFormData({ ...formData, billing_mode: billingMode, total_hours: billingMode === 'PER_HOUR' ? formData.total_hours : undefined });
+                            }}
+                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
+                        >
+                            <option value="PER_DAY">Per Day</option>
+                            <option value="PER_WEEK">Per Week</option>
+                            <option value="PER_MONTH">Per Month</option>
+                            <option value="PER_HOUR">Per Hour</option>
+                            <option value="LUMP_SUM">Lump Sum</option>
+                        </select>
+                    </div>
+                    {normalizeEquipmentCostUnit(formData.billing_mode || ([...equipmentList, ...globalEquipment].find(eq => Number(eq.id) === Number(formData.equipment_id)) as any)?.cost_unit) === 'PER_HOUR' && (
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Hours <span className="text-rose-500">*</span></label>
+                            <input type="number" min="0.01" step="any" required value={formData.total_hours ?? ''} onChange={(e) => setFormData({ ...formData, total_hours: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all" />
+                        </div>
+                    )}
+                    <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">CLIENT NAME <span className="text-rose-500">*</span></label>
                         <input
                             type="text"
@@ -2295,6 +2326,8 @@ const EquipmentPage = () => {
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Client Name</p><p className="text-sm font-bold text-slate-800">{rentalToView.client_name || 'N/A'}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Project</p><p className="text-sm font-bold text-slate-800 font-mono">{rentalToView.project_id ? (projects.find(p => p.id === rentalToView.project_id)?.project_name || `Project #${rentalToView.project_id}`) : 'N/A'}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-purple-600">₹{rentalToView.rental_cost?.toLocaleString()}</p></div>
+                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Mode</p><p className="text-sm font-bold text-slate-800">{rentalToView.billing_mode || 'N/A'}</p></div>
+                            {rentalToView.total_hours != null && <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Hours</p><p className="text-sm font-bold text-slate-800">{rentalToView.total_hours} hrs</p></div>}
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Per Day Cost</p><p className="text-sm font-bold text-blue-600">₹{rentalToView.per_day_cost?.toLocaleString()}</p></div>
                             <div className="col-span-2">
                                 <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Notes</p>
