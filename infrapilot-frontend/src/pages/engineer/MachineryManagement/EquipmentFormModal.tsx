@@ -4,6 +4,7 @@ import { Building2 } from "lucide-react";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
 import { projectService } from "../../../services/projectService";
 import { normalizeEquipmentCostUnit } from "../../../services/equipmentService";
+import { formatApiDetail } from "../../../utils/apiError";
 
 interface EquipmentFormModalProps {
     isOpen: boolean;
@@ -20,6 +21,40 @@ const conditionDisplay: Record<string, string> = {
     'REPAIR': 'REPAIR',
     'DAMAGED': 'DAMAGED',
     'MAINTENANCE': 'MAINTENANCE',
+};
+
+const getEquipmentSaveErrorMessage = (error: unknown) => {
+    const fallback = "Unable to save equipment. Please check the entered values and try again.";
+    const responseData = (error as { response?: { data?: unknown } } | null)?.response?.data;
+    const data = responseData && typeof responseData === "object"
+        ? responseData as Record<string, unknown>
+        : undefined;
+    const detail = data?.detail;
+    let message = "";
+
+    if (typeof detail === "string") {
+        message = detail;
+    } else if (Array.isArray(detail)) {
+        message = formatApiDetail(detail, "");
+    } else if (detail && typeof detail === "object") {
+        const detailData = detail as Record<string, unknown>;
+        const detailMessage = detailData.message || detailData.msg || detailData.error;
+        if (typeof detailMessage === "string") message = detailMessage;
+    }
+
+    if (!message && typeof data?.message === "string") message = data.message;
+    const normalized = message.toLowerCase();
+
+    if (normalized.includes("equipment code") && /(already exists|duplicate|already used|in use|unique)/.test(normalized)) {
+        return "This equipment code is already in use. Please enter a different code.";
+    }
+    if (normalized.includes("equipment code") && /(invalid|format|pattern)/.test(normalized)) {
+        return "Invalid Equipment Code. Use letters, numbers, underscores, or hyphens.";
+    }
+    if (message.trim() && !/(internal server error|traceback|stack trace)/i.test(message)) {
+        return message;
+    }
+    return fallback;
 };
 
 const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose, onSave, initialData, selectedProjectId, isViewOnly, projects: propProjects }) => {
@@ -115,32 +150,7 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
         });
             onClose();
         } catch (error: any) {
-            let errorMsg = "Failed to save equipment. Please try again.";
-            const detail = error.response?.data?.detail;
-
-            if (Array.isArray(detail)) {
-                const eqCodeErr = detail.find((d: any) =>
-                    d.loc?.includes("equipment_code") ||
-                    (typeof d.msg === 'string' && d.msg.toLowerCase().includes("equipment code"))
-                );
-                if (eqCodeErr) {
-                    errorMsg = "Invalid Equipment Code. Please enter a valid format";
-                } else if (detail.length > 0 && detail[0].msg) {
-                    errorMsg = detail.map((d: any) => d.msg.replace(/^Value error,\s*/i, '')).join(". ");
-                }
-            } else if (typeof detail === 'string') {
-                if (detail.toLowerCase().includes("equipment code")) {
-                    errorMsg = "Invalid Equipment Code. Please enter a valid format";
-                } else {
-                    errorMsg = detail;
-                }
-            } else if (error.response?.data?.message) {
-                errorMsg = error.response.data.message;
-            } else if (error.message) {
-                errorMsg = error.message;
-            }
-
-            setFormNotification({ type: 'error', message: errorMsg });
+            setFormNotification({ type: 'error', message: getEquipmentSaveErrorMessage(error) });
         } finally {
             setIsSaving(false);
         }

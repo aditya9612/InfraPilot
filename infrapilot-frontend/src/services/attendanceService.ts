@@ -237,8 +237,10 @@ export const attendanceService = {
             if (addr && typeof addr === 'string' && addr.trim() && !["Fetching location...", "Locating...", "Location not available"].includes(addr.trim())) {
                 sanitizedFd.append('check_out_address', addr.trim());
             }
-            const summary = data.work_summary || data.remarks || "Work completed for the day";
-            sanitizedFd.append('work_summary', String(summary).trim());
+            const summary = data.work_summary || data.remarks;
+            if (typeof summary === 'string' && summary.trim()) {
+                sanitizedFd.append('work_summary', summary.trim());
+            }
             if (data.task_deadline_reason && typeof data.task_deadline_reason === 'string' && data.task_deadline_reason.trim()) {
                 sanitizedFd.append('task_deadline_reason', data.task_deadline_reason.trim());
             }
@@ -248,11 +250,6 @@ export const attendanceService = {
             if (data.work_report_pdf instanceof Blob) {
                 sanitizedFd.append('work_report_pdf', data.work_report_pdf, 'report.pdf');
             }
-        }
-
-        // Ensure work_summary is present (required by backend)
-        if (!sanitizedFd.has('work_summary') || !sanitizedFd.get('work_summary')) {
-            sanitizedFd.set('work_summary', 'Work completed for the day');
         }
 
         const fileToBase64 = (file: any): Promise<string> => new Promise((resolve) => {
@@ -317,9 +314,8 @@ export const attendanceService = {
             await updateLocalCheckout();
             return response.data;
         } catch (error: any) {
-            console.warn("checkOut API error, applying local checkout persistence:", error.response?.data || error.message);
-            await updateLocalCheckout();
-            return { message: "Checked out successfully", id };
+            console.error("Check-out API error:", error.response?.data || error.message);
+            throw error;
         }
     },
 

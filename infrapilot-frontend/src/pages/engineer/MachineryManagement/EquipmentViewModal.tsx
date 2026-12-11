@@ -15,7 +15,14 @@ const conditionColors: Record<string, string> = {
     'GOOD': 'bg-emerald-500',
     'REPAIR': 'bg-orange-500',
     'DAMAGED': 'bg-rose-500',
-    'MAINTENANCE': 'bg-blue-500',
+    'MAINTENANCE': 'bg-amber-500',
+};
+
+const conditionHoverColors: Record<string, string> = {
+    'GOOD': 'hover:bg-emerald-600',
+    'REPAIR': 'hover:bg-orange-600',
+    'DAMAGED': 'hover:bg-rose-600',
+    'MAINTENANCE': 'hover:bg-amber-600',
 };
 
 const EquipmentViewModal: React.FC<EquipmentViewModalProps> = ({
@@ -39,7 +46,7 @@ const EquipmentViewModal: React.FC<EquipmentViewModalProps> = ({
             <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-3 bg-white border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 rounded-xl transition-colors"
+                className={`w-full py-3 ${conditionColorClass} ${conditionHoverColors[conditionStr] || "hover:bg-slate-600"} text-white text-sm font-bold rounded-xl transition-colors`}
             >
                 CLOSE
             </button>

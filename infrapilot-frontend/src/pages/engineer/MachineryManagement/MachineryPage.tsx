@@ -772,31 +772,8 @@ const MachineryPage = () => {
                 unit: unitOverrides[eq.id] || eq.unit || eq.cost_unit || 'PER_MONTH'
             }));
             setEquipmentList(enhancedItems);
-        } catch (error: any) {
-            let errorMsg = "Failed to save equipment";
-            const detail = error.response?.data?.detail;
-            if (Array.isArray(detail)) {
-                const eqCodeErr = detail.find((d: any) =>
-                    d.loc?.includes("equipment_code") ||
-                    (typeof d.msg === 'string' && d.msg.toLowerCase().includes("equipment code"))
-                );
-                if (eqCodeErr) {
-                    errorMsg = "Invalid Equipment Code. Please enter a valid format";
-                } else if (detail.length > 0 && detail[0].msg) {
-                    errorMsg = detail.map((d: any) => d.msg.replace(/^Value error,\s*/i, '')).join(". ");
-                }
-            } else if (typeof detail === 'string') {
-                if (detail.toLowerCase().includes("equipment code")) {
-                    errorMsg = "Invalid Equipment Code. Please enter a valid format";
-                } else {
-                    errorMsg = detail;
-                }
-            } else if (error.response?.data?.message) {
-                errorMsg = error.response.data.message;
-            } else if (error.message) {
-                errorMsg = error.message;
-            }
-            toast.error(errorMsg);
+        } catch (error) {
+            console.error("Failed to save equipment:", error);
             throw error;
         }
     };

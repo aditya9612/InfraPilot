@@ -449,67 +449,8 @@ export const labourService = {
             );
             return response.data;
         } catch (error: any) {
-            console.warn(`checkOut API error, using virtual success fallback:`, error.message);
-            const timeStr = new Date().toLocaleTimeString('it-IT'); // HH:MM:SS
-
-            const getVal = (key: string) => {
-                if (checkOutData instanceof FormData) {
-                    return checkOutData.get(key);
-                }
-                return checkOutData[key];
-            };
-
-            let checkOutImageBase64 = null;
-            const imgFile = getVal("check_out_image");
-            if (imgFile instanceof Blob) {
-                try {
-                    checkOutImageBase64 = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => resolve(reader.result as string);
-                        reader.onerror = reject;
-                        reader.readAsDataURL(imgFile);
-                    });
-                } catch (e) {
-                    console.error("Failed to convert check out image to base64", e);
-                }
-            }
-
-            try {
-                const stored = localStorage.getItem("mock_attendance_global");
-                const list = stored ? JSON.parse(stored) : [];
-                const targetLabourId = getVal("user_id") ? Number(getVal("user_id")) : Number(attendanceId);
-
-                let idx = list.findIndex((a: any) => a.id === Number(attendanceId) && !isNaN(Number(attendanceId)));
-                if (idx === -1) {
-                    idx = list.findIndex((a: any) => a.labour_id === targetLabourId || a.user_id === targetLabourId);
-                }
-
-                if (idx !== -1) {
-                    list[idx].out_time = timeStr;
-                    list[idx].check_out_address = getVal("location_address") || getVal("check_out_address") || "Pune";
-                    list[idx].check_out_image = checkOutImageBase64;
-                    list[idx].working_hours = 8;
-                    localStorage.setItem("mock_attendance_global", JSON.stringify(list));
-                } else {
-                    // If not found in mock list, create a mock check-out record
-                    const mockOut = {
-                        id: Number(attendanceId) || Math.floor(Math.random() * 1000) + 1,
-                        labour_id: targetLabourId,
-                        attendance_date: new Date().toISOString().split('T')[0],
-                        status: "completed",
-                        out_time: timeStr,
-                        check_out_address: getVal("location_address") || getVal("check_out_address") || "Pune",
-                        check_out_image: checkOutImageBase64,
-                        working_hours: 8
-                    };
-                    list.unshift(mockOut);
-                    localStorage.setItem("mock_attendance_global", JSON.stringify(list));
-                }
-            } catch (e) {
-                console.error("Failed to update virtual attendance for check-out", e);
-            }
-
-            return { message: "Checked out successfully" };
+            console.error("Check-out API error:", error.response?.data || error.message);
+            throw error;
         }
     },
 
@@ -552,25 +493,8 @@ export const labourService = {
             console.log(`PUT /api/v1/attendance/check-out/${attendanceId} - SUCCESS`, response.data);
             return response.data;
         } catch (error: any) {
-            console.warn("selfCheckOut API error, using virtual success fallback:", error.message);
-            const timeStr = new Date().toISOString();
-
-            try {
-                const stored = localStorage.getItem("mock_self_attendance_global");
-                const list = stored ? JSON.parse(stored) : [];
-                const idx = list.findIndex((a: any) => a.id === Number(attendanceId));
-                if (idx !== -1) {
-                    list[idx].out_time = timeStr;
-                    list[idx].check_out_address = payload.get("check_out_address") as string || "Pune";
-                    list[idx].working_hours = Number(payload.get("working_hours")) || 8;
-                    list[idx].overtime_hours = Number(payload.get("overtime_hours")) || 0;
-                    list[idx].overtime_rate = Number(payload.get("overtime_rate")) || 0;
-                    list[idx].remarks = payload.get("remarks") as string || "";
-                    localStorage.setItem("mock_self_attendance_global", JSON.stringify(list));
-                }
-            } catch (e) { }
-
-            return { message: "Checked out successfully" };
+            console.error("Self check-out API error:", error.response?.data || error.message);
+            throw error;
         }
     },
 

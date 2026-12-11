@@ -124,7 +124,7 @@ const SafetyManagementPage = () => {
         injury_details: "",
         action_taken: "",
         responsible_person: "",
-        safety_checklist_status: "pending",
+        safety_checklist_status: "",
         ppe_compliance: true
     });
     const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success'; message: string; fields?: string[] } | null>(null);
@@ -423,6 +423,10 @@ const SafetyManagementPage = () => {
         if (!formData.date) { missingFields.push('Date'); fieldErrors['date'] = true; }
         else if (formData.date > new Date().toISOString().split("T")[0]) { missingFields.push('Date cannot be in the future'); fieldErrors['date'] = true; }
         if (!formData.safety_checklist_status) { missingFields.push('Checklist Status'); fieldErrors['safety_checklist_status'] = true; }
+        if (activeTab === "Safety Checklist" && !formData.description?.trim()) {
+            missingFields.push('Description');
+            fieldErrors['description'] = true;
+        }
 
         if (missingFields.length > 0) {
             const msg = `Please fill the following mandatory field${missingFields.length > 1 ? 's' : ''}: ${missingFields.join(', ')}`;
@@ -443,7 +447,7 @@ const SafetyManagementPage = () => {
                 injury_details: formData.injury_details?.trim() || "None",
                 action_taken: formData.action_taken?.trim() || "None",
                 violation_type: formData.violation_type?.trim() || "None",
-                safety_checklist_status: formData.safety_checklist_status || "pending",
+                safety_checklist_status: formData.safety_checklist_status,
                 ppe_compliance: !!formData.ppe_compliance
             };
 
@@ -465,7 +469,7 @@ const SafetyManagementPage = () => {
                 injury_details: "",
                 action_taken: "",
                 responsible_person: "",
-                safety_checklist_status: "pending",
+                safety_checklist_status: "",
                 ppe_compliance: true
             });
         } catch (error: any) {
@@ -664,12 +668,12 @@ const SafetyManagementPage = () => {
                                     setFormData({
                                         project_id: projectId || 0,
                                         date: new Date().toISOString().split("T")[0],
-                                        violation_type: "No Helmet",
+                                        violation_type: "",
                                         description: "",
                                         injury_details: "",
                                         action_taken: "",
                                         responsible_person: "",
-                                        safety_checklist_status: "pending",
+                                        safety_checklist_status: "",
                                         ppe_compliance: false
                                     });
                                     setIsNewModalOpen(true);
@@ -977,7 +981,7 @@ const SafetyManagementPage = () => {
                     </>
                 }
             >
-                <form id="audit-form" className="space-y-6 p-2 font-inter" onSubmit={isEditModalOpen ? handleUpdateSubmit : handleCreateSubmit}>
+                <form id="audit-form" noValidate={isNewModalOpen} className="space-y-6 p-2 font-inter" onSubmit={isEditModalOpen ? handleUpdateSubmit : handleCreateSubmit}>
                     {/* ── Inline Validation Error Banner (like Drawing/Site Evidence style) ── */}
                     {formNotification && formNotification.type === 'error' && (
                         <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200">
@@ -1097,7 +1101,7 @@ const SafetyManagementPage = () => {
                                     onChange={handleInputChange}
                                     className={`w-full px-4 py-2.5 bg-white border ${formFieldErrors['safety_checklist_status'] ? 'border-red-400 ring-1 ring-red-400' : 'border-slate-200'} rounded-xl text-sm font-medium text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer`}
                                 >
-                                    <option value="">Select status</option>
+                                    <option value="">-- Select Status --</option>
                                     <option value="pending">Pending</option>
                                     <option value="completed">Completed</option>
                                     <option value="failed">Failed</option>
@@ -1122,15 +1126,21 @@ const SafetyManagementPage = () => {
                             </div>
 
                             <div className="font-inter">
-                                <label className={labelClasses}>Description (Optional)</label>
+                                <label className={labelClasses}>
+                                    Description {activeTab === "Safety Checklist" ? <span className="text-red-600">*</span> : <span className="text-slate-400 font-normal">(Optional)</span>}
+                                </label>
                                 <textarea
                                     name="description"
                                     value={formData.description}
                                     onChange={handleInputChange}
-                                    className={inputClasses}
+                                    required={activeTab === "Safety Checklist"}
+                                    className={`${inputClasses}${formFieldErrors['description'] ? ' border-red-400 ring-1 ring-red-400' : ''}`}
                                     rows={2}
                                     placeholder="Enter observation description"
                                 />
+                                {formFieldErrors['description'] && (
+                                    <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>
+                                )}
                             </div>
 
                             <div className="font-inter">

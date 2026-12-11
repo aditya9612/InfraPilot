@@ -5,6 +5,7 @@ import type { CheckOutRequest } from "../../types/labour";
 import { getLocalDateTimeString } from "../../utils/dateUtils";
 import { reverseGeocode } from "../../utils/locationUtils";
 import { projectService } from "../../services/projectService";
+import { formatApiError } from "../../utils/apiError";
 
 interface CheckOutModalProps {
     isOpen: boolean;
@@ -96,6 +97,7 @@ const CheckOutModal = ({ isOpen, onClose, onSubmit, projectId = 0, checkInAddres
                 const dataUrl = canvasRef.current.toDataURL("image/jpeg", 0.85);
                 setCapturedImage(dataUrl);
                 setIsPhotoCaptured(true);
+                setErrors(prev => ({ ...prev, photo: "" }));
                 stopCamera();
             }
         }
@@ -185,6 +187,7 @@ const CheckOutModal = ({ isOpen, onClose, onSubmit, projectId = 0, checkInAddres
             onClose();
         } catch (err) {
             console.error(err);
+            toast.error(formatApiError(err, "Unable to check out. Please try again."));
         } finally {
             setIsLoading(false);
         }
@@ -279,7 +282,10 @@ const CheckOutModal = ({ isOpen, onClose, onSubmit, projectId = 0, checkInAddres
                             </label>
                             <textarea
                                 value={workSummary}
-                                onChange={e => setWorkSummary(e.target.value)}
+                                onChange={e => {
+                                    setWorkSummary(e.target.value);
+                                    if (errors.workSummary) setErrors(prev => ({ ...prev, workSummary: "" }));
+                                }}
                                 placeholder="Describe the work completed..."
                                 rows={4}
                                 className={`w-full px-3 py-2.5 border ${errors.workSummary ? "border-rose-300" : "border-slate-200"} rounded-lg text-sm text-slate-700 outline-none focus:ring-2 focus:ring-rose-100 focus:border-rose-400 transition-all resize-none placeholder:text-slate-300`}

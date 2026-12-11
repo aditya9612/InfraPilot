@@ -92,6 +92,7 @@ const ProjectsPage = () => {
   const fetchProjects = useCallback(async () => {
     try {
       setIsLoading(true);
+      const isProjectManagerView = user?.role === "ProjectManager" || window.location.pathname.startsWith("/manager/");
       // Fetch data concurrently
       const statusParam = filterStatus === "All" ? "" : (backendStatusMap[filterStatus] || "");
       console.log(`Fetching projects with filterStatus="${filterStatus}", statusParam="${statusParam}"`);
@@ -117,8 +118,8 @@ const ProjectsPage = () => {
       const [pAlerts, tAlerts, invoices, quotations] = await Promise.all([
         projectService.getProjectAlerts().catch(() => []),
         projectService.getTaskAlerts().catch(() => []),
-        financeService.getInvoices(50, 0).catch(() => []),
-        quotationService.getQuotations(50, 0).catch(() => [])
+        isProjectManagerView ? Promise.resolve([]) : financeService.getInvoices(50, 0).catch(() => []),
+        isProjectManagerView ? Promise.resolve([]) : quotationService.getQuotations(50, 0).catch(() => [])
       ]);
 
       setProjects(projectList);
@@ -135,11 +136,11 @@ const ProjectsPage = () => {
         ? tAlerts.filter((a: any) => assignedProjectIds.has(a.project_id))
         : tAlerts;
 
-      const filteredInvoices = user?.role === "ProjectManager"
+      const filteredInvoices = isProjectManagerView
         ? invoices.filter((inv: any) => assignedProjectIds.has(inv.project_id))
         : invoices;
 
-      const filteredQuotations = user?.role === "ProjectManager"
+      const filteredQuotations = isProjectManagerView
         ? quotations.filter((q: any) => assignedProjectIds.has(q.project_id))
         : quotations;
 
@@ -365,7 +366,8 @@ const ProjectsPage = () => {
       <PageTransition className="p-6 bg-slate-50 min-h-screen font-inter">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+            <h1 className="inline-flex items-center gap-2 text-2xl font-extrabold text-primary tracking-tight">
+              <span className="h-7 w-1.5 rounded-full bg-primary" aria-hidden="true" />
               Site / Project Management
             </h1>
             <p className="text-slate-500 text-sm">
@@ -661,7 +663,7 @@ const ProjectsPage = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-[0.2em] border-b border-slate-50">
+                <tr className="bg-blue-50 text-primary text-[10px] font-extrabold uppercase tracking-[0.2em] border-b border-blue-100">
                   <th className="px-6 py-4">Project Name</th>
                   <th className="px-6 py-4">Dates</th>
                   <th className="px-6 py-4">Progress</th>

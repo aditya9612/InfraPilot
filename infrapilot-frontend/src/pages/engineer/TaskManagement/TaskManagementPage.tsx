@@ -23,6 +23,7 @@ import labourService from '../../../services/labourService';
 import { useProject } from '../../../context/ProjectContext';
 import type { Task, ProjectMember, ProjectStatus } from '../../../types/project';
 import { formatDisplayDate, formatDateTimeToIST } from '../../../utils/dateUtils';
+import { formatApiDetail } from '../../../utils/apiError';
 
 interface FrontendTask extends Omit<Task, 'priority'> {
     priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
@@ -36,6 +37,24 @@ interface FrontendTask extends Omit<Task, 'priority'> {
     creatorName?: string;
     assignedNames?: string[];
 }
+
+type TaskCreatorReference = {
+    id?: number | string;
+    user_id?: number | string;
+    full_name?: string;
+    name?: string;
+    role?: string;
+} | number | string | null;
+
+type TaskWithCreator = Task & {
+    audio_data?: string;
+    created_by_user?: TaskCreatorReference;
+    created_by?: TaskCreatorReference;
+    created_by_user_id?: number | string | null;
+    created_by_name?: string | null;
+    creator_name?: string | null;
+    created_by_role?: string | null;
+};
 
 
 
@@ -51,6 +70,39 @@ const mapPriority = (priority: number | string): "LOW" | "MEDIUM" | "HIGH" | "CR
     if (priority === 1 || priority === "High" || priority === "HIGH") return "HIGH";
     if (priority === 2 || priority === "Medium" || priority === "MEDIUM") return "MEDIUM";
     return "LOW";
+};
+
+const statusBadges: Record<string, string> = {
+    PLANNED: "bg-slate-500 text-white",
+    TODO: "bg-slate-500 text-white",
+    "IN PROGRESS": "bg-blue-500 text-white",
+    COMPLETED: "bg-emerald-500 text-white",
+    CANCELLED: "bg-rose-500 text-white",
+};
+
+const formatTaskDueDate = (value?: string | null) => {
+    if (!value) return "NA";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "NA" : date.toLocaleDateString();
+};
+
+const getBoqGenerationErrorMessage = (error: unknown) => {
+    const fallback = "Unable to generate tasks. Check that the selected BOQ is approved and try again.";
+    const responseData = (error as { response?: { data?: unknown } } | null)?.response?.data;
+    const data = responseData && typeof responseData === "object"
+        ? responseData as Record<string, unknown>
+        : undefined;
+    const detail = data?.detail;
+
+    if (typeof detail === "string" && detail.trim()) return detail;
+    if (Array.isArray(detail)) return formatApiDetail(detail, fallback);
+    if (detail && typeof detail === "object") {
+        const detailObject = detail as Record<string, unknown>;
+        const message = detailObject.message || detailObject.msg || detailObject.error;
+        if (typeof message === "string" && message.trim()) return message;
+    }
+    if (typeof data?.message === "string" && data.message.trim()) return data.message;
+    return fallback;
 };
 
 const getFullUrl = (path: string | null | undefined) => {
@@ -159,7 +211,7 @@ const TaskManagementPage = () => {
     const [isCreateDrawerOpen, setIsCreateDrawerOpen] = useState(false);
     const [isCreateTaskRequestModalOpen, setIsCreateTaskRequestModalOpen] = useState(false);
 
-    // Generate BOQ to Task Modal State
+    // Generate Tasks from BOQ Modal State
     const [isGenerateBoqModalOpen, setIsGenerateBoqModalOpen] = useState(false);
     const [generateBoqId, setGenerateBoqId] = useState<number | "">("");
     const [generateMilestoneId, setGenerateMilestoneId] = useState<number | "">("");
@@ -200,7 +252,7 @@ const TaskManagementPage = () => {
             setGenerateMilestoneId("");
             fetchData();
         } catch (err) {
-            toast.error("Failed to generate tasks from BOQ");
+            toast.error(getBoqGenerationErrorMessage(err));
         } finally {
             setIsGeneratingBoq(false);
         }
@@ -368,9 +420,8 @@ const TaskManagementPage = () => {
                 if (matched) pName = matched.project_name || matched.name;
             }
 
-            const mappedTasks: FrontendTask[] = (Array.isArray(fetchedTasks) ? fetchedTasks : (fetchedTasks.items || fetchedTasks.data || [])).map((t: Task & { audio_data?: string }) => {
+            const mappedTasks: FrontendTask[] = (Array.isArray(fetchedTasks) ? fetchedTasks : (fetchedTasks.items || fetchedTasks.data || [])).map((t: TaskWithCreator) => {
                 const assignee = membersList.find(m => m.user_id === t.assigned_user_id);
-                const assigner = { name: "System / Admin", role: "Manager" };
 
                 // Map the exact project name
                 let taskProjectName = pName;
@@ -383,10 +434,21 @@ const TaskManagementPage = () => {
                     else taskProjectName = "Project " + t.project_id;
                 }
 
-                const creatorId = (t as any).created_by_user_id || (t as any).created_by;
-                const creatorObj = typeof creatorId === 'object' && creatorId !== null ? creatorId : null;
-                const creator = membersList.find((m: any) => m.user_id === (creatorObj ? creatorObj.id || creatorObj.user_id : creatorId) || m.id === (creatorObj ? creatorObj.id : creatorId));
-                const creatorName = creatorObj ? (creatorObj.full_name || creatorObj.name || "Unknown") : (creator ? (creator.full_name || (creator as any).name) : "Unknown");
+                const creatorRef = t.created_by_user ?? t.created_by;
+                const creatorObj = typeof creatorRef === 'object' && creatorRef !== null ? creatorRef : null;
+                const creatorId = t.created_by_user_id ?? (
+                    creatorObj ? creatorObj.id ?? creatorObj.user_id : creatorRef ?? undefined
+                );
+                const creator = membersList.find(m => String(m.user_id) === String(creatorId));
+                const creatorName = t.created_by_name
+                    || t.creator_name
+                    || creatorObj?.full_name
+                    || creatorObj?.name
+                    || creator?.full_name
+                    || (typeof creatorRef === "string" && !/^\d+$/.test(creatorRef) ? creatorRef : "")
+                    || (creatorId !== null && creatorId !== undefined ? `User ${creatorId}` : "Unknown");
+                const creatorRole = t.created_by_role || creatorObj?.role || creator?.role || "Unknown";
+                const assigner = { name: creatorName, role: creatorRole };
 
                 let assignedNames: string[] = [];
                 if (Array.isArray((t as any).assigned_users) && (t as any).assigned_users.length > 0) {
@@ -786,6 +848,20 @@ const TaskManagementPage = () => {
                 percentage: progressPercentage,
                 remarks: progressRemark
             });
+            if (
+                Number(progressPercentage) >= 100
+                && String(selectedProgressTask.status || "").toLowerCase() !== "completed"
+            ) {
+                try {
+                    await projectService.updateTaskStatus(projectId, selectedProgressTask.id, "Completed");
+                } catch (statusError) {
+                    console.error("Progress saved but task status update failed:", statusError);
+                    toast.error("Progress was saved, but the task status could not be changed to Completed.");
+                    setIsProgressModalOpen(false);
+                    fetchData();
+                    return;
+                }
+            }
             toast.success("Progress updated successfully!");
             setIsProgressModalOpen(false);
             fetchData();
@@ -945,10 +1021,11 @@ const TaskManagementPage = () => {
                                         setGenerateMilestoneId("");
                                         setIsGenerateBoqModalOpen(true);
                                     }}
+                                    title="Generate Tasks from BOQ"
                                     className="flex items-center gap-2 px-4 py-2 bg-indigo-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-500/20 hover:bg-indigo-600 transition-all"
                                 >
                                     <FileText className="w-4 h-4" />
-                                    Generate BOQ to Task
+                                    Generate Tasks from BOQ
                                 </button>
                                 <button
                                     onClick={() => setIsCreateDrawerOpen(true)}
@@ -1237,11 +1314,9 @@ const TaskManagementPage = () => {
                                                             <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest ${priorityBadges[task.priority]}`}>
                                                                 {task.priority}
                                                             </span>
-                                                            {task.status === "Cancelled" && (
-                                                                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-rose-500 text-white">
-                                                                    CANCELLED
-                                                                </span>
-                                                            )}
+                                                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest ${statusBadges[String(task.status || "").replace(/[_-]+/g, " ").toUpperCase()] || "bg-slate-400 text-white"}`}>
+                                                                {String(task.status || "Unknown").replace(/[_-]+/g, " ").toUpperCase()}
+                                                            </span>
                                                         </div>
                                                         <div className={`w-2 h-2 rounded-full ${task.status === 'Cancelled' ? 'bg-rose-500' : task.status === 'Planned' ? 'bg-slate-400' : 'bg-blue-500'}`} />
                                                     </div>
@@ -1283,7 +1358,7 @@ const TaskManagementPage = () => {
                                                                 <Calendar className="w-4 h-4 text-slate-400" />
                                                                 <span className="text-xs font-medium text-slate-500">Due:</span>
                                                             </div>
-                                                            <p className="text-xs font-bold text-slate-800">{new Date(task.end_date).toLocaleDateString()}</p>
+                                                            <p className="text-xs font-bold text-slate-800">{formatTaskDueDate(task.end_date)}</p>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -2753,7 +2828,7 @@ const TaskManagementPage = () => {
                 </div>
             </Modal>
 
-            {/* Generate BOQ to Task Modal */}
+            {/* Generate Tasks from BOQ Modal */}
             <Modal
                 isOpen={isGenerateBoqModalOpen}
                 onClose={() => {
@@ -2783,7 +2858,7 @@ const TaskManagementPage = () => {
                             disabled={!generateBoqId || isGeneratingBoq}
                             className="h-10 px-6 bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 hover:bg-indigo-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center disabled:opacity-50"
                         >
-                            {isGeneratingBoq ? "Generating..." : "Generate Tasks"}
+                            {isGeneratingBoq ? "Generating..." : "Generate Tasks from BOQ"}
                         </button>
                     </>
                 }

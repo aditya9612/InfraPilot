@@ -311,8 +311,8 @@ const AttendancePage: React.FC = () => {
                 : nowIso;
 
             const formData = new FormData();
-            const summaryText = (data.work_summary || data.remarks || 'Work completed for the day').trim();
-            formData.append('work_summary', summaryText);
+            const summaryText = (data.work_summary || data.remarks || '').trim();
+            if (summaryText) formData.append('work_summary', summaryText);
 
             if (data.latitude !== undefined && data.latitude !== null && data.latitude !== '' && !isNaN(Number(data.latitude))) {
                 formData.append('check_out_latitude', Number(data.latitude).toString());
@@ -341,11 +341,7 @@ const AttendancePage: React.FC = () => {
                 }
             }
 
-            try {
-                await attendanceService.checkOut(Number(checkoutId), formData);
-            } catch (err) {
-                console.warn('API checkout warning, handled persistence');
-            }
+            await attendanceService.checkOut(Number(checkoutId), formData);
 
             const todayDate = getISTDateString();
             const updatedAtt = {

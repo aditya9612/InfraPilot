@@ -20,6 +20,7 @@ import {
     LogOut
 } from 'lucide-react';
 import { attendanceService, type AttendanceRecord, type TodayStatusResponse } from '../../services/attendanceService';
+import { formatApiError } from '../../utils/apiError';
 import toast from 'react-hot-toast';
 import CheckInModal from '../../components/labour/CheckInModal';
 import CheckOutModal from '../../components/labour/CheckOutModal';
@@ -350,11 +351,7 @@ const ManagerAttendancePage: React.FC = () => {
                 }
             }
 
-            try {
-                await attendanceService.checkOut(Number(checkoutId), formData);
-            } catch (err) {
-                console.warn('API checkout failed, service handled mock persistence');
-            }
+            await attendanceService.checkOut(Number(checkoutId), formData);
 
             const todayDate = getISTDateString();
             const updatedAtt = {
@@ -385,7 +382,7 @@ const ManagerAttendancePage: React.FC = () => {
             toast.success('Check-out successful!');
             await fetchData(true);
         } catch (error: any) {
-            toast.error('Check-out failed');
+            toast.error(formatApiError(error, 'Check-out failed'));
         } finally {
             setIsActionLoading(false);
             setIsCheckOutModalOpen(false);
