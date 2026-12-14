@@ -855,7 +855,7 @@ const DSRPage = () => {
                                                         <td className="px-6 py-4">
                                                             <div className="flex flex-col font-inter">
                                                                 <span className="text-sm font-bold text-slate-800 font-inter">{dsr.report_date}</span>
-                                                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-inter">{dsr.report_type || "Daily Ledger"}</span>
+                                                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-inter">{dsr.report_type}</span>
                                                                 {dsr.task_id && (
                                                                     <span className="text-[10px] text-primary font-bold mt-0.5 truncate max-w-[160px] font-inter">
                                                                         📌 {tasksMap[Number(dsr.task_id)] || "Task unavailable"}
