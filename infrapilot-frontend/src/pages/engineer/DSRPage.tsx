@@ -894,7 +894,7 @@ const DSRPage = () => {
                                                         <td className="px-6 py-4">
                                                             {dsr.checked_by_name ? (
                                                                 <div className="flex flex-col items-start gap-0.5 font-inter">
-                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 whitespace-nowrap" title={dsr.checked_remarks || undefined}>
+                                                                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${dsr.checked_by_name === "Admin" ? "bg-green-100 text-green-700 " : " bg-indigo-50 text-indigo-700 border border-indigo-100 "} inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap`} title={dsr.checked_remarks || undefined}>
                                                                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                                                                         {dsr.checked_by_name}
                                                                     </span>
