@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, ShieldCheck, Users, CalendarClock, FileText, Sparkles } from "lucide-react";
-import type { SafetyChecklistEntry, TomorrowPlanEntry, LabourPlanEntry } from "../../types/dsr";
+import {
+  Plus,
+  Trash2,
+  ShieldCheck,
+  Users,
+  CalendarClock,
+  FileText,
+  Sparkles,
+} from "lucide-react";
+import type {
+  SafetyChecklistEntry,
+  TomorrowPlanEntry,
+  LabourPlanEntry,
+} from "../../types/dsr";
 import { normalizeSafetyChecklistStatus } from "../../services/dsrService";
 import { masterService, type MasterEntity } from "../../services/masterService";
 import { workProgressService } from "../../services/workProgressService";
@@ -9,14 +21,54 @@ import { userService } from "../../services/userService";
 import toast from "react-hot-toast";
 
 export const STANDARD_SAFETY_CHECKS: SafetyChecklistEntry[] = [
-  { item: "PPE Compliance (Helmet, Vest, Safety Shoes, Gloves)", status: true, remarks: "", source: "Standard Safety" },
-  { item: "Scaffolding, Ladders & Fall Protection Guardrails", status: true, remarks: "", source: "Standard Safety" },
-  { item: "Electrical Wiring, Earthing & DB Box Protection", status: true, remarks: "", source: "Standard Safety" },
-  { item: "Machinery & Power Tool Safety Guards Intact", status: true, remarks: "", source: "Standard Safety" },
-  { item: "Excavation / Trench Shoring & Barricading", status: true, remarks: "", source: "Standard Safety" },
-  { item: "Fire Extinguishers & Emergency Access Unobstructed", status: true, remarks: "", source: "Standard Safety" },
-  { item: "First Aid Kit Available & Fully Stocked at Site", status: true, remarks: "", source: "Standard Safety" },
-  { item: "Housekeeping, Debris Removal & Safe Material Stacking", status: true, remarks: "", source: "Standard Safety" },
+  {
+    item: "PPE Compliance (Helmet, Vest, Safety Shoes, Gloves)",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "Scaffolding, Ladders & Fall Protection Guardrails",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "Electrical Wiring, Earthing & DB Box Protection",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "Machinery & Power Tool Safety Guards Intact",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "Excavation / Trench Shoring & Barricading",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "Fire Extinguishers & Emergency Access Unobstructed",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "First Aid Kit Available & Fully Stocked at Site",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
+  {
+    item: "Housekeeping, Debris Removal & Safe Material Stacking",
+    status: true,
+    remarks: "",
+    source: "Standard Safety",
+  },
 ];
 
 export interface DSRExtendedFormValues {
@@ -60,15 +112,23 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
   onTomorrowPlansChange,
   readOnly = false,
 }) => {
-  const [users, setUsers] = useState<{ id: number; name: string; role: string }[]>([]);
+  const [users, setUsers] = useState<
+    { id: number; name: string; role: string }[]
+  >([]);
   const [labourTypes, setLabourTypes] = useState<MasterEntity[]>([]);
   const [units, setUnits] = useState<MasterEntity[]>([]);
   const [activityNames, setActivityNames] = useState<string[]>([]);
   const [loadingChecklistImport, setLoadingChecklistImport] = useState(false);
 
-  const labourPlans = Array.isArray(values?.labour_plans) ? values.labour_plans : [];
-  const safetyChecklist = Array.isArray(values?.safety_checklist) ? values.safety_checklist : [];
-  const tomorrowPlans = Array.isArray(values?.tomorrow_plans) ? values.tomorrow_plans : [];
+  const labourPlans = Array.isArray(values?.labour_plans)
+    ? values.labour_plans
+    : [];
+  const safetyChecklist = Array.isArray(values?.safety_checklist)
+    ? values.safety_checklist
+    : [];
+  const tomorrowPlans = Array.isArray(values?.tomorrow_plans)
+    ? values.tomorrow_plans
+    : [];
 
   useEffect(() => {
     let active = true;
@@ -76,15 +136,22 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
       .getAllUsers(100, 0)
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res) ? res : res?.items || res?.data || res?.users || [];
+        const list = Array.isArray(res)
+          ? res
+          : res?.items || res?.data || res?.users || [];
         setUsers(
           list
             .map((u: any) => ({
               id: Number(u.user_id ?? u.id),
-              name: u.full_name || u.name || u.username || u.email || `User #${u.user_id ?? u.id}`,
+              name:
+                u.full_name ||
+                u.name ||
+                u.username ||
+                u.email ||
+                `User #${u.user_id ?? u.id}`,
               role: typeof u.role === "string" ? u.role : u.role?.name || "",
             }))
-            .filter((u: any) => u.id > 0)
+            .filter((u: any) => u.id > 0),
         );
       })
       .catch(() => {});
@@ -113,7 +180,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
     workProgressService
       .listActivities(projectId, undefined, 100, 0)
       .then((acts) => {
-        const names = Array.from(new Set((acts || []).map((a) => a.activity_name).filter(Boolean)));
+        const names = Array.from(
+          new Set((acts || []).map((a) => a.activity_name).filter(Boolean)),
+        );
         setActivityNames(names);
       })
       .catch(() => {});
@@ -130,9 +199,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
 
   const sectionHeaderClasses =
     "flex flex-wrap items-center justify-between gap-2 mb-4 bg-slate-50/90 border-b border-slate-200 -mx-5 -mt-5 px-5 py-3.5 rounded-t-2xl";
-  const sectionTitleClasses = "text-base font-extrabold text-slate-900 tracking-tight";
-  const labelClasses = "block text-xs font-bold text-slate-800 tracking-wide mb-1.5 ml-0.5";
-  const childLabelClasses = "block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1";
+  const sectionTitleClasses =
+    "text-base font-extrabold text-slate-900 tracking-tight";
+  const labelClasses =
+    "block text-xs font-bold text-slate-800 tracking-wide mb-1.5 ml-0.5";
+  const childLabelClasses =
+    "block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1";
   const inputClasses =
     "w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-300 disabled:bg-slate-50 disabled:cursor-not-allowed";
 
@@ -159,7 +231,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
             if (label) {
               loadedItems.push({
                 item: label,
-                status: normalizeSafetyChecklistStatus(it.default_status ?? it.status ?? true),
+                status: normalizeSafetyChecklistStatus(
+                  it.default_status ?? it.status ?? true,
+                ),
                 remarks: "",
                 source: cl.name || "Checklist",
               });
@@ -200,7 +274,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
             <select
               disabled={readOnly}
               value={values.site_engineer_id || ""}
-              onChange={(e) => onScalarChange("site_engineer_id", e.target.value ? Number(e.target.value) : null)}
+              onChange={(e) =>
+                onScalarChange(
+                  "site_engineer_id",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
               className={inputClasses}
             >
               <option value="">-- Optional --</option>
@@ -216,7 +295,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
             <select
               disabled={readOnly}
               value={values.project_manager_id || ""}
-              onChange={(e) => onScalarChange("project_manager_id", e.target.value ? Number(e.target.value) : null)}
+              onChange={(e) =>
+                onScalarChange(
+                  "project_manager_id",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
               className={inputClasses}
             >
               <option value="">-- Optional --</option>
@@ -262,9 +346,17 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
               <option value="Evening">Evening Shift</option>
               <option value="Night">Night Shift</option>
               <option value="General">General Shift</option>
-              {values.shift && !["FLEXIBLE", "Day", "Morning", "Evening", "Night", "General"].includes(values.shift) && (
-                <option value={values.shift}>{values.shift}</option>
-              )}
+              {values.shift &&
+                ![
+                  "FLEXIBLE",
+                  "Day",
+                  "Morning",
+                  "Evening",
+                  "Night",
+                  "General",
+                ].includes(values.shift) && (
+                  <option value={values.shift}>{values.shift}</option>
+                )}
             </select>
           </div>
         </div>
@@ -275,13 +367,17 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         <div className={sectionHeaderClasses}>
           <div className="flex items-center gap-2 border-l-4 border-emerald-500 pl-2.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <h3 className={sectionTitleClasses}>Section 8 · Safety Checklist</h3>
+            <h3 className={sectionTitleClasses}>
+              Section 8 · Safety Checklist
+            </h3>
           </div>
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => onSafetyChecklistChange([...STANDARD_SAFETY_CHECKS])}
+                onClick={() =>
+                  onSafetyChecklistChange([...STANDARD_SAFETY_CHECKS])
+                }
                 className="flex items-center gap-1 px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl text-xs font-bold transition-all"
               >
                 <Sparkles className="w-3.5 h-3.5" /> Load Standard 8 Checks
@@ -292,14 +388,21 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                 onClick={handleLoadProjectSafetyChecklists}
                 className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
               >
-                {loadingChecklistImport ? "Loading..." : "Import Project Checklists"}
+                {loadingChecklistImport
+                  ? "Loading..."
+                  : "Import Project Checklists"}
               </button>
               <button
                 type="button"
                 onClick={() =>
                   onSafetyChecklistChange([
                     ...safetyChecklist,
-                    { item: "", status: true, remarks: "", source: "Site Engineer" },
+                    {
+                      item: "",
+                      status: true,
+                      remarks: "",
+                      source: "Site Engineer",
+                    },
                   ])
                 }
                 className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-primary hover:bg-blue-100 rounded-xl text-xs font-bold transition-all"
@@ -311,13 +414,21 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         </div>
 
         {safetyChecklist.length === 0 ? (
-          <p className="text-xs text-slate-400 italic">No DSR safety check items attached yet. Load standard 8 checks or add custom safety checks.</p>
+          <p className="text-xs text-slate-400 italic">
+            No DSR safety check items attached yet. Load standard 8 checks or
+            add custom safety checks.
+          </p>
         ) : (
           <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
             {safetyChecklist.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-200/70">
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-200/70"
+              >
                 <div className="sm:col-span-5">
-                  <label className={childLabelClasses}>Item <span className="text-rose-500 font-extrabold">*</span></label>
+                  <label className={childLabelClasses}>
+                    Item <span className="text-rose-500 font-extrabold">*</span>
+                  </label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -332,10 +443,17 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className={childLabelClasses}>Status <span className="text-rose-500 font-extrabold">*</span></label>
+                  <label className={childLabelClasses}>
+                    Status{" "}
+                    <span className="text-rose-500 font-extrabold">*</span>
+                  </label>
                   <select
                     disabled={readOnly}
-                    value={normalizeSafetyChecklistStatus(row.status) ? "true" : "false"}
+                    value={
+                      normalizeSafetyChecklistStatus(row.status)
+                        ? "true"
+                        : "false"
+                    }
                     onChange={(e) => {
                       const next = [...safetyChecklist];
                       next[idx] = { ...row, status: e.target.value === "true" };
@@ -381,7 +499,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   {!readOnly && (
                     <button
                       type="button"
-                      onClick={() => onSafetyChecklistChange(safetyChecklist.filter((_, i) => i !== idx))}
+                      onClick={() =>
+                        onSafetyChecklistChange(
+                          safetyChecklist.filter((_, i) => i !== idx),
+                        )
+                      }
                       className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
                       title="Remove Row"
                     >
@@ -400,7 +522,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         <div className={sectionHeaderClasses}>
           <div className="flex items-center gap-2 border-l-4 border-indigo-500 pl-2.5">
             <CalendarClock className="w-4 h-4 text-indigo-600" />
-            <h3 className={sectionTitleClasses}>Section 9 · Tomorrow&apos;s Plans</h3>
+            <h3 className={sectionTitleClasses}>
+              Section 9 · Tomorrow&apos;s Plans
+            </h3>
           </div>
           {!readOnly && (
             <button
@@ -437,13 +561,22 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         </datalist>
 
         {tomorrowPlans.length === 0 ? (
-          <p className="text-xs text-slate-400 italic">No structured tomorrow plan entries added yet. Click &quot;Add Tomorrow Plan&quot; to schedule target quantities and assignees.</p>
+          <p className="text-xs text-slate-400 italic">
+            No structured tomorrow plan entries added yet. Click &quot;Add
+            Tomorrow Plan&quot; to schedule target quantities and assignees.
+          </p>
         ) : (
           <div className="space-y-2.5">
             {tomorrowPlans.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70">
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70"
+              >
                 <div className="sm:col-span-6 lg:col-span-5">
-                  <label className={childLabelClasses}>Activity Name <span className="text-rose-500 font-extrabold">*</span></label>
+                  <label className={childLabelClasses}>
+                    Activity Name{" "}
+                    <span className="text-rose-500 font-extrabold">*</span>
+                  </label>
                   <input
                     type="text"
                     list="dsr-activity-names"
@@ -482,7 +615,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     value={row.target_quantity ?? ""}
                     onChange={(e) => {
                       const next = [...tomorrowPlans];
-                      next[idx] = { ...row, target_quantity: e.target.value === "" ? "" : Number(e.target.value) };
+                      next[idx] = {
+                        ...row,
+                        target_quantity:
+                          e.target.value === "" ? "" : Number(e.target.value),
+                      };
                       onTomorrowPlansChange(next);
                     }}
                     placeholder="0"
@@ -506,12 +643,16 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-11 lg:col-span-7">
-                  <label className={childLabelClasses}>Responsible Person</label>
+                  <label className={childLabelClasses}>
+                    Responsible Person
+                  </label>
                   <select
                     disabled={readOnly}
                     value={row.responsible_person_id || ""}
                     onChange={(e) => {
-                      const uid = e.target.value ? Number(e.target.value) : null;
+                      const uid = e.target.value
+                        ? Number(e.target.value)
+                        : null;
                       const found = users.find((u) => u.id === uid);
                       const next = [...tomorrowPlans];
                       next[idx] = {
@@ -535,7 +676,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   {!readOnly && (
                     <button
                       type="button"
-                      onClick={() => onTomorrowPlansChange(tomorrowPlans.filter((_, i) => i !== idx))}
+                      onClick={() =>
+                        onTomorrowPlansChange(
+                          tomorrowPlans.filter((_, i) => i !== idx),
+                        )
+                      }
                       className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
                       title="Remove Row"
                     >
@@ -562,7 +707,13 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
               onClick={() =>
                 onLabourPlansChange([
                   ...labourPlans,
-                  { labour_type_id: null, labour_category: "", required_count: 1, present_count: 0, remarks: "" },
+                  {
+                    labour_type_id: null,
+                    labour_category: "",
+                    required_count: 1,
+                    present_count: 0,
+                    remarks: "",
+                  },
                 ])
               }
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-primary hover:bg-blue-100 rounded-xl text-xs font-bold transition-all"
@@ -573,24 +724,36 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         </div>
 
         {labourPlans.length === 0 ? (
-          <p className="text-xs text-slate-400 italic">No manual labour plan rows added yet. Click &quot;Add Labour Plan&quot; to specify category-wise required &amp; present counts.</p>
+          <p className="text-xs text-slate-400 italic">
+            No manual labour plan rows added yet. Click &quot;Add Labour
+            Plan&quot; to specify category-wise required &amp; present counts.
+          </p>
         ) : (
           <div className="space-y-2.5">
             {labourPlans.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70">
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70"
+              >
                 <div className="sm:col-span-6 lg:col-span-4">
-                  <label className={childLabelClasses}>Master Type (Optional)</label>
+                  <label className={childLabelClasses}>
+                    Master Type (Optional)
+                  </label>
                   <select
                     disabled={readOnly}
                     value={row.labour_type_id || ""}
                     onChange={(e) => {
-                      const idVal = e.target.value ? Number(e.target.value) : null;
+                      const idVal = e.target.value
+                        ? Number(e.target.value)
+                        : null;
                       const match = labourTypes.find((lt) => lt.id === idVal);
                       const next = [...labourPlans];
                       next[idx] = {
                         ...row,
                         labour_type_id: idVal,
-                        labour_category: match ? match.name : row.labour_category,
+                        labour_category: match
+                          ? match.name
+                          : row.labour_category,
                       };
                       onLabourPlansChange(next);
                     }}
@@ -605,7 +768,10 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   </select>
                 </div>
                 <div className="sm:col-span-6 lg:col-span-5">
-                  <label className={childLabelClasses}>Labour Category <span className="text-rose-500 font-extrabold">*</span></label>
+                  <label className={childLabelClasses}>
+                    Labour Category{" "}
+                    <span className="text-rose-500 font-extrabold">*</span>
+                  </label>
                   <input
                     type="text"
                     disabled={readOnly}
@@ -620,7 +786,10 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-4 lg:col-span-3">
-                  <label className={childLabelClasses}>Required Count <span className="text-rose-500 font-extrabold">*</span></label>
+                  <label className={childLabelClasses}>
+                    Required Count{" "}
+                    <span className="text-rose-500 font-extrabold">*</span>
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -628,7 +797,10 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     value={row.required_count ?? 0}
                     onChange={(e) => {
                       const next = [...labourPlans];
-                      next[idx] = { ...row, required_count: Number(e.target.value) || 0 };
+                      next[idx] = {
+                        ...row,
+                        required_count: Number(e.target.value) || 0,
+                      };
                       onLabourPlansChange(next);
                     }}
                     className={inputClasses}
@@ -643,7 +815,13 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     value={row.present_count ?? ""}
                     onChange={(e) => {
                       const next = [...labourPlans];
-                      next[idx] = { ...row, present_count: e.target.value === "" ? undefined : Number(e.target.value) };
+                      next[idx] = {
+                        ...row,
+                        present_count:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      };
                       onLabourPlansChange(next);
                     }}
                     className={inputClasses}
@@ -668,7 +846,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   {!readOnly && (
                     <button
                       type="button"
-                      onClick={() => onLabourPlansChange(labourPlans.filter((_, i) => i !== idx))}
+                      onClick={() =>
+                        onLabourPlansChange(
+                          labourPlans.filter((_, i) => i !== idx),
+                        )
+                      }
                       className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
                       title="Remove Row"
                     >
@@ -682,91 +864,183 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
         )}
       </div>
 
-      {/* Section H: Final Remarks (7 fields) */}
+      {/* =========================================================
+    SECTION H: FINAL DPR SUMMARY & REMARKS
+    All 7 fields are optional.
+    If a field contains a value, minimum 8 characters required.
+========================================================= */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        {/* Section Header */}
         <div className={sectionHeaderClasses}>
           <div className="flex items-center gap-2 border-l-4 border-primary pl-2.5">
             <FileText className="w-4 h-4 text-primary" />
-            <h3 className={sectionTitleClasses}>Section H · Final DPR Summary &amp; Remarks</h3>
+            <h3 className={sectionTitleClasses}>
+              Section H · Final DPR Summary &amp; Remarks
+            </h3>
           </div>
         </div>
+
+        {/* Section H Fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* 1. Today Work Summary */}
           <div>
             <label className={labelClasses}>Today Work Summary</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.today_work_summary || ""}
-              onChange={(e) => onScalarChange("today_work_summary", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("today_work_summary", e.target.value)
+              }
               placeholder="Consolidated summary of today's execution..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.today_work_summary?.trim() &&
+              values.today_work_summary.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
+
+          {/* 2. Pending Work Details */}
           <div>
             <label className={labelClasses}>Pending Work Details</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.pending_work_details || ""}
-              onChange={(e) => onScalarChange("pending_work_details", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("pending_work_details", e.target.value)
+              }
               placeholder="Any carryover or incomplete scope..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.pending_work_details?.trim() &&
+              values.pending_work_details.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
+
+          {/* 3. Reasons for Delay */}
           <div>
             <label className={labelClasses}>Reasons for Delay</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.reasons_for_delay || ""}
-              onChange={(e) => onScalarChange("reasons_for_delay", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("reasons_for_delay", e.target.value)
+              }
               placeholder="Weather, supply, drawing, or resource delays..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.reasons_for_delay?.trim() &&
+              values.reasons_for_delay.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
+
+          {/* 4. Additional Material Required */}
           <div>
             <label className={labelClasses}>Additional Material Required</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.additional_material_required || ""}
-              onChange={(e) => onScalarChange("additional_material_required", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("additional_material_required", e.target.value)
+              }
               placeholder="Urgent or upcoming material requirements..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.additional_material_required?.trim() &&
+              values.additional_material_required.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
+
+          {/* 5. Additional Labour Required */}
           <div>
             <label className={labelClasses}>Additional Labour Required</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.additional_labour_required || ""}
-              onChange={(e) => onScalarChange("additional_labour_required", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("additional_labour_required", e.target.value)
+              }
               placeholder="Additional workforce requirements..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.additional_labour_required?.trim() &&
+              values.additional_labour_required.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
+
+          {/* 6. Tomorrow Priority Work */}
           <div>
             <label className={labelClasses}>Tomorrow Priority Work</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.tomorrow_priority_work || ""}
-              onChange={(e) => onScalarChange("tomorrow_priority_work", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("tomorrow_priority_work", e.target.value)
+              }
               placeholder="Key priorities for next shift/day..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.tomorrow_priority_work?.trim() &&
+              values.tomorrow_priority_work.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
+
+          {/* 7. Client / PM Remarks */}
           <div className="md:col-span-2">
             <label className={labelClasses}>Client / PM Remarks</label>
             <textarea
               rows={2}
               disabled={readOnly}
               value={values.client_pm_remarks || ""}
-              onChange={(e) => onScalarChange("client_pm_remarks", e.target.value)}
+              onChange={(e) =>
+                onScalarChange("client_pm_remarks", e.target.value)
+              }
               placeholder="Notes or instructions from Client / Project Manager..."
               className={`${inputClasses} resize-none`}
             />
+
+            {/* Minimum 8 Characters Validation */}
+            {values.client_pm_remarks?.trim() &&
+              values.client_pm_remarks.trim().length < 8 && (
+                <p className="mt-1 text-xs font-medium text-rose-500">
+                  Minimum 8 characters required.
+                </p>
+              )}
           </div>
         </div>
       </div>
