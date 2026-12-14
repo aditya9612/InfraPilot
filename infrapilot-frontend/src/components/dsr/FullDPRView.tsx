@@ -128,23 +128,55 @@ const isIdentifierKey = (key: string, value?: unknown): boolean => {
     (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value.trim())));
 };
 
-const renderKeyValueCards = (obj: Record<string, any> | null | undefined, excludeKeys: string[] = []) => {
+
+const renderKeyValueCards = (
+  obj: Record<string, any> | null | undefined,
+  excludeKeys: string[] = []
+) => {
   if (!obj || typeof obj !== "object") return null;
+
   const entries = Object.entries(obj).filter(
-    ([k, v]) => !excludeKeys.includes(k) && !isIdentifierKey(k, v) && v !== undefined && (typeof v !== "object" || v === null)
+    ([k, v]) =>
+      !excludeKeys.includes(k) &&
+      !isIdentifierKey(k, v) &&
+      v !== undefined &&
+      (typeof v !== "object" || v === null)
   );
+
   if (entries.length === 0) return null;
+
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-      {entries.map(([k, v]) => (
-        <div key={k} className="bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
-          <p className="text-xs font-bold text-slate-800 break-words">{formatValue(v)}</p>
-        </div>
-      ))}
+      {entries.map(([k, v]) => {
+        const isWorkDoneNote = k === "work_done_note";
+
+        return (
+          <div
+            key={k}
+            className={`bg-slate-50/80 border border-slate-100 rounded-xl p-3 ${
+              isWorkDoneNote ? "col-span-2 sm:col-span-3 lg:col-span-4" : ""
+            }`}
+          >
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+              {humanizeKey(k)}
+            </p>
+
+            <p
+              className={`text-xs text-slate-700 leading-6 break-words whitespace-pre-line ${
+                isWorkDoneNote
+                  ? "text-justify font-medium"
+                  : "font-bold"
+              }`}
+            >
+              {formatValue(v)}
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 };
+
 
 const renderDynamicTable = (rows: any[], preferredCols?: { key: string; label: string }[]) => {
   if (!rows || rows.length === 0) {
@@ -345,6 +377,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
   const companyGst = company?.gst_number || company?.gstin;
   const companySigUrl = company?.signature_image;
 
+  console.log("🚀 ~ FullDPRView ~ projectInfo:", projectInfo)
   return (
     <div className="space-y-5 font-inter">
       {/* Company Letterhead (if returned) */}
