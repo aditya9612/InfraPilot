@@ -838,6 +838,7 @@ const DSRPage = () => {
                                         <thead>
                                             <tr className="bg-slate-100/90 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-y border-slate-200 font-inter">
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Report Details</th>
+                                                <th className="px-6 py-4 whitespace-nowrap font-inter">DSR ID</th>
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Work Summary</th>
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Location</th>
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Personnel</th>
@@ -849,8 +850,8 @@ const DSRPage = () => {
                                         </thead>
                                         <tbody className="divide-y divide-slate-50 font-inter">
                                             {paginatedList.length > 0 ? (
-                                                paginatedList.map((dsr) => (
-                                                    <tr key={dsr.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
+                                                paginatedList.map((dsr) => {
+                                                    return <tr key={dsr.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                                                         <td className="px-6 py-4">
                                                             <div className="flex flex-col font-inter">
                                                                 <span className="text-sm font-bold text-slate-800 font-inter">{dsr.report_date}</span>
@@ -860,6 +861,11 @@ const DSRPage = () => {
                                                                         📌 {tasksMap[Number(dsr.task_id)] || "Task unavailable"}
                                                                     </span>
                                                                 )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <div className="flex flex-col font-inter">
+                                                                <span className="text-[11px] font-bold text-slate-700 font-inter">{dsr.business_id || "—"}</span>
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-4">
@@ -1077,8 +1083,8 @@ const DSRPage = () => {
                                                                 })()}
                                                             </div>
                                                         </td>
-                                                    </tr>
-                                                ))
+                                                    </tr>;
+                                                })
                                             ) : (
                                                 <tr>
                                                     <td colSpan={8} className="px-6 py-20 text-center text-slate-400 font-inter">
