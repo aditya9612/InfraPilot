@@ -574,11 +574,13 @@ const DSRPage = () => {
                     <div className="flex flex-wrap items-center gap-2">
                         <button
                             onClick={fetchDsr}
-                            className="p-2.5 text-slate-400 hover:text-primary hover:bg-white rounded-xl transition-all border border-slate-100 bg-white/50 shadow-sm active:scale-95"
+                            className="flex items-center gap-2 p-2.5 text-slate-400 hover:text-primary hover:bg-white rounded-xl transition-all border border-slate-100 bg-white/50 shadow-sm active:scale-95"
                             title="Sync Data"
                         >
                             <RotateCcw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
+                            <span className="text-sm font-bold">Refresh</span>
                         </button>
+
                         <button
                             onClick={() => setIsPdfExportModalOpen(true)}
                             className="flex items-center gap-2 px-4 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-sm font-bold shadow-sm hover:bg-rose-100 transition-all active:scale-95"
