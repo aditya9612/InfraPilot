@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import Modal from "../common/Modal";
+import { CustomSelect } from "../common/CustomDropdown";
 import toast from "react-hot-toast";
 import { boqService } from "../../services/boqService";
 import { projectService } from "../../services/projectService";
@@ -560,58 +561,86 @@ const CreateTaskModal = ({
               <div className="space-y-4">
                 <div>
                   <label className={labelClasses}>Assigned To</label>
-                  <select
-                    name="assigned_user_id" value={formData.assigned_user_id || ""} onChange={handleChange}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-medium"
-                  >
-                    <option value="">Select a team member</option>
-                    {members.map(m => (
-                      <option key={m.user_id} value={m.user_id}>{m.full_name} ({m.role})</option>
-                    ))}
-                  </select>
+                  <CustomSelect
+                    value={formData.assigned_user_id ? String(formData.assigned_user_id) : ""}
+                    onChange={(val) =>
+                      setFormData(prev => ({ ...prev, assigned_user_id: val ? String(val) : "" }))
+                    }
+                    placeholder="Select a team member"
+                    options={[
+                      { id: "", label: "Select a team member" },
+                      ...members.map(m => ({
+                        id: String(m.user_id),
+                        label: `${m.full_name} (${m.role})`,
+                      })),
+                    ]}
+                    searchable={false}
+                    placement="bottom"
+                    maxHeight="max-h-48"
+                    portal
+                    triggerClassName="!h-[42px] !py-0 !px-4 !text-sm !font-medium !rounded-xl !bg-white !border-slate-200"
+                  />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelClasses}>Link to Milestone</label>
-                    <select
-                      name="milestone_id" value={formData.milestone_id} onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-medium"
-                    >
-                      <option value="">Select Milestone</option>
-                      {milestones.map(m => (
-                        <option key={m.id} value={m.id}>{m.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelClasses}>Link to BOQ Activity</label>
-                    <select
-                      name="boq_id" value={formData.boq_id || ""} onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-medium"
-                    >
-                      <option value="">Optional</option>
-                      {boqItems.map(item => (
-                        <option key={item.id} value={item.id}>{item.item_name}</option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label className={labelClasses}>Link to Milestone</label>
+                  <CustomSelect
+                    value={formData.milestone_id ? String(formData.milestone_id) : ""}
+                    onChange={(val) =>
+                      setFormData(prev => ({ ...prev, milestone_id: val ? String(val) : "" }))
+                    }
+                    placeholder="Select Milestone"
+                    options={[
+                      { id: "", label: "Select Milestone" },
+                      ...milestones.map(m => ({
+                        id: String(m.id),
+                        label: m.name,
+                      })),
+                    ]}
+                    searchable={false}
+                    placement="bottom"
+                    maxHeight="max-h-48"
+                    portal
+                    triggerClassName="!h-[42px] !py-0 !px-4 !text-sm !font-medium !rounded-xl !bg-white !border-slate-200"
+                  />
                 </div>
 
+                <div>
+                  <label className={labelClasses}>Link to BOQ Activity</label>
+                  <CustomSelect
+                    value={formData.boq_id ? String(formData.boq_id) : ""}
+                    onChange={(val) =>
+                      setFormData(prev => ({ ...prev, boq_id: val ? String(val) : "" }))
+                    }
+                    placeholder="Optional"
+                    options={[
+                      { id: "", label: "Optional" },
+                      ...boqItems.map(item => ({
+                        id: String(item.id),
+                        label: item.item_name,
+                      })),
+                    ]}
+                    searchable={false}
+                    placement="top"
+                    maxHeight="max-h-48"
+                    portal
+                    triggerClassName="!h-[42px] !py-0 !px-4 !text-sm !font-medium !rounded-xl !bg-white !border-slate-200"
+                  />
+                </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0">
                     <label className={labelClasses}>Start Date</label>
                     <input
                       type="date" name="start_date" value={formData.start_date} onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
+                      className="w-full px-3 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className={labelClasses}>End Date</label>
                     <input
                       type="date" name="end_date" value={formData.end_date} onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
+                      className="w-full px-3 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
                     />
                   </div>
                 </div>

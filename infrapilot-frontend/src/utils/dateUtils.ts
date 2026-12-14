@@ -320,3 +320,35 @@ export const formatDisplayDate = (dateStr: any, placeholder: string = "-"): stri
     return formatDateBySettings(dateStr, placeholder);
 };
 
+/**
+ * Formats a date uniformly as DD-MM-YYYY across all roles and views.
+ */
+export const formatStandardDate = (dateObj: any, placeholder: string = "-"): string => {
+    if (!isValidDateValue(dateObj)) return placeholder;
+    const d = new Date(dateObj);
+    if (isNaN(d.getTime()) || d.getFullYear() <= 1970) return placeholder;
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}-${month}-${year}`;
+};
+
+/**
+ * Formats a date & time uniformly as "DD-MM-YYYY, h:mm:ss AM/PM" across all roles.
+ */
+export const formatStandardDateTime = (dateObj: any, placeholder: string = "-"): string => {
+    if (!isValidDateValue(dateObj)) return placeholder;
+    const d = new Date(dateObj);
+    if (isNaN(d.getTime()) || d.getFullYear() <= 1970) return placeholder;
+    const dateStr = formatStandardDate(d, placeholder);
+    if (dateStr === placeholder) return placeholder;
+    const timeStr = d.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+    }).toUpperCase();
+    return `${dateStr}, ${timeStr}`;
+};
+
+

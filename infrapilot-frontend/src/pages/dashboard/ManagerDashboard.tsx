@@ -18,6 +18,7 @@ import {
   CalendarDays,
   ArrowUpRight,
   Zap,
+  Building2,
 } from "lucide-react";
 import {
   BarChart,
@@ -34,12 +35,11 @@ import type { PMCommandCenterData, PMSummaryData } from "../../services/dashboar
 import { formatDateBySettings } from "../../utils/dateUtils";
 
 // ─── Helper Utilities ───────────────────────────────────────────────
-const fmt = (n: number) =>
-  n >= 1_000_000
-    ? `₹${(n / 1_000_000).toFixed(2)}M`
-    : n >= 1_000
-      ? `₹${(n / 1_000).toFixed(1)}K`
-      : `₹${n}`;
+const formatExactInr = (n: number | null | undefined) => {
+  const num = Number(n ?? 0);
+  if (!Number.isFinite(num)) return "₹0";
+  return `₹${num.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+};
 
 const priorityColor = (p: string) => {
   if (p === "High") return "bg-rose-100 text-rose-700";
@@ -91,8 +91,8 @@ const SectionHeader = ({ icon, title, sub }: { icon: React.ReactNode; title: str
       {icon}
     </div>
     <div>
-      <h3 className="font-bold text-slate-800 text-sm">{title}</h3>
-      {sub && <p className="text-[11px] text-slate-400">{sub}</p>}
+      <h3 className="font-extrabold text-slate-900 text-base tracking-tight">{title}</h3>
+      {sub && <p className="text-[11px] text-slate-500 font-medium">{sub}</p>}
     </div>
   </div>
 );
@@ -249,8 +249,8 @@ const ManagerDashboard = () => {
           {/* ── Page Header ── */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                <Zap className="w-5 h-5 text-indigo-500" />
+              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                <Zap className="w-5 h-5 text-indigo-600" />
                 Oversight Command
               </h1>
               <p className="text-sm text-slate-500 mt-0.5">
@@ -293,13 +293,14 @@ const ManagerDashboard = () => {
             </div>
           )}
 
-          {/* ── KPI Grid — single unified row ── */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {/* ── KPI Grid — 6 balanced cards (3x2 on tablet/laptop, 6-across on xl) ── */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
             <KpiCard title="Total Projects" value={kpis?.total_managed_projects ?? pmSummary?.total_projects ?? 0} sub="Under Management" icon={<FolderCheck className="w-5 h-5 text-indigo-600" />} accent="text-indigo-700" bg="bg-indigo-50" />
             <KpiCard title="Active Projects" value={pmSummary?.active_projects ?? 0} sub="Ongoing Deployments" icon={<TrendingUp className="w-5 h-5 text-emerald-600" />} accent="text-emerald-700" bg="bg-emerald-50" />
             <KpiCard title="Completed" value={pmSummary?.completed_projects ?? 0} sub="Handed Over" icon={<CheckCircle className="w-5 h-5 text-blue-600" />} accent="text-blue-700" bg="bg-blue-50" />
             <KpiCard title="Delayed Sites" value={kpis?.delayed_sites_count ?? pmSummary?.delayed_projects ?? 0} sub="Needs Attention" icon={<AlertCircle className="w-5 h-5 text-rose-600" />} accent="text-rose-700" bg="bg-rose-50" />
             <KpiCard title="Avg Completion" value={`${kpis?.avg_completion_percent ?? 0}%`} sub="Portfolio Progress" icon={<Activity className="w-5 h-5 text-purple-600" />} accent="text-purple-700" bg="bg-purple-50" />
+            <KpiCard title="Active Site Deployment" value={kpis?.active_site_deployments ?? 0} sub="Active Site Forces" icon={<Building2 className="w-5 h-5 text-cyan-600" />} accent="text-cyan-700" bg="bg-cyan-50" />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KpiCard title="Open Issues" value={pmSummary?.open_issues ?? 0} sub="Requiring Intervention" icon={<Info className="w-5 h-5 text-orange-500" />} accent="text-orange-600" bg="bg-orange-50" />
@@ -316,12 +317,13 @@ const ManagerDashboard = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                        <th className="pb-3 text-left pl-1">Project</th>
-                        <th className="pb-3 text-center">Progress</th>
-                        <th className="pb-3 text-center">Status</th>
-                        <th className="pb-3 text-right">Budget</th>
-                        <th className="pb-3 text-right">Timeline</th>
+                      <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-y border-slate-200">
+                        <th className="py-3 px-3 text-left">Project</th>
+                        <th className="py-3 px-3 text-center">Progress</th>
+                        <th className="py-3 px-3 text-center">Status</th>
+                        <th className="py-3 px-3 text-right">Budget</th>
+                        <th className="py-3 px-3 text-right">Actual</th>
+                        <th className="py-3 px-3 text-right">Timeline</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
@@ -329,8 +331,8 @@ const ManagerDashboard = () => {
                         const budgetPct = p.budget_utilization_total > 0 ? Math.min(100, Math.round((p.budget_utilization_actual / p.budget_utilization_total) * 100)) : 0;
                         return (
                           <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="py-3 pl-1 font-semibold text-slate-700">{p.name}</td>
-                            <td className="py-3">
+                            <td className="py-3 px-3 font-semibold text-slate-700">{p.name}</td>
+                            <td className="py-3 px-3">
                               <div className="flex items-center gap-2 justify-center">
                                 <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                   <div className={`h-full rounded-full ${p.status === "DELAYED" ? "bg-rose-400" : "bg-emerald-400"}`} style={{ width: `${p.progress}%` }} />
@@ -338,14 +340,17 @@ const ManagerDashboard = () => {
                                 <span className="text-xs font-bold text-slate-600 w-9 text-right">{p.progress}%</span>
                               </div>
                             </td>
-                            <td className="py-3 text-center"><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge(p.status)}`}>{p.status}</span></td>
-                            <td className="py-3 text-right">
-                              <p className="text-xs font-bold text-slate-700">{fmt(p.budget_utilization_actual)} / {fmt(p.budget_utilization_total)}</p>
+                            <td className="py-3 px-3 text-center"><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge(p.status)}`}>{p.status}</span></td>
+                            <td className="py-3 px-3 text-right">
+                              <p className="text-xs font-bold text-slate-800 whitespace-nowrap">{formatExactInr(p.budget_utilization_total)}</p>
+                            </td>
+                            <td className="py-3 px-3 text-right">
+                              <p className="text-xs font-bold text-indigo-700 whitespace-nowrap">{formatExactInr(p.budget_utilization_actual)}</p>
                               <div className="w-full h-1 bg-slate-100 rounded-full mt-1 overflow-hidden">
-                                <div className={`h-full rounded-full ${budgetPct > 90 ? "bg-rose-400" : "bg-indigo-400"}`} style={{ width: `${budgetPct}%` }} />
+                                <div className={`h-full rounded-full ${budgetPct > 90 ? "bg-rose-400" : "bg-indigo-500"}`} style={{ width: `${budgetPct}%` }} />
                               </div>
                             </td>
-                            <td className="py-3 text-right">
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
                               <p className="text-[10px] text-slate-400">{formatDateBySettings(p.start_date)}</p>
                               <p className="text-[10px] text-slate-500 font-medium">→ {formatDateBySettings(p.end_date)}</p>
                             </td>

@@ -1,13 +1,16 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
-import { Eye, Bell, CheckCheck } from "lucide-react";
+import { Eye, Bell, CheckCheck, ArrowUpRight } from "lucide-react";
 import Pagination from "../../components/common/Pagination";
 import Modal from "../../components/common/Modal";
 import { notificationService, type Notification } from "../../services/notificationService";
+import { handleNotificationClick } from "../../utils/notificationNavigator";
 
 const EngineerNotificationsPage = () => {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [viewingNotif, setViewingNotif] = useState<Notification | null>(null);
@@ -50,6 +53,15 @@ const EngineerNotificationsPage = () => {
   const handleMarkAllRead = async () => {
     await notificationService.markAllAsRead("SiteEngineer", notifications);
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  };
+
+  const handleNavigateToTarget = async (notif: Notification) => {
+    await handleNotificationClick(notif as any, navigate, "SiteEngineer", {
+      onMarkedRead: (id) => {
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+      },
+      onCloseDropdown: () => setIsViewModalOpen(false),
+    });
   };
 
   const handleViewDetails = async (notif: Notification) => {
@@ -158,7 +170,11 @@ const EngineerNotificationsPage = () => {
                   </tr>
                 ) : (
                   paginatedNotifs.map((notif) => (
-                    <tr key={notif.id} className={`hover:bg-slate-50/50 transition-colors group ${!notif.read ? "bg-primary/[0.02]" : ""}`}>
+                    <tr
+                      key={notif.id}
+                      onClick={() => handleNavigateToTarget(notif)}
+                      className={`hover:bg-slate-50/70 transition-colors group cursor-pointer ${!notif.read ? "bg-primary/[0.02]" : ""}`}
+                    >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="relative">
@@ -192,15 +208,24 @@ const EngineerNotificationsPage = () => {
                           <p className="text-xs font-bold text-slate-600">{new Date(notif.timestamp).toLocaleDateString()}</p>
                           <p className="text-[10px] font-bold text-slate-400 mt-0.5">{new Date(notif.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <button 
-                          onClick={() => handleViewDetails(notif)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-blue-600 rounded-lg shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                          title="View Details"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>View</span>
-                        </button>
+                      <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleNavigateToTarget(notif)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-blue-600 rounded-lg shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                            title="Open Module"
+                          >
+                            <span>Open</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleViewDetails(notif)}
+                            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-all cursor-pointer whitespace-nowrap"
+                            title="Preview Message"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -246,9 +271,18 @@ const EngineerNotificationsPage = () => {
                 <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl mb-6">
                     <p className="text-sm text-slate-700 leading-relaxed font-medium">{viewingNotif.details}</p>
                 </div>
-                <button onClick={() => setIsViewModalOpen(false)} className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all uppercase tracking-widest text-xs">
-                    Dismiss
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => handleNavigateToTarget(viewingNotif)}
+                        className="flex-1 py-3 bg-primary hover:bg-blue-600 text-white font-bold rounded-xl transition-all uppercase tracking-widest text-xs flex items-center justify-center gap-1.5"
+                    >
+                        <span>Open Module</span>
+                        <ArrowUpRight className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => setIsViewModalOpen(false)} className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all uppercase tracking-widest text-xs">
+                        Dismiss
+                    </button>
+                </div>
             </div>
         )}
       </Modal>

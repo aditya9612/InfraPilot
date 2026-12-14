@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Modal from "../common/Modal";
+import { CustomSelect } from "../common/CustomDropdown";
 import toast from "react-hot-toast";
 import { projectService } from "../../services/projectService";
 
@@ -287,22 +288,35 @@ const TaskRequestModal = ({
 
                 <div>
                     <label className="block text-sm font-bold text-slate-800 mb-2">Assign To</label>
-                    <select
-                        name="assigned_to"
-                        value={formData.assigned_to}
-                        onChange={handleChange}
+                    <CustomSelect
+                        value={formData.assigned_to ? String(formData.assigned_to) : ""}
+                        onChange={(val) =>
+                            setFormData(prev => ({
+                                ...prev,
+                                assigned_to: val ? String(val) : "",
+                            }))
+                        }
                         disabled={!formData.assigned_project || loadingMembers}
-                        className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-2 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all cursor-pointer disabled:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400"
-                    >
-                        <option value="">
-                            {loadingMembers ? "Loading members..." : !formData.assigned_project ? "Select a project first" : "Select Team Member"}
-                        </option>
-                        {projectMembersForSelectedProject.map(m => (
-                            <option key={m.user_id} value={m.user_id}>
-                                {m.full_name} ({m.role})
-                            </option>
-                        ))}
-                    </select>
+                        placeholder={
+                            loadingMembers
+                                ? "Loading members..."
+                                : !formData.assigned_project
+                                    ? "Select a project first"
+                                    : "Select Team Member"
+                        }
+                        options={[
+                            { id: "", label: "Select Team Member" },
+                            ...projectMembersForSelectedProject.map(m => ({
+                                id: String(m.user_id),
+                                label: `${m.full_name} (${m.role})`,
+                            })),
+                        ]}
+                        searchable={false}
+                        placement="top"
+                        maxHeight="max-h-48"
+                        portal
+                        triggerClassName="!h-[42px] !py-0 !px-4 !text-sm !font-medium !rounded-xl !bg-white !border-slate-200"
+                    />
                 </div>
 
                 <div>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useProject } from "../../context/ProjectContext";
 import { useInventoryPermissions } from "../../hooks/useInventoryPermissions";
@@ -123,8 +123,24 @@ type AdminTab =
   | "logs"
   | "reports";
 
+const VALID_ADMIN_TABS: AdminTab[] = [
+  "overview",
+  "inventory",
+  "daily_stock",
+  "pos",
+  "inward",
+  "outward",
+  "ledger",
+  "transfers",
+  "suppliers",
+  "transactions",
+  "logs",
+  "reports",
+];
+
 const InventoryPage = () => {
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { assignedProjects, selectedProjectId } = useProject();
   const perms = useInventoryPermissions();
@@ -142,13 +158,17 @@ const InventoryPage = () => {
   const isMaster =
     location.pathname.includes("/master") ||
     location.pathname === "/admin/inventory";
-  const routeDefaultTab: AdminTab = isMaster
-    ? "inventory"
-    : location.pathname.includes("/receipt")
-    ? "inward"
-    : location.pathname.includes("/consumption")
-    ? "outward"
-    : "overview";
+  const queryTab = searchParams.get("tab") as AdminTab | null;
+  const routeDefaultTab: AdminTab =
+    queryTab && VALID_ADMIN_TABS.includes(queryTab)
+      ? queryTab
+      : isMaster
+      ? "inventory"
+      : location.pathname.includes("/receipt")
+      ? "inward"
+      : location.pathname.includes("/consumption")
+      ? "outward"
+      : "overview";
 
   const [inventory, setInventory] = useState<Material[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -475,7 +495,11 @@ const InventoryPage = () => {
   }, []);
 
   useEffect(() => {
-    if (isMaster) {
+    const qTab = searchParams.get("tab") as AdminTab | null;
+    const qSearch = searchParams.get("search");
+    if (qTab && VALID_ADMIN_TABS.includes(qTab)) {
+      setActiveTab(qTab);
+    } else if (isMaster) {
       setActiveTab("inventory");
     } else if (location.pathname.includes("/receipt")) {
       setActiveTab("inward");
@@ -484,7 +508,10 @@ const InventoryPage = () => {
     } else {
       setActiveTab("overview");
     }
-  }, [isMaster, location.pathname]);
+    if (qSearch) {
+      setSearchTerm(qSearch);
+    }
+  }, [isMaster, location.pathname, searchParams]);
 
   useEffect(() => {
     if (!perms.canViewPrices) {

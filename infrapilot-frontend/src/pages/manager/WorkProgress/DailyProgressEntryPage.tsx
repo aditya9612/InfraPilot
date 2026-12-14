@@ -26,6 +26,12 @@ import ConfirmModal from "../../../components/common/ConfirmModal";
 import ProjectSelector from "../../../components/common/ProjectSelector";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
 import { formatApiError } from "../../../utils/apiError";
+import { formatStandardDate, formatStandardDateTime } from "../../../utils/dateUtils";
+import {
+  resolveActivityHistoryStatus,
+  getProgressStatusBadgeClass,
+  sortProgressRecordsLatestFirst,
+} from "../../../utils/workProgressUtils";
 
 const statusBadge: Record<string, string> = {
   "On Track": "bg-blue-50 text-blue-700 border-blue-200 shadow-blue-50",
@@ -279,23 +285,30 @@ const DailyProgressEntryPage = () => {
 
       let historyArr: any[] = [];
       if (selectedActivityId === "all") {
-        // Fetch history for all activities in parallel
-        const promises = activitiesList.map(a => workProgressService.getActivityHistory(a.id, projectId).catch(() => null));
-        const results = await Promise.all(promises);
-        results.forEach(r => {
-          if (!r) return;
-          let hist: any[] = [];
-          if (Array.isArray(r)) hist = r;
-          else if (r && Array.isArray((r as any).history)) hist = (r as any).history;
-          else if (r && Array.isArray((r as any).activity)) hist = (r as any).activity;
-          else if (r && Array.isArray((r as any).data)) hist = (r as any).data;
-          else if (r && (r as any).data && Array.isArray((r as any).data.data)) hist = (r as any).data.data;
+        if (activitiesList.length > 0) {
+          // Fetch history for all activities in parallel
+          const promises = activitiesList.map(a => workProgressService.getActivityHistory(a.id, projectId).catch(() => null));
+          const results = await Promise.all(promises);
+          results.forEach(r => {
+            if (!r) return;
+            let hist: any[] = [];
+            if (Array.isArray(r)) hist = r;
+            else if (r && Array.isArray((r as any).history)) hist = (r as any).history;
+            else if (r && Array.isArray((r as any).activity)) hist = (r as any).activity;
+            else if (r && Array.isArray((r as any).data)) hist = (r as any).data;
+            else if (r && (r as any).data && Array.isArray((r as any).data.data)) hist = (r as any).data.data;
 
-          if (r && (r as any).activity && (r as any).activity.id) {
-            hist = hist.map((h: any) => ({ ...h, activity_id: (r as any).activity.id, activity: (r as any).activity }));
-          }
-          historyArr = historyArr.concat(hist);
-        });
+            if (r && (r as any).activity && (r as any).activity.id) {
+              hist = hist.map((h: any) => ({ ...h, activity_id: (r as any).activity.id, activity: (r as any).activity }));
+            }
+            historyArr = historyArr.concat(hist);
+          });
+        } else {
+          const r = await workProgressService.getActivityHistory(undefined, projectId);
+          if (Array.isArray(r)) historyArr = r;
+          else if (r && Array.isArray((r as any).history)) historyArr = (r as any).history;
+          else if (r && Array.isArray((r as any).data)) historyArr = (r as any).data;
+        }
       } else {
         const r = await workProgressService.getActivityHistory(Number(selectedActivityId), projectId);
         let hist: any[] = [];
@@ -311,14 +324,7 @@ const DailyProgressEntryPage = () => {
         historyArr = hist;
       }
 
-      // Sort by created_at descending if available
-      historyArr.sort((a, b) => {
-        const da = new Date(a.created_at || a.entry_date || 0).getTime();
-        const db = new Date(b.created_at || b.entry_date || 0).getTime();
-        return db - da;
-      });
-
-      setActivityHistory(historyArr);
+      setActivityHistory(sortProgressRecordsLatestFirst(historyArr));
       setHasLoadedHistory(true);
     } catch (err) {
       console.error("Load History Error:", err);
@@ -477,19 +483,19 @@ const DailyProgressEntryPage = () => {
   }, [baseAllEntries, activeStatFilter, activitiesList]);
 
   const baseHistoryEntries = useMemo(() => {
-    let list = activityHistory;
+    let list = sortProgressRecordsLatestFirst(activityHistory);
     if (filterDate) {
       list = list.filter(e => {
-        const d = new Date(e.created_at);
+        const d = new Date(e.created_at || e.entry_date);
         if (isNaN(d.getTime())) return true;
         return d.toISOString().split('T')[0] === filterDate;
       });
     }
     return list.filter(e => {
-      const a = activitiesList.find(act => String(act.id) === String(e.activity_id));
-      // if (!a) return false;
+      const a = activitiesList.find(act => Number(act.id) === Number(e.activity_id))
+        || activitiesList.find(act => e.activity_name && act.activity_name === e.activity_name);
       const matchesSearch = searchTerm === "" ||
-        a?.activity_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (e.activity_name || a?.activity_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (a?.boq_code && String(a.boq_code).toLowerCase().includes(searchTerm.toLowerCase()));
       const matchesActivity = selectedActivityId === "all" || String(e.activity_id) === String(selectedActivityId);
       return matchesSearch && matchesActivity;
@@ -892,7 +898,7 @@ const DailyProgressEntryPage = () => {
                               ? ((e as any).created_by.full_name || (e as any).created_by.name)
                               : undefined)
                             || (creatorId ? (usersMap[creatorId] || `User #${creatorId}`) : "-");
-                          const displayDate = e.entry_date || e.created_at ? new Date(e.entry_date || e.created_at).toLocaleDateString() : "-";
+                          const displayDate = e.entry_date || e.created_at ? formatStandardDate(e.entry_date || e.created_at) : "-";
                           return (
                             <tr key={e.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                               <td className="px-6 py-6 font-inter text-[13px] font-bold text-slate-700 whitespace-nowrap">
@@ -905,7 +911,7 @@ const DailyProgressEntryPage = () => {
                               </td>
                               <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-600 max-w-[250px] truncate" title={e.remarks || (e as any).remark || (e as any).notes}>{e.remarks || (e as any).remark || (e as any).notes || "-"}</td>
                               <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-700 whitespace-nowrap">{creatorName}</td>
-                              <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-500">{e.created_at ? new Date(e.created_at).toLocaleString() : "-"}</td>
+                              <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-500 whitespace-nowrap">{e.created_at ? formatStandardDateTime(e.created_at) : "-"}</td>
                               {activeTab === 'all' && (
                                 <td className="px-6 py-6 font-inter">
                                   <div className="flex items-center justify-end gap-2">
@@ -979,8 +985,8 @@ const DailyProgressEntryPage = () => {
                           const currentActivity = activitiesList.find(a => a.id === log.activity_id);
                           return (
                             <tr key={log.id || idx} className="hover:bg-slate-50/50 transition-colors group font-inter">
-                              <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {log.created_at ? new Date(log.created_at).toLocaleString() : log.entry_date || "-"}
+                              <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600 whitespace-nowrap">
+                                {log.created_at ? formatStandardDateTime(log.created_at) : (log.entry_date ? formatStandardDate(log.entry_date) : "-")}
                               </td>
                               <td className="px-6 py-6 font-inter text-[13px] font-bold text-slate-700 whitespace-nowrap">
                                 {currentActivity?.activity_name || `Activity #${log.activity_id || 'N/A'}`}
@@ -1032,7 +1038,7 @@ const DailyProgressEntryPage = () => {
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                     <table className="w-full text-left font-inter min-w-[1200px]">
                       <thead>
-                        <tr className="bg-slate-50/50 text-slate-500 text-xs font-bold uppercase tracking-wider border-b border-slate-50 font-inter">
+                        <tr className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Date & Time</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Activity</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Status</th>
@@ -1044,18 +1050,23 @@ const DailyProgressEntryPage = () => {
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter">
                         {paginatedHistoryEntries.length > 0 ? paginatedHistoryEntries.map((e, index) => {
-                          const currentActivity = activitiesList.find(a => a.id === e.activity_id) || e.activity || activitiesList[index % activitiesList.length];
+                          const currentActivity =
+                            activitiesList.find(a => Number(a.id) === Number(e.activity_id)) ||
+                            activitiesList.find(a => e.activity_name && a.activity_name === e.activity_name) ||
+                            e.activity;
+                          const statusLabel = resolveActivityHistoryStatus(e, currentActivity);
+                          const statusClass = getProgressStatusBadgeClass(statusLabel);
                           return (
                             <tr key={e.id || index} className="hover:bg-slate-50/50 transition-colors group font-inter">
-                              <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {e.created_at ? new Date(e.created_at).toLocaleString() : e.start_date || e.entry_date || "-"}
+                              <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600 whitespace-nowrap">
+                                {e.created_at ? formatStandardDateTime(e.created_at) : (e.entry_date || e.start_date ? formatStandardDate(e.entry_date || e.start_date) : "-")}
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700 whitespace-nowrap">
                                 {e.activity_name || currentActivity?.activity_name || "-"}
                               </td>
                               <td className="px-6 py-6 font-inter">
-                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-widest uppercase ${statusBadge[e.status || e.new_value?.status || currentActivity?.status || ""] || "bg-emerald-50 text-emerald-600"} font-inter`}>
-                                  {e.status || e.new_value?.status || currentActivity?.status || "ON_TRACK"}
+                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-widest uppercase ${statusClass} font-inter`}>
+                                  {statusLabel}
                                 </span>
                               </td>
                               <td className="px-6 py-6 font-inter">

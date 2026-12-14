@@ -7,7 +7,12 @@ import { projectService } from "../../services/projectService";
 import { formatApiDetail } from "../../utils/apiError";
 import toast from "react-hot-toast";
 import { Lock, RotateCcw } from "lucide-react";
-import DSRExtendedSections, { type DSRExtendedFormValues } from "../dsr/DSRExtendedSections";
+import DSRExtendedSections, {
+  type DSRExtendedFormValues,
+  MIN_DSR_WORK_DONE_CHARS,
+  getDsrWorkDoneError,
+  getTomorrowPlanValidationError,
+} from "../dsr/DSRExtendedSections";
 
 interface EditDSRModalProps {
   isOpen: boolean;
@@ -194,8 +199,10 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
   const validate = () => {
     const errs: Record<string, string> = {};
     if (!formData.report_date) errs.report_date = "Report Date is required";
-    if (!formData.work_done || !formData.work_done.trim()) errs.work_done = "Work Done Today is required";
-    // Project ID is implicit in the context/submission for DSR
+    const workDoneErr = getDsrWorkDoneError(formData.work_done);
+    if (workDoneErr) errs.work_done = workDoneErr;
+    const planErr = getTomorrowPlanValidationError(formData.tomorrow_plans);
+    if (planErr) errs.tomorrow_plans = planErr;
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -207,7 +214,9 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       return;
     }
     if (!validate()) {
-      toast.error("Please fill in all required fields correctly.");
+      const planErr = getTomorrowPlanValidationError(formData.tomorrow_plans);
+      const workDoneErr = getDsrWorkDoneError(formData.work_done);
+      toast.error(workDoneErr || planErr || "Please fill in all required fields correctly.");
       return;
     }
     if (!dsr) return;
@@ -434,9 +443,42 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
           </div>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Work Done <span className="text-rose-500 font-extrabold">*</span></label>
-              <textarea name="work_done" value={formData.work_done || ""} onChange={handleChange} rows={3} className={`${inputClasses(errors.work_done)} resize-none`} />
-              {errors.work_done && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.work_done}</p>}
+              <div className="flex items-center justify-between mb-1.5 ml-1">
+                <label className="block text-sm font-bold text-slate-900">
+                  Work Done <span className="text-rose-500 font-extrabold">*</span>
+                </label>
+                <span
+                  className={`text-xs font-bold tabular-nums ${
+                    (formData.work_done || "").trim().length >= MIN_DSR_WORK_DONE_CHARS
+                      ? "text-emerald-600"
+                      : "text-rose-600"
+                  }`}
+                >
+                  {(formData.work_done || "").trim().length}/{MIN_DSR_WORK_DONE_CHARS}
+                </span>
+              </div>
+              <textarea
+                name="work_done"
+                value={formData.work_done || ""}
+                onChange={handleChange}
+                minLength={MIN_DSR_WORK_DONE_CHARS}
+                placeholder="Describe work completed today (minimum 10 characters)..."
+                rows={3}
+                className={`${inputClasses(
+                  errors.work_done ||
+                    ((formData.work_done || "").trim().length > 0 &&
+                    (formData.work_done || "").trim().length < MIN_DSR_WORK_DONE_CHARS
+                      ? "min-length"
+                      : undefined)
+                )} resize-none`}
+              />
+              {(errors.work_done ||
+                ((formData.work_done || "").trim().length > 0 &&
+                  (formData.work_done || "").trim().length < MIN_DSR_WORK_DONE_CHARS)) && (
+                <p className="mt-1 text-[11px] text-rose-600 font-bold ml-1">
+                  {errors.work_done || `Work Done must be at least ${MIN_DSR_WORK_DONE_CHARS} characters.`}
+                </p>
+              )}
             </div>
             <div>
               <label className={labelClasses}>Work Planned</label>

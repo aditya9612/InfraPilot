@@ -25,27 +25,15 @@ import { formatApiError } from "../../../utils/apiError";
 import LogProgressModal from "../../../components/WorkProgress/LogProgressModal";
 import EditDailyEntryModal from "../../../components/WorkProgress/EditDailyEntryModal";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
+import { formatStandardDate, formatStandardDateTime } from "../../../utils/dateUtils";
+import {
+  resolveActivityHistoryStatus,
+  getProgressStatusBadgeClass,
+  sortProgressRecordsLatestFirst,
+} from "../../../utils/workProgressUtils";
 
 
 
-const formatDateObj = (dateObj: any) => {
-  if (!dateObj) return "-";
-  const d = new Date(dateObj);
-  if (isNaN(d.getTime())) return "-";
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  return `${day}-${month}-${year}`;
-};
-
-const formatDateTimeObj = (dateObj: any) => {
-  if (!dateObj) return "-";
-  const d = new Date(dateObj);
-  if (isNaN(d.getTime())) return "-";
-  const dateStr = formatDateObj(dateObj);
-  const timeStr = d.toLocaleTimeString('en-US'); 
-  return `${dateStr}, ${timeStr}`;
-};
 
 const DailyProgressEntryPage = () => {
   const { user } = useAuth();
@@ -325,16 +313,16 @@ const DailyProgressEntryPage = () => {
 
       const normalizedHistory = rawHistory.map((item: any) => ({
         ...item,
-        activity_id: item.activity_id || activityId,
+        activity_id: item.activity_id || item.activity?.id || activityId,
         action: item.action || "DAILY_PROGRESS_UPDATE",
         new_value: item.new_value || {
-          status: item.status || "ON_TRACK",
-          today_progress: item.today_progress || 0,
-          total_completed: item.running_total || item.total_completed || 0
+          status: item.status,
+          today_progress: item.today_progress ?? 0,
+          total_completed: item.running_total ?? item.total_completed ?? 0
         }
       }));
 
-      setActivityHistory(normalizedHistory);
+      setActivityHistory(sortProgressRecordsLatestFirst(normalizedHistory));
       setHasLoadedHistory(true);
     } catch (err) {
       console.error("Load History Error:", err);
@@ -470,22 +458,23 @@ const DailyProgressEntryPage = () => {
   }, [baseAllEntries, activeStatFilter, activitiesList]);
 
   const baseHistoryEntries = useMemo(() => {
-    let list = activityHistory;
+    let list = sortProgressRecordsLatestFirst(activityHistory);
     if (filterDate) {
       list = list.filter(e => {
-        const d = new Date(e.created_at);
+        const d = new Date(e.created_at || e.entry_date);
         if (isNaN(d.getTime())) return true;
         return d.toISOString().split('T')[0] === filterDate;
       });
     }
     return list.filter(e => {
-      const a = activitiesList.find(act => Number(act.id) === Number(e.activity_id));
+      const a = activitiesList.find(act => Number(act.id) === Number(e.activity_id))
+        || activitiesList.find(act => e.activity_name && act.activity_name === e.activity_name);
       const matchesSearch = searchTerm === "" ||
-        a?.activity_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (e.activity_name || a?.activity_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (a?.boq_code && String(a.boq_code).toLowerCase().includes(searchTerm.toLowerCase()));
       const matchesActivity = selectedActivityId === "all" || String(e.activity_id) === String(selectedActivityId);
-      const entryStatus = e.new_value?.status || a?.status || "DELAY";
-      const matchesStatus = statusFilter === "all" || entryStatus.toUpperCase().replace(/ /g, "_") === statusFilter.toUpperCase().replace(/ /g, "_");
+      const entryStatus = resolveActivityHistoryStatus(e, a);
+      const matchesStatus = statusFilter === "all" || entryStatus.replace(/ /g, "_") === statusFilter.toUpperCase().replace(/ /g, "_");
       return matchesSearch && matchesActivity && matchesStatus;
     });
   }, [activityHistory, filterDate, searchTerm, activitiesList, selectedActivityId, statusFilter]);
@@ -892,7 +881,7 @@ const DailyProgressEntryPage = () => {
                                 {currentActivity?.boq_code && <span className="block text-[11px] font-medium text-slate-400 mt-1">{currentActivity.boq_code}</span>}
                               </td>
                               <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-600">
-                                {e.entry_date ? formatDateObj(e.entry_date) : "-"}
+                                {e.entry_date ? formatStandardDate(e.entry_date) : "-"}
                               </td>
                               <td className="px-6 py-6 font-inter text-[13px] font-bold text-blue-600">
                                 {e.today_progress} {(e as any).unit || currentActivity?.unit || ""}
@@ -903,7 +892,7 @@ const DailyProgressEntryPage = () => {
                                   {e.created_by_name || createdByNames[Number(e.created_by)] || (e.created_by ? `User #${e.created_by}` : "-")}
                                 </td>
                               )}
-                              <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-500">{e.created_at ? formatDateTimeObj(e.created_at) : "-"}</td>
+                              <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-500 whitespace-nowrap">{e.created_at ? formatStandardDateTime(e.created_at) : "-"}</td>
                               {activeTab === 'all' && (
                                 <td className="px-6 py-6 font-inter">
                                   <div className="flex items-center justify-end gap-2">
@@ -960,25 +949,22 @@ const DailyProgressEntryPage = () => {
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter">
                         {paginatedHistoryEntries.length > 0 ? paginatedHistoryEntries.map((e, index) => {
-                          const currentActivity = activitiesList.find(a => Number(a.id) === Number(e.activity_id)) || activitiesList[index % activitiesList.length];
-                          const status = String(e.new_value?.status || e.status || currentActivity?.status || "ON_TRACK")
-                            .toUpperCase()
-                            .replace(/_/g, " ");
-                          const statusLabel = status === "DELAYED" ? "DELAY" : status;
-                          const statusClass = statusLabel === "COMPLETED"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : statusLabel === "DELAY"
-                              ? "bg-rose-50 text-rose-700"
-                              : statusLabel === "ON TRACK"
-                                ? "bg-blue-50 text-blue-700"
-                                : "bg-slate-100 text-slate-600";
+                          const currentActivity =
+                            activitiesList.find(a => Number(a.id) === Number(e.activity_id)) ||
+                            activitiesList.find(a => e.activity_name && a.activity_name === e.activity_name) ||
+                            e.activity;
+                          const statusLabel = resolveActivityHistoryStatus(e, currentActivity);
+                          const statusClass = getProgressStatusBadgeClass(statusLabel);
+                          const progressAdded = e.today_progress ?? e.new_value?.today_progress ?? 0;
+                          const totalCompleted = e.running_total ?? e.new_value?.total_completed ?? 0;
+                          const unitLabel = e.unit || currentActivity?.unit || "";
                           return (
-                            <tr key={e.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
-                              <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {e.created_at ? formatDateTimeObj(e.created_at) : (e.entry_date ? formatDateObj(e.entry_date) : "-")}
+                            <tr key={e.id || `${e.activity_id}-${index}`} className="hover:bg-slate-50/50 transition-colors group font-inter">
+                              <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600 whitespace-nowrap">
+                                {e.created_at ? formatStandardDateTime(e.created_at) : (e.entry_date ? formatStandardDate(e.entry_date) : "-")}
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700 whitespace-nowrap">
-                                {currentActivity?.activity_name || "-"}
+                                {e.activity_name || currentActivity?.activity_name || "-"}
                                 {currentActivity?.boq_code && <span className="block text-xs font-medium text-slate-400 mt-1">{currentActivity.boq_code}</span>}
                               </td>
                               <td className="px-6 py-6 font-inter">
@@ -990,15 +976,15 @@ const DailyProgressEntryPage = () => {
                                 <div className="flex items-center gap-2 font-inter">
                                   <TrendingUp className="w-3.5 h-3.5 text-primary font-inter" />
                                   <span className="text-sm font-bold text-primary font-inter">
-                                    {e.new_value?.today_progress || 0} {currentActivity?.unit || ""}
+                                    {progressAdded} {unitLabel}
                                   </span>
                                 </div>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700">
-                                {e.new_value?.total_completed || 0} {currentActivity?.unit || ""}
+                                {totalCompleted} {unitLabel}
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700">
-                                {Math.max(0, (currentActivity?.planned_quantity || 0) - (e.new_value?.total_completed || 0))} {currentActivity?.unit || ""}
+                                {Math.max(0, Number(currentActivity?.planned_quantity || 0) - Number(totalCompleted || 0))} {unitLabel}
                               </td>
                             </tr>
                           );

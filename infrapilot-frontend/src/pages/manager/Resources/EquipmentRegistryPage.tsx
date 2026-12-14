@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import type {
     Equipment, UsageReport, MaintenanceAlert, EquipmentAlert, CostReport, RentalItem,
     UtilizationReport, AvailabilityReport, MaintenanceItem
@@ -269,6 +270,7 @@ import { boqService } from "../../../services/boqService";
 const TABS = ["Dashboard", "Machinery & Equipment List", "Usage", "Transfer Equipment", "Maintenance", "Rental", "Reports & Alerts"];
 
 const EquipmentRegistryPage = () => {
+    const [searchParams] = useSearchParams();
     const { assignedProjects, isLoading: isProjectLoading } = useProject();
 
     const [localProjectId, setLocalProjectId] = useState<number | "">("");
@@ -276,10 +278,24 @@ const EquipmentRegistryPage = () => {
     // Effective project ID for data fetching
     const effectiveProjectId = localProjectId === "" ? undefined : Number(localProjectId);
 
-    const [activeTab, setActiveTab] = useState(TABS[0]);
+    const initialTab = (() => {
+        const qTab = searchParams.get("tab")?.trim().toLowerCase();
+        return TABS.find((t) => t.toLowerCase() === qTab) || TABS[0];
+    })();
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [isLoading, setIsLoading] = useState(false);
     const [equipmentList, setEquipmentList] = useState<Equipment[]>([]);
-    const [searchTerm, setSearchTerm] = useState("");
+    const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") || "");
+
+    useEffect(() => {
+        const qTab = searchParams.get("tab")?.trim().toLowerCase();
+        if (qTab) {
+            const matched = TABS.find((t) => t.toLowerCase() === qTab);
+            if (matched) setActiveTab(matched);
+        }
+        const qSearch = searchParams.get("search");
+        if (qSearch) setSearchTerm(qSearch);
+    }, [searchParams]);
     const [showDeleted, setShowDeleted] = useState(false);
     const [isEquipmentModalOpen, setIsEquipmentModalOpen] = useState(false);
     const [, setIsModalLoading] = useState(false);

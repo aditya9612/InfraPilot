@@ -1,23 +1,53 @@
 /**
+ * Extracts clean user-friendly messages from raw FastAPI / Pydantic v2 error strings
+ * (strips `[type=..., input_value=...]`, Pydantic docs links, and technical model prefixes).
+ */
+function sanitizeBackendErrorString(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  if (!/validation error|value_error|errors\.pydantic\.dev|\[type=/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Try extracting explicit "Value error, <message> [type=..." first
+  const valueErrMatch = trimmed.match(/Value error,\s*([^\[\n]+?)(?:\s*\[type=|$|\n)/i);
+  if (valueErrMatch?.[1]?.trim()) {
+    return valueErrMatch[1].trim();
+  }
+
+  // Fallback: strip technical Pydantic suffixes & prefixes
+  let cleaned = trimmed
+    .replace(/For further information visit https?:\/\/\S+/gi, "")
+    .replace(/\[type=[^\]]*\]/gi, "")
+    .replace(/^[^:\n]+:\s*\d+\s+validation errors?\s+for\s+[^\n:]+:?\s*/i, "")
+    .replace(/^\d+\s+validation errors?\s+for\s+[^\n:]+:?\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return cleaned || trimmed;
+}
+
+/**
  * Formats a FastAPI / Axios `detail` value into a safe display string.
  * Prevents React error #31 when passing API errors (e.g. RBAC `{ message, required, missing }`)
  * to `toast.error(...)` or JSX.
  */
 export function formatApiDetail(detail: unknown, fallback = "Something went wrong"): string {
   if (typeof detail === "string") {
-    return detail.trim() || fallback;
+    return sanitizeBackendErrorString(detail) || fallback;
   }
 
   if (Array.isArray(detail)) {
     const msgs = detail
       .map((item: any) => {
-        if (typeof item === "string") return item;
+        if (typeof item === "string") return sanitizeBackendErrorString(item);
         if (item && typeof item === "object") {
           const loc = Array.isArray(item.loc)
             ? item.loc.filter((part: any) => part !== "body").join(".")
             : item.loc;
-          const msg = item.msg || item.message || "Validation error";
-          return loc ? `${String(loc).replace(/_/g, " ")}: ${msg}` : String(msg);
+          const msg = sanitizeBackendErrorString(String(item.msg || item.message || "Validation error"));
+          return loc ? `${String(loc).replace(/_/g, " ")}: ${msg}` : msg;
         }
         return "";
       })

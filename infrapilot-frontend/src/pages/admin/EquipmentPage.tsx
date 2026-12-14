@@ -1,6 +1,7 @@
 import { generateEquipmentReportPDF } from "../../utils/equipmentPDFGenerator";
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { equipmentService, normalizeEquipmentCostUnit, type EquipmentItem as Equipment, type UsageReport, type MaintenanceAlert, type EquipmentAlert, type UtilizationReport, type AvailabilityReport } from "../../services/equipmentService";
 import { boqService } from "../../services/boqService";
 import toast from "react-hot-toast";
@@ -33,13 +34,28 @@ const conditionColors: Record<string, string> = {
 const TABS = ["Equipment List", "Usage & Tracking", "Maintenance", "Rental", "Purchases", "Reports & Alerts", "Transfer Equipment"];
 
 const EquipmentPage = () => {
+    const [searchParams] = useSearchParams();
     const { selectedProjectId, assignedProjects } = useProject();
     const projects = assignedProjects;
 
-    const [activeTab, setActiveTab] = useState(TABS[0]);
+    const initialTab = (() => {
+        const qTab = searchParams.get("tab")?.trim().toLowerCase();
+        return TABS.find((t) => t.toLowerCase() === qTab) || TABS[0];
+    })();
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [isLoading, setIsLoading] = useState(false);
     const [equipmentList, setEquipmentList] = useState<Equipment[]>([]);
-    const [searchTerm, setSearchTerm] = useState("");
+    const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") || "");
+
+    useEffect(() => {
+        const qTab = searchParams.get("tab")?.trim().toLowerCase();
+        if (qTab) {
+            const matched = TABS.find((t) => t.toLowerCase() === qTab);
+            if (matched) setActiveTab(matched);
+        }
+        const qSearch = searchParams.get("search");
+        if (qSearch) setSearchTerm(qSearch);
+    }, [searchParams]);
     const [filterCondition, setFilterCondition] = useState("All");
     const [isEquipmentModalOpen, setIsEquipmentModalOpen] = useState(false);
     const [globalEquipment, setGlobalEquipment] = useState<any[]>([]);

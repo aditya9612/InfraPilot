@@ -2,7 +2,12 @@ import { useState, useEffect, useRef } from "react";
 import Modal from "../common/Modal";
 import type { CreateDsrRequest } from "../../types/dsr";
 import { dsrService, sanitizeSafetyChecklist } from "../../services/dsrService";
-import DSRExtendedSections, { type DSRExtendedFormValues } from "../dsr/DSRExtendedSections";
+import DSRExtendedSections, {
+  type DSRExtendedFormValues,
+  MIN_DSR_WORK_DONE_CHARS,
+  getDsrWorkDoneError,
+  getTomorrowPlanValidationError,
+} from "../dsr/DSRExtendedSections";
 import { projectService } from "../../services/projectService";
 import { contractorService } from "../../services/contractorService";
 import { formatApiDetail } from "../../utils/apiError";
@@ -216,14 +221,25 @@ const NewDSREntryModal = ({
       errs.report_date = "Future dates not allowed";
       missingFields.push("Report Date (future dates not allowed)");
     }
-    if (!formData.work_done || !formData.work_done.trim()) {
-      errs.work_done = "Required";
-      missingFields.push("Work Done");
+    const workDoneErr = getDsrWorkDoneError(formData.work_done);
+    if (workDoneErr) {
+      errs.work_done = workDoneErr;
+      missingFields.push("Work Done (min 10 characters)");
+    }
+
+    const planErr = getTomorrowPlanValidationError(formData.tomorrow_plans);
+    if (planErr) {
+      errs.tomorrow_plans = planErr;
+      missingFields.push(planErr);
     }
 
     setErrors(errs);
     if (missingFields.length > 0) {
-      setFormNotification({ type: 'error', message: `Mandatory fields required: ${missingFields.join(', ')}`, fields: missingFields });
+      setFormNotification({
+        type: 'error',
+        message: planErr && missingFields.length === 1 ? planErr : `Please fix required fields: ${missingFields.join(', ')}`,
+        fields: missingFields,
+      });
     }
     return Object.keys(errs).length === 0;
   };
@@ -544,9 +560,42 @@ const NewDSREntryModal = ({
           </div>
           <div className="space-y-4">
             <div>
-              <label className={labelClasses}>Work Done <span className="text-rose-500 font-extrabold">*</span></label>
-              <textarea name="work_done" value={formData.work_done} onChange={handleChange} placeholder="Describe work completed today..." rows={3} className={`${inputClasses(errors.work_done)} resize-none`} />
-              {errors.work_done && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
+              <div className="flex items-center justify-between mb-1.5 ml-1">
+                <label className="block text-sm font-bold text-slate-900">
+                  Work Done <span className="text-rose-500 font-extrabold">*</span>
+                </label>
+                <span
+                  className={`text-xs font-bold tabular-nums ${
+                    (formData.work_done || "").trim().length >= MIN_DSR_WORK_DONE_CHARS
+                      ? "text-emerald-600"
+                      : "text-rose-600"
+                  }`}
+                >
+                  {(formData.work_done || "").trim().length}/{MIN_DSR_WORK_DONE_CHARS}
+                </span>
+              </div>
+              <textarea
+                name="work_done"
+                value={formData.work_done}
+                onChange={handleChange}
+                minLength={MIN_DSR_WORK_DONE_CHARS}
+                placeholder="Describe work completed today (minimum 10 characters)..."
+                rows={3}
+                className={`${inputClasses(
+                  errors.work_done ||
+                    ((formData.work_done || "").trim().length > 0 &&
+                    (formData.work_done || "").trim().length < MIN_DSR_WORK_DONE_CHARS
+                      ? "min-length"
+                      : undefined)
+                )} resize-none`}
+              />
+              {(errors.work_done ||
+                ((formData.work_done || "").trim().length > 0 &&
+                  (formData.work_done || "").trim().length < MIN_DSR_WORK_DONE_CHARS)) && (
+                <p className="text-[11px] font-bold text-rose-600 mt-1 ml-0.5">
+                  {errors.work_done || `Work Done must be at least ${MIN_DSR_WORK_DONE_CHARS} characters.`}
+                </p>
+              )}
             </div>
             <div>
               <label className={labelClasses}>Work Planned</label>

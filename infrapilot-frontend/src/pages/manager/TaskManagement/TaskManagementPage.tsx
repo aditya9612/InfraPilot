@@ -2644,9 +2644,9 @@ const TaskManagementPage = () => {
                         <button
                             form="edit-task-form"
                             type="submit"
-                            className="px-8 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all flex items-center gap-2 active:scale-95"
+                            className="px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 active:scale-95"
                         >
-                            Update Task
+                            Save Changes
                         </button>
                     </>
                 }

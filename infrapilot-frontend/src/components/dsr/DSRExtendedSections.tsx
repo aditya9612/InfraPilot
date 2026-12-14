@@ -7,6 +7,31 @@ import { workProgressService } from "../../services/workProgressService";
 import { checklistService } from "../../services/checklistService";
 import { userService } from "../../services/userService";
 import toast from "react-hot-toast";
+import { parseNonNegativeInput } from "../../utils/numberInput";
+
+export const MIN_DSR_WORK_DONE_CHARS = 10;
+
+export function getDsrWorkDoneError(value?: string | null): string | null {
+  const trimmed = (value || "").trim();
+  if (!trimmed) return `Work Done is required (minimum ${MIN_DSR_WORK_DONE_CHARS} characters).`;
+  if (trimmed.length < MIN_DSR_WORK_DONE_CHARS) {
+    return `Work Done must be at least ${MIN_DSR_WORK_DONE_CHARS} characters.`;
+  }
+  return null;
+}
+
+export function getTomorrowPlanValidationError(plans?: TomorrowPlanEntry[]): string | null {
+  if (!Array.isArray(plans)) return null;
+  for (const row of plans) {
+    if (row?.target_quantity !== "" && row?.target_quantity !== undefined && row?.target_quantity !== null) {
+      const qty = Number(row.target_quantity);
+      if (!Number.isFinite(qty) || qty < 0) {
+        return "Target quantity cannot be negative.";
+      }
+    }
+  }
+  return null;
+}
 
 export const STANDARD_SAFETY_CHECKS: SafetyChecklistEntry[] = [
   { item: "PPE Compliance (Helmet, Vest, Safety Shoes, Gloves)", status: true, remarks: "", source: "Standard Safety" },
@@ -233,14 +258,17 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
               type="text"
               disabled={readOnly}
               value={values.working_hours ?? ""}
+              onKeyDown={(e) => {
+                if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+              }}
               onChange={(e) => {
                 const v = e.target.value;
                 if (v === "") {
                   onScalarChange("working_hours", "");
                 } else if (/^\d+(\.\d+)?$/.test(v.trim())) {
-                  onScalarChange("working_hours", Number(v));
+                  onScalarChange("working_hours", Math.max(0, Number(v)));
                 } else {
-                  onScalarChange("working_hours", v);
+                  onScalarChange("working_hours", v.replace(/-/g, ""));
                 }
               }}
               placeholder="e.g. 8 or 8.5"
@@ -477,12 +505,17 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   <label className={childLabelClasses}>Target Qty</label>
                   <input
                     type="number"
+                    min="0"
                     step="any"
                     disabled={readOnly}
                     value={row.target_quantity ?? ""}
+                    onKeyDown={(e) => {
+                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                    }}
                     onChange={(e) => {
                       const next = [...tomorrowPlans];
-                      next[idx] = { ...row, target_quantity: e.target.value === "" ? "" : Number(e.target.value) };
+                      const parsed = parseNonNegativeInput(e);
+                      next[idx] = { ...row, target_quantity: parsed === "" ? "" : Math.max(0, Number(parsed)) };
                       onTomorrowPlansChange(next);
                     }}
                     placeholder="0"
@@ -626,9 +659,13 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     min={0}
                     disabled={readOnly}
                     value={row.required_count ?? 0}
+                    onKeyDown={(e) => {
+                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                    }}
                     onChange={(e) => {
                       const next = [...labourPlans];
-                      next[idx] = { ...row, required_count: Number(e.target.value) || 0 };
+                      const parsed = parseNonNegativeInput(e);
+                      next[idx] = { ...row, required_count: parsed === "" ? 0 : Math.max(0, Number(parsed)) };
                       onLabourPlansChange(next);
                     }}
                     className={inputClasses}
@@ -641,9 +678,13 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     min={0}
                     disabled={readOnly}
                     value={row.present_count ?? ""}
+                    onKeyDown={(e) => {
+                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                    }}
                     onChange={(e) => {
                       const next = [...labourPlans];
-                      next[idx] = { ...row, present_count: e.target.value === "" ? undefined : Number(e.target.value) };
+                      const parsed = parseNonNegativeInput(e);
+                      next[idx] = { ...row, present_count: parsed === "" ? undefined : Math.max(0, Number(parsed)) };
                       onLabourPlansChange(next);
                     }}
                     className={inputClasses}

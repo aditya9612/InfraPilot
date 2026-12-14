@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import PageTransition from "../../../components/common/PageTransition";
 import Navbar from "../../../components/common/Navbar";
 import ConfirmModal from "../../../components/common/ConfirmModal";
@@ -62,11 +63,26 @@ const Pagination = ({
 );
 
 const MachineryPage = () => {
+    const [searchParams] = useSearchParams();
     // ─── Project State ──────────────────────────────────────────────
     const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
 
     // ─── Main States ──────────────────────────────────────────────────
-    const [activeTab, setActiveTab] = useState(TABS[0]);
+    const initialTab = (() => {
+        const qTab = searchParams.get("tab")?.trim().toLowerCase();
+        return TABS.find((t) => t.toLowerCase() === qTab) || TABS[0];
+    })();
+    const [activeTab, setActiveTab] = useState(initialTab);
+
+    useEffect(() => {
+        const qTab = searchParams.get("tab")?.trim().toLowerCase();
+        if (qTab) {
+            const matched = TABS.find((t) => t.toLowerCase() === qTab);
+            if (matched) setActiveTab(matched);
+        }
+        const qSearch = searchParams.get("search");
+        if (qSearch) setSearchTerm(qSearch);
+    }, [searchParams]);
     const [isLoading, setIsLoading] = useState(false);
 
     // ─── Data States ──────────────────────────────────────────────────
