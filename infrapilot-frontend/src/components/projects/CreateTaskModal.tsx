@@ -604,14 +604,14 @@ const CreateTaskModal = ({
                     <label className={labelClasses}>Start Date</label>
                     <input
                       type="date" name="start_date" value={formData.start_date} onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
+                      className="w-37 px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
                     />
                   </div>
                   <div>
                     <label className={labelClasses}>End Date</label>
                     <input
                       type="date" name="end_date" value={formData.end_date} onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
+                      className="w-36 px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all font-medium"
                     />
                   </div>
                 </div>
