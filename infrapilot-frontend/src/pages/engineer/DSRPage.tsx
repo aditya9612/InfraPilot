@@ -574,11 +574,13 @@ const DSRPage = () => {
                     <div className="flex flex-wrap items-center gap-2">
                         <button
                             onClick={fetchDsr}
-                            className="p-2.5 text-slate-400 hover:text-primary hover:bg-white rounded-xl transition-all border border-slate-100 bg-white/50 shadow-sm active:scale-95"
+                            className="flex items-center gap-2 p-2.5 text-slate-400 hover:text-primary hover:bg-white rounded-xl transition-all border border-slate-100 bg-white/50 shadow-sm active:scale-95"
                             title="Sync Data"
                         >
                             <RotateCcw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
+                            <span className="text-sm font-bold">Refresh</span>
                         </button>
+
                         <button
                             onClick={() => setIsPdfExportModalOpen(true)}
                             className="flex items-center gap-2 px-4 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-sm font-bold shadow-sm hover:bg-rose-100 transition-all active:scale-95"
@@ -836,6 +838,7 @@ const DSRPage = () => {
                                         <thead>
                                             <tr className="bg-slate-100/90 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-y border-slate-200 font-inter">
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Report Details</th>
+                                                <th className="px-6 py-4 whitespace-nowrap font-inter">DSR ID</th>
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Work Summary</th>
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Location</th>
                                                 <th className="px-6 py-4 whitespace-nowrap font-inter">Personnel</th>
@@ -847,17 +850,22 @@ const DSRPage = () => {
                                         </thead>
                                         <tbody className="divide-y divide-slate-50 font-inter">
                                             {paginatedList.length > 0 ? (
-                                                paginatedList.map((dsr) => (
-                                                    <tr key={dsr.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
+                                                paginatedList.map((dsr) => {
+                                                    return <tr key={dsr.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                                                         <td className="px-6 py-4">
                                                             <div className="flex flex-col font-inter">
                                                                 <span className="text-sm font-bold text-slate-800 font-inter">{dsr.report_date}</span>
-                                                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-inter">{dsr.report_type || "Daily Ledger"}</span>
+                                                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-inter">{dsr.report_type}</span>
                                                                 {dsr.task_id && (
                                                                     <span className="text-[10px] text-primary font-bold mt-0.5 truncate max-w-[160px] font-inter">
                                                                         📌 {tasksMap[Number(dsr.task_id)] || "Task unavailable"}
                                                                     </span>
                                                                 )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <div className="flex flex-col font-inter">
+                                                                <span className="text-[11px] font-bold text-slate-700 font-inter">{dsr.business_id || "—"}</span>
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-4">
@@ -894,7 +902,7 @@ const DSRPage = () => {
                                                         <td className="px-6 py-4">
                                                             {dsr.checked_by_name ? (
                                                                 <div className="flex flex-col items-start gap-0.5 font-inter">
-                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 whitespace-nowrap" title={dsr.checked_remarks || undefined}>
+                                                                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${dsr.checked_by_name === "Admin" ? "bg-green-100 text-green-700 " : " bg-indigo-50 text-indigo-700 border border-indigo-100 "} inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap`} title={dsr.checked_remarks || undefined}>
                                                                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                                                                         {dsr.checked_by_name}
                                                                     </span>
@@ -1075,8 +1083,8 @@ const DSRPage = () => {
                                                                 })()}
                                                             </div>
                                                         </td>
-                                                    </tr>
-                                                ))
+                                                    </tr>;
+                                                })
                                             ) : (
                                                 <tr>
                                                     <td colSpan={8} className="px-6 py-20 text-center text-slate-400 font-inter">
