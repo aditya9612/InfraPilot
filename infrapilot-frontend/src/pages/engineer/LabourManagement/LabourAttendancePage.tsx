@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import labourService from '../../../services/labourService';
+import labourService, { isInactiveLabour, formatAttendanceBooleanStatus } from '../../../services/labourService';
 import { userService } from '../../../services/userService';
 import SelfCheckInModal from './components/SelfCheckInModal';
 import BulkCheckInModal from '../../../components/attendance/BulkCheckInModal';
@@ -285,6 +285,16 @@ const LabourAttendancePage: React.FC = () => {
             const attendances = data.items || (data as any).data || [];
             const metaTotal = (data as any)?.meta?.total ?? (data as any)?.total;
 
+            const inactiveLabourIds = new Set<number>();
+            const inactiveUserIds = new Set<number>();
+            allLabourers.forEach((lab: any) => {
+                if (isInactiveLabour(lab)) {
+                    if (lab.id != null) inactiveLabourIds.add(Number(lab.id));
+                    if (lab.labour_id != null) inactiveLabourIds.add(Number(lab.labour_id));
+                    if (lab.user_id != null) inactiveUserIds.add(Number(lab.user_id));
+                }
+            });
+
             // 3. Map Labourers to Attendances
             const enrichedAttendances = allLabourers.map((lab: any) => {
                 const att = attendances.find((a: any) => Number(a.labour_id) === Number(lab.id));
@@ -295,6 +305,8 @@ const LabourAttendancePage: React.FC = () => {
                     return {
                         ...lab,
                         ...att,
+                        labour_status: lab.status,
+                        labour_is_active: lab.is_active,
                         labour_name: lab.labour_name || att.labour_name,
                         contractor_name: resolvedContractorName
                     };
@@ -302,6 +314,8 @@ const LabourAttendancePage: React.FC = () => {
                     return {
                         ...lab,
                         labour_id: lab.id,
+                        labour_status: lab.status,
+                        labour_is_active: lab.is_active,
                         attendance_date: fromDate || today,
                         status: 'absent',
                         in_time: null,
@@ -335,8 +349,13 @@ const LabourAttendancePage: React.FC = () => {
                             resolvedName = matchedUser.full_name || matchedUser.name || matchedUser.username || "Unknown Worker";
                         }
                     }
+                    const isAttInactive =
+                        isInactiveLabour(att) ||
+                        (att.labour_id != null && inactiveLabourIds.has(Number(att.labour_id))) ||
+                        (att.user_id != null && inactiveUserIds.has(Number(att.user_id)));
                     enrichedAttendances.push({
                         ...att,
+                        labour_status: isAttInactive ? "Inactive" : (att.labour_status || "Active"),
                         labour_name: resolvedName
                     });
                 }
@@ -560,11 +579,11 @@ const LabourAttendancePage: React.FC = () => {
 
     const paginatedLabourAttendances = filteredLabourAttendances.slice(attPage * ATT_PAGE_SIZE, (attPage + 1) * ATT_PAGE_SIZE);
 
-    const selectedLabours = filteredLabourAttendances.filter(lab => selectedLabourIds.includes(lab.labour_id || lab.id));
+    const selectedLabours = filteredLabourAttendances.filter(lab => !isInactiveLabour(lab) && selectedLabourIds.includes(lab.labour_id || lab.id));
     const allCheckedOut = selectedLabours.length > 0 && selectedLabours.every(lab => lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--");
     const hasUncheckedIn = selectedLabours.length > 0 && selectedLabours.some(lab => !lab.in_time || lab.in_time === "--:--");
-    const isCheckInEnabled = selectedLabourIds.length > 0 && (hasUncheckedIn || allCheckedOut);
-    const isCheckOutEnabled = selectedLabourIds.length > 0 && !hasUncheckedIn && !allCheckedOut;
+    const isCheckInEnabled = selectedLabours.length > 0 && (hasUncheckedIn || allCheckedOut);
+    const isCheckOutEnabled = selectedLabours.length > 0 && !hasUncheckedIn && !allCheckedOut;
 
     return (
         <>
@@ -584,23 +603,32 @@ const LabourAttendancePage: React.FC = () => {
                         <button
                             disabled={!isCheckInEnabled}
                             onClick={() => {
-                                setCheckInUserIds(selectedLabourIds);
+                                const activeIds = selectedLabours.map(l => l.labour_id || l.id);
+                                if (activeIds.length === 0) {
+                                    toast.error("Attendance marking is restricted for inactive labour.");
+                                    return;
+                                }
+                                setCheckInUserIds(activeIds);
                                 setIsBulkCheckInOpen(true);
                             }}
                             className={`flex items-center justify-center gap-2 px-6 py-2 rounded-xl text-sm font-bold shadow-sm transition-all active:scale-95 font-inter w-fit ${isCheckInEnabled ? 'bg-primary text-white hover:bg-primary/90' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'}`}
                         >
                             <LogIn className="w-4 h-4" />
-                            Bulk Checkin {selectedLabourIds.length > 0 && `(${selectedLabourIds.length})`}
+                            Bulk Checkin {selectedLabours.length > 0 && `(${selectedLabours.length})`}
                         </button>
                         <button
                             disabled={!isCheckOutEnabled}
                             onClick={() => {
+                                if (selectedLabours.length === 0) {
+                                    toast.error("Attendance marking is restricted for inactive labour.");
+                                    return;
+                                }
                                 setIsBulkCheckOutOpen(true);
                             }}
                             className={`flex items-center justify-center gap-2 px-6 py-2 rounded-xl text-sm font-bold shadow-sm transition-all active:scale-95 font-inter w-fit ${isCheckOutEnabled ? 'bg-rose-500 text-white hover:bg-rose-600' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'}`}
                         >
                             <LogOut className="w-4 h-4" />
-                            Bulk Checkout {selectedLabourIds.length > 0 && `(${selectedLabourIds.length})`}
+                            Bulk Checkout {selectedLabours.length > 0 && `(${selectedLabours.length})`}
                         </button>
                         <button
                             onClick={() => setIsBulkImportModalOpen(true)}
@@ -716,13 +744,13 @@ const LabourAttendancePage: React.FC = () => {
                                             className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer"
                                             checked={
                                                 (() => {
-                                                    const available = filteredLabourAttendances.filter((lab: any) => !(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--"));
-                                                    return available.length > 0 && selectedLabourIds.length === available.length;
+                                                    const available = filteredLabourAttendances.filter((lab: any) => !isInactiveLabour(lab) && !(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--"));
+                                                    return available.length > 0 && selectedLabours.length === available.length;
                                                 })()
                                             }
                                             onChange={e => {
                                                 if (e.target.checked) {
-                                                    const available = filteredLabourAttendances.filter((lab: any) => !(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--"));
+                                                    const available = filteredLabourAttendances.filter((lab: any) => !isInactiveLabour(lab) && !(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--"));
                                                     setSelectedLabourIds(available.map((lab: any) => lab.labour_id || lab.id));
                                                 } else {
                                                     setSelectedLabourIds([]);
@@ -751,18 +779,28 @@ const LabourAttendancePage: React.FC = () => {
                                         </td>
                                     </tr>
                                 ) : (
-                                    paginatedLabourAttendances.map((lab, index) => (
-                                        <tr key={index} className={`hover:bg-slate-50/50 transition-colors ${selectedLabourIds.includes(lab.id || lab.labour_id) ? 'bg-primary/5' : ''}`}>
+                                    paginatedLabourAttendances.map((lab, index) => {
+                                        const isLabInactive = isInactiveLabour(lab);
+                                        const rowSelectId = lab.labour_id || lab.id;
+                                        return (
+                                        <tr key={index} className={`hover:bg-slate-50/50 transition-colors ${isLabInactive ? 'bg-slate-50/70 opacity-75' : selectedLabourIds.includes(rowSelectId) ? 'bg-primary/5' : ''}`}>
                                             <td className="px-6 py-4 w-12">
-                                                {!(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--") && (
+                                                {isLabInactive ? (
+                                                    <input
+                                                        type="checkbox"
+                                                        disabled
+                                                        checked={false}
+                                                        title="Attendance marking restricted for inactive labour"
+                                                        className="w-4 h-4 rounded border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed opacity-50"
+                                                    />
+                                                ) : !(lab.in_time && lab.in_time !== "--:--" && lab.out_time && lab.out_time !== "--:--") && (
                                                     <input
                                                         type="checkbox"
                                                         className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer"
-                                                        checked={selectedLabourIds.includes(lab.labour_id || lab.id)}
+                                                        checked={selectedLabourIds.includes(rowSelectId)}
                                                         onChange={() => {
-                                                            const id = lab.labour_id || lab.id;
                                                             setSelectedLabourIds(prev =>
-                                                                prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+                                                                prev.includes(rowSelectId) ? prev.filter(item => item !== rowSelectId) : [...prev, rowSelectId]
                                                             );
                                                         }}
                                                     />
@@ -775,6 +813,11 @@ const LabourAttendancePage: React.FC = () => {
                                                         {lab.labour_name ? lab.labour_name.charAt(0).toUpperCase() : 'U'}
                                                     </div>
                                                     <span className="text-xs font-bold text-slate-800 truncate max-w-[150px]" title={lab.labour_name}>{lab.labour_name || "Unknown"}</span>
+                                                    {isLabInactive && (
+                                                        <span className="px-2 py-0.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-full text-[9px] font-bold uppercase tracking-wider shrink-0">
+                                                            Inactive
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4"><span className="text-xs font-bold text-slate-800">{lab.contractor_name || "-"}</span></td>
@@ -894,7 +937,8 @@ const LabourAttendancePage: React.FC = () => {
                                                 </div>
                                             </td>
                                         </tr>
-                                    )))}
+                                        );
+                                    }))}
                             </tbody>
                         </table>
                     </div>
@@ -908,7 +952,7 @@ const LabourAttendancePage: React.FC = () => {
                 </div>
             </PageTransition>
 
-            {isLabourCheckInFormOpen && selectedLabour && (
+            {isLabourCheckInFormOpen && selectedLabour && !isInactiveLabour(selectedLabour) && (
                 <SelfCheckInModal
                     isOpen={isLabourCheckInFormOpen}
                     onClose={() => {
@@ -934,7 +978,7 @@ const LabourAttendancePage: React.FC = () => {
                 }}
                 initialSelectedUserIds={checkInUserIds}
                 initialProjectId={getActiveProjectId()}
-                alreadyCheckedInIds={labourAttendances.filter(l => l.in_time && l.in_time !== "--:--").map(l => l.labour_id || l.id)}
+                alreadyCheckedInIds={labourAttendances.filter(l => isInactiveLabour(l) || (l.in_time && l.in_time !== "--:--")).map(l => l.labour_id || l.id)}
             />
 
             <BulkCheckOutModal
@@ -944,13 +988,13 @@ const LabourAttendancePage: React.FC = () => {
                     fetchLabourAttendances();
                     setSelectedLabourIds([]);
                 }}
-                initialSelectedUserIds={selectedLabourIds}
+                initialSelectedUserIds={selectedLabours.map(l => l.labour_id || l.id)}
                 initialProjectId={getActiveProjectId()}
-                eligibleForCheckOutIds={labourAttendances.filter(l => l.in_time && l.in_time !== "--:--" && (!l.out_time || l.out_time === "--:--")).map(l => l.labour_id || l.id)}
+                eligibleForCheckOutIds={labourAttendances.filter(l => !isInactiveLabour(l) && l.in_time && l.in_time !== "--:--" && (!l.out_time || l.out_time === "--:--")).map(l => l.labour_id || l.id)}
                 selectedLaboursContext={filteredLabourAttendances}
             />
 
-            {isLabourCheckOutFormOpen && selectedLabour && (
+            {isLabourCheckOutFormOpen && selectedLabour && !isInactiveLabour(selectedLabour) && (
                 <SelfCheckOutModal
                     isOpen={isLabourCheckOutFormOpen}
                     onClose={() => {
@@ -1015,23 +1059,51 @@ const LabourAttendancePage: React.FC = () => {
                             </div>
                         </div>
 
-                        {/* Details Grid - exact API response structure */}
+                        {/* Details Grid */}
                         <div className="px-6 py-5 grid grid-cols-2 gap-x-6 gap-y-4 border-b border-slate-100">
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">checked_in</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.checked_in ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">checked_out</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.checked_out ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">running_hours</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.running_hours ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.date ?? '-'}</p></div>
-                            <div className="col-span-2 mt-2 mb-1"><h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200 pb-1">Attendance Details</h4></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">user_name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.labour_name || "Unknown Worker"}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">project_name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.project_name || "-"}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">attendance_date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.attendance_date ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">status</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.status ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">in_time</p><p className="text-xs font-bold text-slate-800">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.in_time ?? selectedLabour.in_time)}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">out_time</p><p className="text-xs font-bold text-slate-800">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.out_time ?? selectedLabour.out_time)}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">working_hours</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.working_hours ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">overtime_hours</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.overtime_hours ?? '-'}</p></div>
                             <div>
-                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">check_in_image</p>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Checked In</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.checked_in, "Checked In", "Not Checked In")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Checked Out</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.checked_out, "Checked Out", "Not Checked Out")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Running Hours</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.running_hours != null ? `${selectedLabour.rawAttendance.running_hours} hrs` : '-'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p>
+                                <p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.date ?? selectedLabour.attendance_date ?? '-'}</p>
+                            </div>
+                            <div className="col-span-2 mt-2 mb-1"><h4 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-1">Attendance Details</h4></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Worker Name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.labour_name || "Unknown Worker"}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Project Name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.project_name || "-"}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Attendance Date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.attendance_date ?? selectedLabour.attendance_date ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.status ?? selectedLabour.status ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Time</p><p className="text-xs font-bold text-slate-800">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.in_time ?? selectedLabour.in_time)}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Time</p><p className="text-xs font-bold text-slate-800">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.out_time ?? selectedLabour.out_time)}</p></div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Working Hours</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.working_hours != null ? `${selectedLabour.rawAttendance.attendance.working_hours} hrs` : '-'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Overtime Hours</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.overtime_hours != null ? `${selectedLabour.rawAttendance.attendance.overtime_hours} hrs` : '-'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Image</p>
                                 {selectedLabour.rawAttendance?.attendance?.check_in_image ? (
                                     <img src={selectedLabour.rawAttendance.attendance.check_in_image} alt="Check In" className="w-16 h-16 object-cover rounded-lg border border-slate-200 shadow-sm" />
                                 ) : (
@@ -1039,24 +1111,54 @@ const LabourAttendancePage: React.FC = () => {
                                 )}
                             </div>
                             <div>
-                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">check_out_image</p>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Image</p>
                                 {selectedLabour.rawAttendance?.attendance?.check_out_image ? (
                                     <img src={selectedLabour.rawAttendance.attendance.check_out_image} alt="Check Out" className="w-16 h-16 object-cover rounded-lg border border-slate-200 shadow-sm" />
                                 ) : (
                                     <p className="text-xs font-bold text-slate-800">-</p>
                                 )}
                             </div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">check_in_address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_in_address ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">check_out_address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_out_address ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">task_description</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.task_description ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">remarks</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.remarks ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">work_location_type</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.work_location_type ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_approved</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_approved ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_outside_geofence</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_outside_geofence ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_late</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_late ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">late_minutes</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.late_minutes ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_early_departure</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_early_departure ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">early_minutes</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.early_minutes ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_in_address ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_out_address ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Task Description</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.task_description ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Remarks</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.remarks ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Work Location Type</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.work_location_type ?? '-'}</p></div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Approval Status</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_approved, "Approved", "Pending")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Geofence Status</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_outside_geofence, "Outside Geofence", "Inside Geofence")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Punctuality Status</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_late, "Late", "On Time")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Late Minutes</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.late_minutes != null ? `${selectedLabour.rawAttendance.attendance.late_minutes} min` : '-'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Early Departure</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_early_departure, "Early Departure", "No")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Early Minutes</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.early_minutes != null ? `${selectedLabour.rawAttendance.attendance.early_minutes} min` : '-'}
+                                </p>
+                            </div>
                         </div>
 
                         {/* Footer Button */}

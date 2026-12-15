@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Modal from '../common/Modal';
 import { projectService } from '../../services/projectService';
-import { labourService } from '../../services/labourService';
+import { labourService, isInactiveLabour } from '../../services/labourService';
 import toast from 'react-hot-toast';
 
 interface Props {
@@ -64,16 +64,42 @@ const BulkCheckOutModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initia
                 }));
             }).catch(() => []);
 
-            Promise.all([fetchAttendance, fetchMembers]).then(([attendances, members]) => {
-                // Merge: attendance records take priority; fill gaps with members
+            const fetchLabours = labourService.getLabours(projectId, { limit: 100 }).then((res: any) => {
+                if (Array.isArray(res)) return res;
+                if (res && Array.isArray(res.items)) return res.items;
+                if (res && Array.isArray(res.data)) return res.data;
+                return [];
+            }).catch(() => []);
+
+            Promise.all([fetchAttendance, fetchMembers, fetchLabours]).then(([attendances, members, labours]) => {
+                const inactiveIds = new Set<number>();
+                const inactiveUserIds = new Set<number>();
+                [...(labours || []), ...(selectedLaboursContext || [])].forEach((l: any) => {
+                    if (isInactiveLabour(l)) {
+                        if (l.id != null) inactiveIds.add(Number(l.id));
+                        if (l.labour_id != null) inactiveIds.add(Number(l.labour_id));
+                        if (l.user_id != null) inactiveUserIds.add(Number(l.user_id));
+                    }
+                });
+
+                const isInactiveRecord = (rec: any) => {
+                    if (isInactiveLabour(rec)) return true;
+                    const lId = Number(rec.labour_id || 0);
+                    const uId = Number(rec.user_id || 0);
+                    return (lId > 0 && inactiveIds.has(lId)) || (uId > 0 && (inactiveUserIds.has(uId) || inactiveIds.has(uId)));
+                };
+
+                // Merge: attendance records take priority; fill gaps with members (exclude inactive labours)
                 const seen = new Set<number>();
                 const merged: any[] = [];
                 attendances.forEach((a: any) => {
+                    if (isInactiveRecord(a)) return;
                     const uid = Number(a.user_id || a.labour_id);
                     if (uid) seen.add(uid);
                     merged.push(a);
                 });
                 members.forEach((m: any) => {
+                    if (isInactiveRecord(m)) return;
                     const uid = Number(m.labour_id || m.user_id);
                     if (uid && !seen.has(uid)) {
                         seen.add(uid);
@@ -88,9 +114,10 @@ const BulkCheckOutModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initia
 
                 setUsers(usersToShow);
 
-                // Map initialSelectedUserIds to attendance_ids (only those with a real attendance id)
+                // Map initialSelectedUserIds to attendance_ids (only active & eligible with real attendance id)
                 const validSelection = attendances
                     .filter((att: any) => {
+                        if (isInactiveRecord(att)) return false;
                         const targetId = Number(att.user_id || att.labour_id);
                         return initialSelectedUserIds.map(Number).includes(targetId) && eligibleForCheckOutIds.map(Number).includes(targetId);
                     })

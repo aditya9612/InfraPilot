@@ -7,6 +7,7 @@ interface Option {
     label: string;
     badge?: string;
     searchKey?: string;
+    disabled?: boolean;
 }
 
 interface CustomSelectProps {
@@ -189,11 +190,13 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                         <div
                             key={o.id}
                             onClick={() => {
+                                if (o.disabled) return;
                                 onChange(o.id);
                                 setOpen(false);
                                 setSearchTerm("");
                             }}
-                            className={`px-3.5 py-2.5 min-h-[38px] text-xs font-medium cursor-pointer transition-colors flex items-center justify-between ${isSelected ? 'bg-primary/10 text-primary font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
+                            aria-disabled={o.disabled ? "true" : undefined}
+                            className={`px-3.5 py-2.5 min-h-[38px] text-xs font-medium transition-colors flex items-center justify-between ${o.disabled ? 'opacity-50 cursor-not-allowed bg-slate-50 text-slate-400' : isSelected ? 'cursor-pointer bg-primary/10 text-primary font-bold' : 'cursor-pointer text-slate-700 hover:bg-slate-50'}`}
                         >
                             <div className="flex flex-col min-w-0">
                                 <span className="truncate">{o.label}</span>
@@ -353,8 +356,9 @@ export const CustomMultiSelect: React.FC<CustomMultiSelectProps> = ({
                             return (
                                 <div
                                     key={o.id}
-                                    onClick={() => toggleOption(o.id)}
-                                    className={`px-4 py-2.5 text-sm cursor-pointer transition-colors flex items-center justify-between ${isSelected ? 'bg-primary/5 text-primary' : 'text-slate-700 hover:bg-slate-50'}`}
+                                    onClick={() => { if (!o.disabled) toggleOption(o.id); }}
+                                    aria-disabled={o.disabled ? "true" : undefined}
+                                    className={`px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${o.disabled ? 'opacity-50 cursor-not-allowed bg-slate-50 text-slate-400' : isSelected ? 'cursor-pointer bg-primary/5 text-primary' : 'cursor-pointer text-slate-700 hover:bg-slate-50'}`}
                                 >
                                     <div className="flex flex-col">
                                         <span className={`truncate ${isSelected ? 'font-bold' : ''}`}>{o.label}</span>

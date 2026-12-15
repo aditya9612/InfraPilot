@@ -1026,6 +1026,9 @@ const DailyProgressEntryPage = () => {
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter">
                         {paginatedDelayActivities.length > 0 ? paginatedDelayActivities.map((e: any) => {
+                          const completedCount = e.completed_quantity ?? e.total_completed ?? 0;
+                          const plannedCount = e.planned_quantity ?? 0;
+                          const remainingCount = e.remaining_quantity ?? Math.max(0, Number(plannedCount) - Number(completedCount));
                           return (
                             <tr key={e.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700 whitespace-nowrap">{e.activity_name || "-"}</td>
@@ -1038,10 +1041,10 @@ const DailyProgressEntryPage = () => {
                                 <span className="text-sm font-bold text-primary">{e.completion_percentage || 0}%</span>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {e.total_completed || 0} / {e.planned_quantity || 0} <span className="text-xs text-slate-400">{e.unit || ""}</span>
+                                {completedCount} / {plannedCount} <span className="text-xs text-slate-400">{e.unit || ""}</span>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {e.remaining_quantity || 0} <span className="text-xs text-slate-400">{e.unit || ""}</span>
+                                {remainingCount} <span className="text-xs text-slate-400">{e.unit || ""}</span>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">{e.start_date || "-"}</td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">{e.end_date || "-"}</td>

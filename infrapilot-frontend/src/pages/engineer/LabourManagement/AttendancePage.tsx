@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import Pagination from '../../../components/common/Pagination';
 import toast from 'react-hot-toast';
-import labourService from '../../../services/labourService';
+import labourService, { formatAttendanceBooleanStatus } from '../../../services/labourService';
 import SelfCheckInModal from './components/SelfCheckInModal';
 import SelfCheckOutModal from './components/SelfCheckOutModal';
 import { useAuth } from '../../../context/AuthContext';
@@ -956,31 +956,86 @@ const AttendancePage: React.FC = () => {
 
                         {/* Details Grid */}
                         <div className="px-6 py-5 grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4 border-b border-slate-100">
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">checked_in</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.checked_in ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">checked_out</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.checked_out ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">running_hours</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.running_hours ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.date ?? '-'}</p></div>
-                            <div className="col-span-2 md:col-span-3 mt-2 mb-1"><h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200 pb-1">Attendance Details</h4></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">user_name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.name || "Unknown Worker"}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">project_name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.projectName || "-"}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">attendance_date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.attendance_date ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">status</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.status ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">in_time</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.in_time ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">out_time</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.out_time ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">working_hours</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.working_hours ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">overtime_hours</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.overtime_hours ?? '-'}</p></div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Checked In</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.checked_in, "Checked In", "Not Checked In")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Checked Out</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.checked_out, "Checked Out", "Not Checked Out")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Running Hours</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.running_hours != null ? `${selectedLabour.rawAttendance.running_hours} hrs` : '-'}
+                                </p>
+                            </div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.date ?? '-'}</p></div>
+                            <div className="col-span-2 md:col-span-3 mt-2 mb-1"><h4 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-1">Attendance Details</h4></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">User Name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.name || "Unknown Worker"}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Project Name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.projectName || "-"}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Attendance Date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.attendance_date ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.status ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Time</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.in_time ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Time</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.out_time ?? '-'}</p></div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Working Hours</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.working_hours != null ? `${selectedLabour.rawAttendance.attendance.working_hours} hrs` : '-'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Overtime Hours</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.overtime_hours != null ? `${selectedLabour.rawAttendance.attendance.overtime_hours} hrs` : '-'}
+                                </p>
+                            </div>
 
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">check_in_address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_in_address ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">check_out_address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_out_address ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">task_description</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.task_description ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">remarks</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.remarks ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">work_location_type</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.work_location_type ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_approved</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_approved ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_outside_geofence</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_outside_geofence ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_late</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_late ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">late_minutes</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.late_minutes ?? '-'}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">is_early_departure</p><p className="text-xs font-bold text-slate-800">{String(selectedLabour.rawAttendance?.attendance?.is_early_departure ?? '-')}</p></div>
-                            <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">early_minutes</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.early_minutes ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_in_address ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_out_address ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Task Description</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.task_description ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Remarks</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.remarks ?? '-'}</p></div>
+                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Work Location Type</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.work_location_type ?? '-'}</p></div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Approval Status</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_approved, "Approved", "Pending")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Geofence Status</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_outside_geofence, "Outside Geofence", "Inside Geofence")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Punctuality Status</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_late, "Late", "On Time")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Late Minutes</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.late_minutes != null ? `${selectedLabour.rawAttendance.attendance.late_minutes} min` : '-'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Early Departure</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_early_departure, "Early Departure", "No")}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Early Minutes</p>
+                                <p className="text-xs font-bold text-slate-800">
+                                    {selectedLabour.rawAttendance?.attendance?.early_minutes != null ? `${selectedLabour.rawAttendance.attendance.early_minutes} min` : '-'}
+                                </p>
+                            </div>
                         </div>
 
                         {/* Footer Button */}

@@ -11,7 +11,7 @@ import {
     LogIn, LogOut, Camera, MapPin, Eye, Filter, Calendar, Plus, Edit2,
     IndianRupee, Briefcase, UserPlus, Users
 } from "lucide-react";
-import { labourService } from "../../../services/labourService";
+import { labourService, LABOUR_FIELD_LIMITS, sanitizeLabourEmail } from "../../../services/labourService";
 import { paymentService } from "../../../services/paymentService";
 import { masterService } from "../../../services/masterService";
 import { projectService } from "../../../services/projectService";
@@ -32,7 +32,7 @@ const formatAadhaar = (value: string) => {
 
 const initialFormData = {
     aadhaar_number: "", labour_name: "", mobile_number: "", email: "",
-    pan_number: "", address: "", labour_type_id: 1, custom_daily_wage_rate: "",
+    pan_number: "", address: "", labour_type_id: "" as number | "", custom_daily_wage_rate: "",
     custom_ot_rate_per_hour: "", contractor_id: "" as string | number,
     status: "Active", notes: "", profile_image: "", profile_image_file: null as File | null,
 };
@@ -136,18 +136,29 @@ const LabourRegistryPage = () => {
     const [labourTypes, setLabourTypes] = useState<any[]>([]);
 
     useEffect(() => {
-        if (isFormModalOpen) {
-            masterService.getEntities("labour-types").then(setLabourTypes).catch(() => { });
+        masterService.getEntities("labour-types")
+            .then((res: any) => setLabourTypes(Array.isArray(res) ? res : (res?.items || res?.data || [])))
+            .catch(() => { });
+    }, []);
+
+    useEffect(() => {
+        if (isFormModalOpen && labourTypes.length === 0) {
+            masterService.getEntities("labour-types")
+                .then((res: any) => setLabourTypes(Array.isArray(res) ? res : (res?.items || res?.data || [])))
+                .catch(() => { });
         }
-    }, [isFormModalOpen]);
+    }, [isFormModalOpen, labourTypes.length]);
 
     const validate = () => {
         const newErrors: Record<string, string> = {};
         if (!formData.labour_name.trim()) newErrors.labour_name = "Labour name is required";
         else if (!/^[a-zA-Z\s]+$/.test(formData.labour_name)) newErrors.labour_name = "Name must contain only alphabets";
-        if (formData.mobile_number && formData.mobile_number.trim()) {
-            if (!/^[6-9]\d{9}$/.test(formData.mobile_number.trim())) newErrors.mobile_number = "Enter a valid 10-digit Indian mobile number";
-        }
+        else if (formData.labour_name.trim().length > LABOUR_FIELD_LIMITS.labour_name) newErrors.labour_name = `Labour name cannot exceed ${LABOUR_FIELD_LIMITS.labour_name} characters`;
+        if (!formData.mobile_number || !formData.mobile_number.trim()) newErrors.mobile_number = "Mobile number is required";
+        else if (!/^[6-9]\d{9}$/.test(formData.mobile_number.trim())) newErrors.mobile_number = "Enter a valid 10-digit Indian mobile number";
+        if (formData.email && formData.email.trim().length > LABOUR_FIELD_LIMITS.email) newErrors.email = `Email cannot exceed ${LABOUR_FIELD_LIMITS.email} characters`;
+        if (formData.address && formData.address.trim().length > LABOUR_FIELD_LIMITS.address) newErrors.address = `Address cannot exceed ${LABOUR_FIELD_LIMITS.address} characters`;
+        if (formData.notes && formData.notes.trim().length > LABOUR_FIELD_LIMITS.notes) newErrors.notes = `Notes cannot exceed ${LABOUR_FIELD_LIMITS.notes} characters`;
         if (!formData.labour_type_id) newErrors.labour_type_id = "Labour type is required";
         const aadhaarDigits = formData.aadhaar_number.replace(/-/g, "");
         if (formData.aadhaar_number.trim()) {
@@ -495,7 +506,7 @@ const LabourRegistryPage = () => {
 
     const handleEditClick = (labor: any) => {
         setFormMode("edit"); setEditId(labor.id);
-        setFormData({ aadhaar_number: labor.aadhaar_number || "", labour_name: labor.labour_name || "", mobile_number: labor.mobile_number || "", email: labor.email || "", pan_number: labor.pan_number || "", address: labor.address || "", labour_type_id: labor.labour_type_id || 1, custom_daily_wage_rate: labor.custom_daily_wage_rate || "", custom_ot_rate_per_hour: labor.custom_ot_rate_per_hour || "", contractor_id: labor.contractor_id || "", status: labor.status || "Active", notes: labor.notes || "", profile_image: labor.profile_image || "", profile_image_file: null });
+        setFormData({ aadhaar_number: labor.aadhaar_number || "", labour_name: labor.labour_name || "", mobile_number: labor.mobile_number || "", email: sanitizeLabourEmail(labor.email), pan_number: labor.pan_number || "", address: labor.address || "", labour_type_id: labor.labour_type_id || "", custom_daily_wage_rate: labor.custom_daily_wage_rate || "", custom_ot_rate_per_hour: labor.custom_ot_rate_per_hour || "", contractor_id: labor.contractor_id || "", status: labor.status || "Active", notes: labor.notes || "", profile_image: labor.profile_image || "", profile_image_file: null });
         setErrors({}); setIsFormModalOpen(true);
     };
 
@@ -505,28 +516,28 @@ const LabourRegistryPage = () => {
         setIsSubmitting(true);
         try {
             if (formMode === "edit" && editId) {
-                const payload = { aadhaar_number: formData.aadhaar_number ? formData.aadhaar_number.replace(/-/g, "") : null, labour_name: formData.labour_name, mobile_number: formData.mobile_number || undefined, email: formData.email || null, pan_number: formData.pan_number || null, address: formData.address || null, labour_type_id: Number(formData.labour_type_id), custom_daily_wage_rate: formData.custom_daily_wage_rate ? Number(formData.custom_daily_wage_rate) : undefined, custom_ot_rate_per_hour: formData.custom_ot_rate_per_hour ? Number(formData.custom_ot_rate_per_hour) : undefined, contractor_id: formData.contractor_id ? Number(formData.contractor_id) : undefined, status: formData.status, notes: formData.notes, profile_image: formData.profile_image_file || undefined };
+                const payload = { aadhaar_number: formData.aadhaar_number ? formData.aadhaar_number.replace(/-/g, "") : null, labour_name: formData.labour_name.trim(), mobile_number: formData.mobile_number || undefined, email: sanitizeLabourEmail(formData.email) || null, pan_number: formData.pan_number || null, address: formData.address?.trim() || null, labour_type_id: Number(formData.labour_type_id), custom_daily_wage_rate: formData.custom_daily_wage_rate ? Number(formData.custom_daily_wage_rate) : undefined, custom_ot_rate_per_hour: formData.custom_ot_rate_per_hour ? Number(formData.custom_ot_rate_per_hour) : undefined, contractor_id: formData.contractor_id ? Number(formData.contractor_id) : undefined, status: formData.status, notes: formData.notes?.trim() || null, profile_image: formData.profile_image_file || undefined };
                 const updated = await labourService.updateLabour(editId, payload as any);
                 setLaborers(prev => prev.map(l => l.id === editId ? { ...l, ...updated } : l));
                 toast.success("Worker updated successfully!");
             } else {
                 const cleanedMobile = formData.mobile_number ? formData.mobile_number.trim() : null;
-                const syntheticEmail = formData.email?.trim() || `labour.${Date.now()}.${Math.floor(1000 + Math.random() * 9000)}@infrapilot.in`;
+                const cleanedEmail = sanitizeLabourEmail(formData.email) || null;
 
                 const payload = {
                     project_id: null,
                     aadhaar_number: formData.aadhaar_number ? formData.aadhaar_number.replace(/-/g, "") : null,
-                    labour_name: formData.labour_name,
+                    labour_name: formData.labour_name.trim(),
                     mobile_number: cleanedMobile || undefined,
-                    email: syntheticEmail,
+                    email: cleanedEmail,
                     pan_number: formData.pan_number || null,
-                    address: formData.address || null,
+                    address: formData.address?.trim() || null,
                     labour_type_id: Number(formData.labour_type_id),
                     custom_daily_wage_rate: formData.custom_daily_wage_rate ? Number(formData.custom_daily_wage_rate) : null,
                     custom_ot_rate_per_hour: formData.custom_ot_rate_per_hour ? Number(formData.custom_ot_rate_per_hour) : null,
                     contractor_id: formData.contractor_id ? Number(formData.contractor_id) : null,
                     status: formData.status || "Active",
-                    notes: formData.notes || null,
+                    notes: formData.notes?.trim() || null,
                     profile_image: formData.profile_image_file || null
                 };
                 await labourService.createLabour(payload);
@@ -535,7 +546,17 @@ const LabourRegistryPage = () => {
             setIsFormModalOpen(false); setFormData(initialFormData); setErrors({});
             setTimeout(() => fetchLaborers(), 1000);
         } catch (err: any) {
-            toast.error(err?.response?.data?.detail || err.message || "Submission failed");
+            const detail = err?.response?.data?.detail;
+            const rawMsg = typeof detail === 'string' ? detail : err.message || "Submission failed";
+            const emailWasBlank = !formData.email || !formData.email.trim();
+            const lower = rawMsg.toLowerCase();
+            if (emailWasBlank && (lower.includes("already exists") || lower.includes("mobile"))) {
+                const msg = "User with this mobile number already exists.";
+                setErrors(prev => ({ ...prev, mobile_number: msg }));
+                toast.error(msg);
+            } else {
+                toast.error(rawMsg);
+            }
         } finally { setIsSubmitting(false); }
     };
 
@@ -589,13 +610,13 @@ const LabourRegistryPage = () => {
         if (projectId && String(projectId) !== "undefined") return `Project #${projectId}`;
         return "Global / All Projects";
     };
-    const inputCls = "w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all";
-    const labelCls = "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1";
+    const inputCls = "w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-normal text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all";
+    const labelCls = "block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 ml-1";
 
     // ─── Render helpers ───────────────────────────────────────────────────────
     const renderRegistry = () => (
         <table className="w-full text-left whitespace-nowrap">
-            <thead className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 sticky top-0 z-10">
+            <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
                 <tr>
                     <th className="px-6 py-4">Worker</th><th className="px-6 py-4">Skill Type</th>
                     <th className="px-6 py-4">Assigned Task</th><th className="px-6 py-4">Assigned Site Engg</th><th className="px-6 py-4 text-right">Daily Wage</th>
@@ -622,7 +643,7 @@ const LabourRegistryPage = () => {
                                 <td className="px-6 py-4">
                                     <div className="flex items-center gap-3">
                                         <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-400">{(labor.labour_name || "U").charAt(0)}</div>
-                                        <div className="flex flex-col"><span className="text-sm font-bold text-slate-800">{labor.labour_name}</span><span className="text-[10px] font-mono text-slate-400">{labor.worker_code}</span></div>
+                                        <div className="flex flex-col"><span className="text-sm font-bold text-slate-800">{labor.labour_name}</span></div>
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-xs font-bold text-slate-600">{labor.skill_category || labor.labour_type_name || labor.skill_type || "—"}</td>
@@ -652,19 +673,19 @@ const LabourRegistryPage = () => {
                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center shrink-0">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a4 4 0 00-5-4M9 20H4v-2a4 4 0 015-4m0 0a4 4 0 100-8 4 4 0 000 8zm8 0a4 4 0 100-8 4 4 0 000 8z" /></svg>
                     </div>
-                    <div><p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Total Labour</p><h3 className="text-xl font-black text-slate-800">{dashboardStats.total_labour}</h3></div>
+                    <div><p className="text-[10px] font-extrabold text-slate-800 uppercase tracking-wider mb-0.5">Total Labour</p><h3 className="text-xl font-black text-slate-800">{dashboardStats.total_labour}</h3></div>
                 </div>
                 <div className="bg-slate-50 rounded-xl p-4 flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     </div>
-                    <div><p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Present Today</p><h3 className="text-xl font-black text-slate-800">{dashboardStats.present}</h3></div>
+                    <div><p className="text-[10px] font-extrabold text-slate-800 uppercase tracking-wider mb-0.5">Present Today</p><h3 className="text-xl font-black text-slate-800">{dashboardStats.present}</h3></div>
                 </div>
             </div>
             {/* Attendance table */}
             <div className="overflow-x-auto">
                 <table className="w-full text-left whitespace-nowrap">
-                    <thead className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
+                    <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
                         <tr>
                             <th className="px-6 py-4">Date</th><th className="px-6 py-4">Labour Name</th>
                             <th className="px-6 py-4">Project Name</th>
@@ -793,7 +814,7 @@ const LabourRegistryPage = () => {
 
             <div className="overflow-x-auto font-inter">
                 <table className="w-full text-left min-w-[1200px]">
-                    <thead className="bg-slate-50/80 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
+                    <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
                         <tr>
                             <th className="px-6 py-4">Labour Name</th>
                             <th className="px-6 py-4">Skill Type</th>
@@ -861,7 +882,7 @@ const LabourRegistryPage = () => {
             <Navbar title="Personnel Registry" breadcrumb={["Manager", "Resources", "Personnel"]} />
             <PageTransition className="p-6 bg-slate-50 min-h-screen font-inter flex flex-col">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-                    <div><h1 className="text-2xl font-bold text-slate-800 tracking-tight">Site Engineer & Labour</h1><p className="text-slate-500 text-sm">Deployment oversight, attendance metrics, and payroll compliance auditing.</p></div>
+                    <div><h1 className="inline-block text-2xl font-extrabold text-slate-900 tracking-tight bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg mb-1">Site Engineer & Labour</h1><p className="text-slate-500 text-sm">Deployment oversight, attendance metrics, and payroll compliance auditing.</p></div>
                     <div className="flex flex-wrap items-center gap-3">
                         <ProjectSelector variant="page" />
                         {activeTab === "Registry" && (
@@ -977,7 +998,7 @@ const LabourRegistryPage = () => {
                         {activeTab === "Registry" && renderRegistry()}
                         {activeTab === "Site Engineers" && (
                             <table className="w-full text-left whitespace-nowrap">
-                                <thead className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 sticky top-0 z-10">
+                                <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
                                     <tr>
                                         <th className="px-6 py-4">Engineer Name</th>
                                         <th className="px-6 py-4">Email / Contact</th>
@@ -1160,23 +1181,115 @@ const LabourRegistryPage = () => {
 
             {/* Create / Edit Form Modal — exact Site Engineer fields */}
             <Modal isOpen={isFormModalOpen} onClose={() => setIsFormModalOpen(false)} title={formMode === "edit" ? "Edit Personnel" : "Register Labour"} maxWidth="max-w-2xl"
-                footer={<div className="flex justify-end gap-3"><button onClick={() => setIsFormModalOpen(false)} disabled={isSubmitting} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl">Cancel</button><button form="personnel-form" type="submit" disabled={isSubmitting} className="px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all">{isSubmitting ? "Saving..." : formMode === "edit" ? "Edit labour" : "Save labour"}</button></div>}>
+                footer={<div className="flex justify-end gap-3"><button onClick={() => setIsFormModalOpen(false)} disabled={isSubmitting} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl">Cancel</button><button form="personnel-form" type="submit" disabled={isSubmitting} className="px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all">{isSubmitting ? "Saving..." : formMode === "edit" ? "Save Changes" : "Save labour"}</button></div>}>
                 <form id="personnel-form" onSubmit={handleSubmit}>
-                    <div className="p-4 space-y-4 max-h-[70vh] overflow-y-auto">
+                    <div className="p-4 space-y-4">
+                        <div className="bg-blue-50/80 border-l-4 border-primary px-3.5 py-2 rounded-r-xl">
+                            <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
+                                {formMode === "edit" ? "Personnel Profile Details" : "Labour Registration Details"}
+                            </h3>
+                        </div>
                         <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
                             <p className={labelCls}>Project</p>
-                            <p className="text-sm font-bold text-slate-800">{getProjectName()}</p>
+                            <p className="text-sm font-normal text-slate-700">{getProjectName()}</p>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div><label className={labelCls}>Aadhaar Number</label><input value={formData.aadhaar_number} onChange={e => setFormData(p => ({ ...p, aadhaar_number: formatAadhaar(e.target.value) }))} className={`${inputCls} ${errors.aadhaar_number ? "border-rose-300" : ""}`} />{errors.aadhaar_number && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.aadhaar_number}</p>}</div>
-                            <div><label className={labelCls}>Labour Name <span className="text-rose-500">*</span></label><input value={formData.labour_name} onChange={e => setFormData(p => ({ ...p, labour_name: e.target.value.replace(/[^a-zA-Z\s]/g, "") }))} placeholder="Ramesh Shinde" className={`${inputCls} ${errors.labour_name ? "border-rose-300" : ""}`} />{errors.labour_name && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.labour_name}</p>}</div>
-                            <div><label className={labelCls}>Mobile Number <span className="text-xs font-normal text-slate-400 lowercase">(optional)</span></label><input type="tel" placeholder="e.g. 9876543210 (optional or shared)" value={formData.mobile_number} onChange={e => setFormData(p => ({ ...p, mobile_number: e.target.value.replace(/\D/g, "").slice(0, 10) }))} className={`${inputCls} ${errors.mobile_number ? "border-rose-300" : ""}`} />{errors.mobile_number && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.mobile_number}</p>}</div>
-                            <div><label className={labelCls}>Email</label><input type="email" value={formData.email} onChange={e => setFormData(p => ({ ...p, email: e.target.value }))} className={inputCls} /></div>
+                            <div>
+                                <div className="flex items-center justify-between mb-1.5 ml-1">
+                                    <label className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">Labour Name <span className="text-rose-500">*</span></label>
+                                    <span className={`text-[10px] font-bold ${formData.labour_name.length > LABOUR_FIELD_LIMITS.labour_name ? "text-rose-600" : "text-slate-400"}`}>
+                                        {formData.labour_name.length}/{LABOUR_FIELD_LIMITS.labour_name}
+                                    </span>
+                                </div>
+                                <input
+                                    value={formData.labour_name}
+                                    onChange={e => {
+                                        const cleaned = e.target.value.replace(/[^a-zA-Z\s]/g, "");
+                                        setFormData(p => ({ ...p, labour_name: cleaned }));
+                                        if (cleaned.trim().length > LABOUR_FIELD_LIMITS.labour_name) {
+                                            setErrors(prev => ({ ...prev, labour_name: `Labour name cannot exceed ${LABOUR_FIELD_LIMITS.labour_name} characters` }));
+                                        } else if (errors.labour_name) {
+                                            setErrors(prev => ({ ...prev, labour_name: "" }));
+                                        }
+                                    }}
+                                    placeholder="Ramesh Shinde"
+                                    className={`${inputCls} ${errors.labour_name ? "border-rose-300" : ""}`}
+                                />
+                                {errors.labour_name && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.labour_name}</p>}
+                            </div>
+                            <div>
+                                <label className={labelCls}>Mobile Number <span className="text-rose-500">*</span></label>
+                                <input
+                                    type="tel"
+                                    placeholder="e.g. 9876543210"
+                                    value={formData.mobile_number}
+                                    onChange={e => {
+                                        setFormData(p => ({ ...p, mobile_number: e.target.value.replace(/\D/g, "").slice(0, 10) }));
+                                        if (errors.mobile_number) setErrors(prev => ({ ...prev, mobile_number: "" }));
+                                    }}
+                                    className={`${inputCls} ${errors.mobile_number ? "border-rose-300" : ""}`}
+                                />
+                                {errors.mobile_number && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.mobile_number}</p>}
+                            </div>
+                            <div>
+                                <div className="flex items-center justify-between mb-1.5 ml-1">
+                                    <label className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">Email</label>
+                                    <span className={`text-[10px] font-bold ${formData.email.length > LABOUR_FIELD_LIMITS.email ? "text-rose-600" : "text-slate-400"}`}>
+                                        {formData.email.length}/{LABOUR_FIELD_LIMITS.email}
+                                    </span>
+                                </div>
+                                <input
+                                    type="email"
+                                    value={formData.email}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setFormData(p => ({ ...p, email: val }));
+                                        if (val.trim().length > LABOUR_FIELD_LIMITS.email) {
+                                            setErrors(prev => ({ ...prev, email: `Email cannot exceed ${LABOUR_FIELD_LIMITS.email} characters` }));
+                                        } else if (errors.email) {
+                                            setErrors(prev => ({ ...prev, email: "" }));
+                                        }
+                                    }}
+                                    className={`${inputCls} ${errors.email ? "border-rose-300" : ""}`}
+                                />
+                                {errors.email && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.email}</p>}
+                            </div>
                             <div><label className={labelCls}>PAN Number</label><input value={formData.pan_number} onChange={e => setFormData(p => ({ ...p, pan_number: e.target.value.toUpperCase().slice(0, 10) }))} className={inputCls} /></div>
-                            <div><label className={labelCls}>Address</label><input value={formData.address} onChange={e => setFormData(p => ({ ...p, address: e.target.value }))} placeholder="Pune, Maharashtra" className={inputCls} /></div>
+                            <div>
+                                <div className="flex items-center justify-between mb-1.5 ml-1">
+                                    <label className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">Address</label>
+                                    <span className={`text-[10px] font-bold ${formData.address.length > LABOUR_FIELD_LIMITS.address ? "text-rose-600" : "text-slate-400"}`}>
+                                        {formData.address.length}/{LABOUR_FIELD_LIMITS.address}
+                                    </span>
+                                </div>
+                                <input
+                                    value={formData.address}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setFormData(p => ({ ...p, address: val }));
+                                        if (val.trim().length > LABOUR_FIELD_LIMITS.address) {
+                                            setErrors(prev => ({ ...prev, address: `Address cannot exceed ${LABOUR_FIELD_LIMITS.address} characters` }));
+                                        } else if (errors.address) {
+                                            setErrors(prev => ({ ...prev, address: "" }));
+                                        }
+                                    }}
+                                    placeholder="Pune, Maharashtra"
+                                    className={`${inputCls} ${errors.address ? "border-rose-300" : ""}`}
+                                />
+                                {errors.address && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.address}</p>}
+                            </div>
                             <div><label className={labelCls}>Labour Type <span className="text-rose-500">*</span></label>
-                                <select value={formData.labour_type_id || ""} onChange={e => setFormData(p => ({ ...p, labour_type_id: Number(e.target.value) }))} className={`${inputCls} ${errors.labour_type_id ? "border-rose-300" : ""}`}>
-                                    <option value="" disabled>Select Labour Type</option>
+                                <select
+                                    value={formData.labour_type_id || ""}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setFormData(p => ({ ...p, labour_type_id: val ? Number(val) : "" }));
+                                        if (errors.labour_type_id) setErrors(prev => ({ ...prev, labour_type_id: "" }));
+                                    }}
+                                    className={`${inputCls} ${errors.labour_type_id ? "border-rose-300" : ""}`}
+                                >
+                                    <option value="">Select Labour Type</option>
                                     {labourTypes.map((t: any) => <option key={t.id} value={t.id}>{t.name || t.type_name || `Type ${t.id}`}</option>)}
                                 </select>
                                 {errors.labour_type_id && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.labour_type_id}</p>}
@@ -1189,9 +1302,32 @@ const LabourRegistryPage = () => {
                                     <option value="Active">Active</option><option value="Inactive">Inactive</option>
                                 </select>
                             </div>
-                            <div className="md:col-span-2"><label className={labelCls}>Notes</label><textarea value={formData.notes} onChange={e => setFormData(p => ({ ...p, notes: e.target.value }))} rows={2} placeholder="notes" className={inputCls + " resize-none"} /></div>
+                            <div className="md:col-span-2">
+                                <div className="flex items-center justify-between mb-1.5 ml-1">
+                                    <label className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">Notes</label>
+                                    <span className={`text-[10px] font-bold ${formData.notes.length > LABOUR_FIELD_LIMITS.notes ? "text-rose-600" : formData.notes.length >= LABOUR_FIELD_LIMITS.notes * 0.9 ? "text-amber-600" : "text-slate-400"}`}>
+                                        {formData.notes.length} / {LABOUR_FIELD_LIMITS.notes} characters
+                                    </span>
+                                </div>
+                                <textarea
+                                    value={formData.notes}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setFormData(p => ({ ...p, notes: val }));
+                                        if (val.trim().length > LABOUR_FIELD_LIMITS.notes) {
+                                            setErrors(prev => ({ ...prev, notes: `Notes cannot exceed ${LABOUR_FIELD_LIMITS.notes} characters` }));
+                                        } else if (errors.notes) {
+                                            setErrors(prev => ({ ...prev, notes: "" }));
+                                        }
+                                    }}
+                                    rows={2}
+                                    placeholder="notes"
+                                    className={`${inputCls} resize-none ${errors.notes ? "border-rose-300" : ""}`}
+                                />
+                                {errors.notes && <p className="text-[10px] text-rose-500 font-bold mt-1 ml-1">{errors.notes}</p>}
+                            </div>
                             <div className="md:col-span-2"><label className={labelCls}>Profile Image</label>
-                                <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { const r = new FileReader(); r.onloadend = () => setFormData(p => ({ ...p, profile_image: r.result as string, profile_image_file: f })); r.readAsDataURL(f); } }} className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none transition-all file:mr-4 file:py-1.5 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" />
+                                <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { const r = new FileReader(); r.onloadend = () => setFormData(p => ({ ...p, profile_image: r.result as string, profile_image_file: f })); r.readAsDataURL(f); } }} className="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-normal text-slate-600 outline-none transition-all file:mr-4 file:py-1.5 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" />
                             </div>
                         </div>
                     </div>
@@ -1315,11 +1451,6 @@ const LabourRegistryPage = () => {
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        {selectedLabour.id != null && (
-                                            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">
-                                                ID #{selectedLabour.id}
-                                            </span>
-                                        )}
                                         <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
                                             String(selectedLabour.status || "Active").toLowerCase() === "active"
                                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -1334,20 +1465,20 @@ const LabourRegistryPage = () => {
                                 <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
                                     <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                                         <div className="w-1 h-4 bg-primary rounded-full"></div>
-                                        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Identity & Contact</h4>
+                                        <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider bg-blue-50/70 px-2.5 py-0.5 rounded">Identity & Contact</h4>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                         {[
-                                            ["Contractor", selectedLabour.contractor_name || "—"],
+                                            ["Contractor Name", selectedLabour.contractor_name || "—"],
                                             ["Mobile", selectedLabour.mobile_number || "—"],
-                                            ["Email", selectedLabour.email || "—"],
+                                            ["Email", sanitizeLabourEmail(selectedLabour.email) || "—"],
                                             ["Address", selectedLabour.address || "—"],
                                             ["Aadhaar", selectedLabour.aadhaar_number || "—"],
                                             ["PAN", selectedLabour.pan_number || "—"],
                                         ].map(([label, value]) => (
                                             <div key={label as string} className="bg-slate-50/70 p-3 rounded-xl border border-slate-100">
-                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
-                                                <p className="text-xs font-bold text-slate-800 break-words">{value}</p>
+                                                <p className="text-[10px] font-extrabold text-slate-800 uppercase tracking-wider mb-1">{label}</p>
+                                                <p className="text-xs font-normal text-slate-700 break-words">{value}</p>
                                             </div>
                                         ))}
                                     </div>
@@ -1357,7 +1488,7 @@ const LabourRegistryPage = () => {
                                 <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
                                     <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                                         <div className="w-1 h-4 bg-emerald-500 rounded-full"></div>
-                                        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Wage Rates & Notes</h4>
+                                        <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider bg-emerald-50/70 px-2.5 py-0.5 rounded">Wage Rates & Notes</h4>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                         <div className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">

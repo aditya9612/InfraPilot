@@ -19,7 +19,7 @@ import Modal from '../../../components/common/Modal';
 import { projectService } from '../../../services/projectService';
 import { boqService } from '../../../services/boqService';
 import { workProgressService } from '../../../services/workProgressService';
-import labourService from '../../../services/labourService';
+import labourService, { filterActiveAssignees } from '../../../services/labourService';
 import { useProject } from '../../../context/ProjectContext';
 import type { Task, ProjectMember, ProjectStatus } from '../../../types/project';
 import { formatDisplayDate, formatDateTimeToIST } from '../../../utils/dateUtils';
@@ -652,8 +652,13 @@ const TaskManagementPage = () => {
 
     useEffect(() => {
         if (isEditModalOpen && editProjectId) {
-            projectService.getProjectMembers(editProjectId).then((data: any) => {
-                setEditLabours(data.items || data || []);
+            Promise.all([
+                projectService.getProjectMembers(editProjectId),
+                labourService.getLabours(editProjectId, { limit: 200 }).catch(() => [])
+            ]).then(([membersData, laboursData]: any) => {
+                const rawMembers = Array.isArray(membersData) ? membersData : (membersData?.items || membersData?.data || membersData?.members || []);
+                const rawLabours = Array.isArray(laboursData) ? laboursData : (laboursData?.items || laboursData?.data || []);
+                setEditLabours(filterActiveAssignees(rawMembers, rawLabours));
             }).catch((err: any) => {
                 console.error("Failed to load labours for edit modal", err);
             });
@@ -2784,9 +2789,9 @@ const TaskManagementPage = () => {
                                         className="px-4 py-2.5 text-sm text-slate-500 cursor-pointer hover:bg-slate-50 transition-colors"
                                     >-- Select Team Member --</div>
                                     
-                                    {projectMembers.length > 0 && (
+                                    {filterActiveAssignees(projectMembers, projectLabours).length > 0 && (
                                         <>
-                                            {projectMembers.map(m => (
+                                            {filterActiveAssignees(projectMembers, projectLabours).map(m => (
                                                 <div
                                                     key={`m_${m.user_id}`}
                                                     onClick={() => { setPassNewUserId(m.user_id); setIsPassUserDropdownOpen(false); }}
@@ -2798,10 +2803,10 @@ const TaskManagementPage = () => {
                                         </>
                                     )}
 
-                                    {projectLabours.length > 0 && (
+                                    {filterActiveAssignees(projectLabours, projectLabours).length > 0 && (
                                         <>
                                             <div className="px-4 py-1.5 bg-slate-50 border-y border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0">Labours</div>
-                                            {projectLabours.map(l => (
+                                            {filterActiveAssignees(projectLabours, projectLabours).map(l => (
                                                 <div
                                                     key={`l_${l.id}`}
                                                     onClick={() => { setPassNewUserId(l.id); setIsPassUserDropdownOpen(false); }}

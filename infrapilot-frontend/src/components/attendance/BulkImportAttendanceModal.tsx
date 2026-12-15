@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import * as XLSX from "xlsx";
 import Modal from "../common/Modal";
 import toast from "react-hot-toast";
 import { Upload, FileText, CheckCircle2, AlertCircle, Download } from "lucide-react";
-import { labourService } from "../../services/labourService";
+import { labourService, isInactiveLabour } from "../../services/labourService";
 
 interface BulkImportAttendanceModalProps {
   isOpen: boolean;
@@ -34,6 +34,22 @@ const BulkImportAttendanceModal: React.FC<BulkImportAttendanceModalProps> = ({
   const [parsedRows, setParsedRows] = useState<ParsedAttendanceRow[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
+  const [inactiveLabourIds, setInactiveLabourIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    if (!isOpen || !projectId) return;
+    labourService.getLabours(Number(projectId), { limit: 200 }).then((res: any) => {
+      const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
+      const ids = new Set<number>();
+      list.forEach((l: any) => {
+        if (isInactiveLabour(l)) {
+          if (l.id != null) ids.add(Number(l.id));
+          if (l.user_id != null) ids.add(Number(l.user_id));
+        }
+      });
+      setInactiveLabourIds(ids);
+    }).catch(() => {});
+  }, [isOpen, projectId]);
 
   if (!isOpen) return null;
 
@@ -126,7 +142,8 @@ const BulkImportAttendanceModal: React.FC<BulkImportAttendanceModalProps> = ({
           const status = String(row["Status (Present/Late/Half-Day)"] || row["Status"] || row["status"] || "Present").trim();
           const remarks = String(row["Remarks"] || row["remarks"] || "").trim();
 
-          const isValid = labourId > 0 && !!date;
+          const isInactive = inactiveLabourIds.has(labourId);
+          const isValid = labourId > 0 && !!date && !isInactive;
           return {
             labour_id: labourId,
             labour_name: labourName,
@@ -136,7 +153,7 @@ const BulkImportAttendanceModal: React.FC<BulkImportAttendanceModalProps> = ({
             status,
             remarks,
             isValid,
-            error: !isValid ? "Missing Labour ID or Date" : undefined
+            error: isInactive ? "Inactive labour — attendance restricted" : (!isValid ? "Missing Labour ID or Date" : undefined)
           };
         });
 

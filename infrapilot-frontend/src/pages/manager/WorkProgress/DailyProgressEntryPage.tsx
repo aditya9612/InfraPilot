@@ -16,6 +16,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useProject } from "../../../context/ProjectContext";
 import { workProgressService } from "../../../services/workProgressService";
 import { userService } from "../../../services/userService";
+import { projectService } from "../../../services/projectService";
 import type { ActivityItem, DailyEntry } from "../../../types/workProgress";
 
 
@@ -48,7 +49,7 @@ const statusBadge: Record<string, string> = {
 const DailyProgressEntryPage = () => {
   const { user } = useAuth();
   const engineer_id = user?.id ? Number(user.id) : undefined;
-  const { selectedProjectId: projectId } = useProject();
+  const { selectedProjectId: projectId, assignedProjects, selectedProject } = useProject();
 
   const [activeTab, setActiveTab] = useState<'all' | 'today' | 'summary' | 'history' | 'delay' | 'logs'>('summary');
   const [delayActivities, setDelayActivities] = useState<ActivityItem[]>([]);
@@ -63,6 +64,7 @@ const DailyProgressEntryPage = () => {
 
   const [activitiesList, setActivitiesList] = useState<ActivityItem[]>([]); // for dropdown
   const [usersMap, setUsersMap] = useState<Record<number, string>>({});
+  const [projectNamesMap, setProjectNamesMap] = useState<Record<number, string>>({});
   const [projectSummary, setProjectSummary] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
@@ -180,6 +182,7 @@ const DailyProgressEntryPage = () => {
           .filter((id: number) => id && !activitiesList.some(a => Number(a.id) === id))
       )] as number[];
 
+      let newlyFetchedActivities: ActivityItem[] = [];
       if (missingActivityIds.length > 0) {
         const fetched = await Promise.all(
           missingActivityIds.map(async (actId) => {
@@ -191,12 +194,50 @@ const DailyProgressEntryPage = () => {
           })
         );
         const validFetched = fetched.filter(Boolean) as ActivityItem[];
+        newlyFetchedActivities = validFetched;
         if (validFetched.length > 0) {
           setActivitiesList(prev => {
             const existingIds = new Set(prev.map(a => Number(a.id)));
             const toAdd = validFetched.filter(a => !existingIds.has(Number(a.id)));
             return [...prev, ...toAdd];
           });
+        }
+      }
+
+      // Resolve missing project names (if entries reference projects beyond assignedProjects)
+      const combinedActivities = [...activitiesList, ...newlyFetchedActivities];
+      const knownIds = new Set<number>(
+        [
+          ...assignedProjects.map((p: any) => Number(p.id || p.project_id)),
+          ...Object.keys(projectNamesMap).map((k) => Number(k)),
+        ].filter((id) => id > 0)
+      );
+      const missingProjectIds = [...new Set(
+        entries
+          .map((e: any) => {
+            const act = combinedActivities.find((a) => Number(a.id) === Number(e.activity_id));
+            return Number(e.project_id ?? e.activity?.project_id ?? (act as any)?.project_id ?? 0);
+          })
+          .filter((pid) => pid > 0 && !knownIds.has(pid))
+      )];
+      if (missingProjectIds.length > 0) {
+        const fetchedProjs = await Promise.all(
+          missingProjectIds.map(async (pid) => {
+            try {
+              return await projectService.getProjectById(pid);
+            } catch {
+              return null;
+            }
+          })
+        );
+        const nextProjMap: Record<number, string> = {};
+        fetchedProjs.forEach((p: any) => {
+          const pid = Number(p?.id || p?.project_id);
+          const pName = p?.project_name || p?.name;
+          if (pid > 0 && pName) nextProjMap[pid] = pName;
+        });
+        if (Object.keys(nextProjMap).length > 0) {
+          setProjectNamesMap((prev) => ({ ...prev, ...nextProjMap }));
         }
       }
     } catch (err) {
@@ -251,6 +292,7 @@ const DailyProgressEntryPage = () => {
           .filter((id: number) => id && !activitiesList.some(a => Number(a.id) === id))
       )] as number[];
 
+      let newlyFetchedActivities: ActivityItem[] = [];
       if (missingActivityIds.length > 0) {
         const fetched = await Promise.all(
           missingActivityIds.map(async (actId) => {
@@ -262,12 +304,50 @@ const DailyProgressEntryPage = () => {
           })
         );
         const validFetched = fetched.filter(Boolean) as ActivityItem[];
+        newlyFetchedActivities = validFetched;
         if (validFetched.length > 0) {
           setActivitiesList(prev => {
             const existingIds = new Set(prev.map(a => Number(a.id)));
             const toAdd = validFetched.filter(a => !existingIds.has(Number(a.id)));
             return [...prev, ...toAdd];
           });
+        }
+      }
+
+      // Resolve missing project names (if entries reference projects beyond assignedProjects)
+      const combinedActivities = [...activitiesList, ...newlyFetchedActivities];
+      const knownIds = new Set<number>(
+        [
+          ...assignedProjects.map((p: any) => Number(p.id || p.project_id)),
+          ...Object.keys(projectNamesMap).map((k) => Number(k)),
+        ].filter((id) => id > 0)
+      );
+      const missingProjectIds = [...new Set(
+        entries
+          .map((e: any) => {
+            const act = combinedActivities.find((a) => Number(a.id) === Number(e.activity_id));
+            return Number(e.project_id ?? e.activity?.project_id ?? (act as any)?.project_id ?? 0);
+          })
+          .filter((pid) => pid > 0 && !knownIds.has(pid))
+      )];
+      if (missingProjectIds.length > 0) {
+        const fetchedProjs = await Promise.all(
+          missingProjectIds.map(async (pid) => {
+            try {
+              return await projectService.getProjectById(pid);
+            } catch {
+              return null;
+            }
+          })
+        );
+        const nextProjMap: Record<number, string> = {};
+        fetchedProjs.forEach((p: any) => {
+          const pid = Number(p?.id || p?.project_id);
+          const pName = p?.project_name || p?.name;
+          if (pid > 0 && pName) nextProjMap[pid] = pName;
+        });
+        if (Object.keys(nextProjMap).length > 0) {
+          setProjectNamesMap((prev) => ({ ...prev, ...nextProjMap }));
         }
       }
     } catch (err) {
@@ -866,6 +946,7 @@ const DailyProgressEntryPage = () => {
                       <thead>
                         <tr className="bg-white text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-100 font-inter">
                           <th className="px-6 py-4 font-inter whitespace-nowrap">ACTIVITY</th>
+                          {activeTab === 'today' && <th className="px-6 py-4 font-inter whitespace-nowrap">PROJECT NAME</th>}
                           <th className="px-6 py-4 font-inter whitespace-nowrap">DATE</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">PROGRESS ADDED</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">REMARKS</th>
@@ -877,7 +958,7 @@ const DailyProgressEntryPage = () => {
                       <tbody className="divide-y divide-slate-50 font-inter bg-white">
                         {loading ? (
                           <tr>
-                            <td colSpan={5} className="py-20 text-center font-inter">
+                            <td colSpan={7} className="py-20 text-center font-inter">
                               <div className="inline-block w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-6" />
                               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-slate-400">Loading Data...</p>
                             </td>
@@ -890,6 +971,26 @@ const DailyProgressEntryPage = () => {
                             || (e as any).activity_title
                             || currentActivity?.activity_name
                             || "-";
+                          const resolvedEntryProjectId =
+                            (e as any).project_id ??
+                            (e as any).activity?.project_id ??
+                            (currentActivity as any)?.project_id ??
+                            projectId;
+                          const matchedAssignedProj = assignedProjects.find(
+                            (p: any) => Number(p.id || p.project_id) === Number(resolvedEntryProjectId)
+                          );
+                          const entryProjectName =
+                            (e as any).project_name ||
+                            (e as any).project?.project_name ||
+                            (e as any).project?.name ||
+                            (currentActivity as any)?.project_name ||
+                            matchedAssignedProj?.project_name ||
+                            (matchedAssignedProj as any)?.name ||
+                            (resolvedEntryProjectId ? projectNamesMap[Number(resolvedEntryProjectId)] : undefined) ||
+                            (Number(resolvedEntryProjectId) === Number(projectId)
+                              ? (selectedProject?.project_name || (selectedProject as any)?.name)
+                              : undefined) ||
+                            (resolvedEntryProjectId ? `Project #${resolvedEntryProjectId}` : "-");
                           const creatorId = (e as any).created_by && typeof (e as any).created_by === 'object'
                             ? ((e as any).created_by.user_id || (e as any).created_by.id)
                             : (e as any).created_by || (e as any).created_by_user_id || (e as any).changed_by;
@@ -905,6 +1006,11 @@ const DailyProgressEntryPage = () => {
                                 {activityName}
                                 {currentActivity?.boq_code && <span className="block text-[11px] font-medium text-slate-400 mt-1">{currentActivity.boq_code}</span>}
                               </td>
+                              {activeTab === 'today' && (
+                                <td className="px-6 py-6 font-inter text-[13px] font-semibold text-slate-700 whitespace-nowrap">
+                                  {entryProjectName}
+                                </td>
+                              )}
                               <td className="px-6 py-6 font-inter text-[13px] font-medium text-slate-600">{displayDate}</td>
                               <td className="px-6 py-6 font-inter text-[13px] font-bold text-blue-600">
                                 {e.today_progress} {(e as any).unit || currentActivity?.unit || ""}
@@ -936,7 +1042,7 @@ const DailyProgressEntryPage = () => {
                           );
                         }) : (
                           <tr>
-                            <td colSpan={5} className="px-6 py-20 text-center font-inter bg-slate-50 border-dashed border border-slate-200 rounded-2xl">
+                            <td colSpan={7} className="px-6 py-20 text-center font-inter bg-slate-50 border-dashed border border-slate-200 rounded-2xl">
                               <AlertCircle className="w-12 h-12 text-slate-200 mx-auto mb-4 font-inter" />
                               <h3 className="text-xl font-bold text-slate-400 tracking-tight font-inter uppercase">Field Registry Exhausted</h3>
                               <p className="text-slate-400 text-sm font-bold uppercase tracking-widest mt-2 font-inter">No execution logs discovered for today.</p>
@@ -1121,7 +1227,7 @@ const DailyProgressEntryPage = () => {
                   <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                     <table className="w-full text-left font-inter min-w-[1500px]">
                       <thead>
-                        <tr className="bg-slate-50/50 text-slate-500 text-xs font-bold uppercase tracking-wider border-b border-slate-50 font-inter">
+                        <tr className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Activity</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Status</th>
                           <th className="px-6 py-4 font-inter whitespace-nowrap">Progress (%)</th>
@@ -1133,6 +1239,9 @@ const DailyProgressEntryPage = () => {
                       </thead>
                       <tbody className="divide-y divide-slate-50 font-inter">
                         {paginatedDelayActivities.length > 0 ? paginatedDelayActivities.map((e: any) => {
+                          const completedCount = e.completed_quantity ?? e.total_completed ?? 0;
+                          const plannedCount = e.planned_quantity ?? 0;
+                          const remainingCount = e.remaining_quantity ?? Math.max(0, Number(plannedCount) - Number(completedCount));
                           return (
                             <tr key={e.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                               <td className="px-6 py-6 font-inter text-sm font-bold text-slate-700 whitespace-nowrap">{e.activity_name || "-"}</td>
@@ -1145,10 +1254,10 @@ const DailyProgressEntryPage = () => {
                                 <span className="text-sm font-bold text-primary">{e.completion_percentage || 0}%</span>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {e.total_completed || 0} / {e.planned_quantity || 0} <span className="text-xs text-slate-400">{e.unit || ""}</span>
+                                {completedCount} / {plannedCount} <span className="text-xs text-slate-400">{e.unit || ""}</span>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">
-                                {e.remaining_quantity || 0} <span className="text-xs text-slate-400">{e.unit || ""}</span>
+                                {remainingCount} <span className="text-xs text-slate-400">{e.unit || ""}</span>
                               </td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">{e.start_date || "-"}</td>
                               <td className="px-6 py-6 font-inter text-sm font-medium text-slate-600">{e.end_date || "-"}</td>

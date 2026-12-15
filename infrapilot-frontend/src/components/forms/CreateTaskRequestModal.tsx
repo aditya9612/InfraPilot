@@ -5,6 +5,7 @@ import { UserCircle } from "lucide-react";
 import { CustomSelect } from "../common/CustomDropdown";
 
 import { projectService } from "../../services/projectService";
+import { labourService, filterActiveAssignees } from "../../services/labourService";
 import toast from "react-hot-toast";
 
 interface CreateTaskRequestModalProps {
@@ -57,10 +58,14 @@ export default function CreateTaskRequestModal({ isOpen, onClose, onSuccess, pro
 
   useEffect(() => {
     if (formData.project_id && isOpen) {
-      projectService.getProjectMembers(Number(formData.project_id))
-        .then((data: any) => {
+      Promise.all([
+        projectService.getProjectMembers(Number(formData.project_id)),
+        labourService.getLabours(Number(formData.project_id), { limit: 200 }).catch(() => [])
+      ])
+        .then(([data, laboursData]: any) => {
           const members = Array.isArray(data) ? data : (data?.items || data?.data || []);
-          setUsers(members);
+          const labours = Array.isArray(laboursData) ? laboursData : (laboursData?.items || laboursData?.data || []);
+          setUsers(filterActiveAssignees(members, labours));
         })
         .catch(() => setUsers([]));
     } else {

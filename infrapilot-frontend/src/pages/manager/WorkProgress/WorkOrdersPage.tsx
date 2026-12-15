@@ -77,7 +77,7 @@ const WorkOrdersPage = () => {
 
   const [selectedOrder, setSelectedOrder] = useState<WorkOrder | null>(null);
   const [formData, setFormData] = useState<any>({
-    project_id: projectId || "",
+    project_id: "",
     contractor_id: "",
     boq_id: "",
     start_date: "",
@@ -95,9 +95,6 @@ const WorkOrdersPage = () => {
     try {
       const assigned = await projectService.getAssignedProjects(Number(user?.id) || 1);
       setProjects(assigned);
-      if (assigned.length > 0 && !formData.project_id) {
-        setFormData((prev: any) => ({ ...prev, project_id: assigned[0].id }));
-      }
     } catch (err) {
       console.error("Error fetching projects", err);
     }
@@ -273,7 +270,8 @@ const WorkOrdersPage = () => {
     const { name, value } = e.target;
     setFormData((prev: any) => ({
       ...prev,
-      [name]: ["project_id", "contractor_id", "boq_id", "total_quantity", "completed_quantity", "rate"].includes(name) ? (value === "" ? "" : Number(value)) : value
+      [name]: ["project_id", "contractor_id", "boq_id", "total_quantity", "completed_quantity", "rate"].includes(name) ? (value === "" ? "" : Number(value)) : value,
+      ...(name === "project_id" ? { contractor_id: "", boq_id: "" } : {}),
     }));
     if (formErrors[name]) {
       setFormErrors(prev => {
@@ -284,10 +282,18 @@ const WorkOrdersPage = () => {
     }
   };
 
-  const validateWorkOrder = () => {
+  const validateWorkOrder = (requireDates: boolean = false) => {
     const errors: Record<string, string> = {};
     if (!formData.project_id) {
       errors.project_id = "Project is required";
+    }
+    if (requireDates) {
+      if (!formData.start_date) {
+        errors.start_date = "Start Date is required";
+      }
+      if (!formData.end_date) {
+        errors.end_date = "End Date is required";
+      }
     }
     if (!formData.work_description || !String(formData.work_description).trim()) {
       errors.work_description = "Work Description is required";
@@ -322,11 +328,9 @@ const WorkOrdersPage = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { isValid, errors } = validateWorkOrder();
+    const { isValid, errors } = validateWorkOrder(true);
     if (!isValid) {
-      const messages: string[] = [];
-      if (errors.total_quantity) messages.push(errors.total_quantity);
-      if (errors.rate) messages.push(errors.rate);
+      const messages = Object.values(errors).filter(Boolean);
       toast.error(messages.length > 0 ? messages.join(" | ") : "Please resolve the validation errors");
       return;
     }
@@ -429,8 +433,8 @@ const WorkOrdersPage = () => {
               onClick={() => {
                 setFormErrors({});
                 setFormData({
-                  project_id: projectId || (projects.length > 0 ? projects[0].id : 0),
-                  contractor_id: contractors.length > 0 ? contractors[0].id : "",
+                  project_id: "",
+                  contractor_id: "",
                   boq_id: "",
                   start_date: "",
                   end_date: "",
@@ -485,7 +489,6 @@ const WorkOrdersPage = () => {
               <table className="w-full text-left font-inter">
                 <thead>
                   <tr className="bg-slate-50/50 text-slate-600 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
-                    <th className="px-4 py-3 whitespace-nowrap font-bold">Work Order No.</th>
                     <th className="px-4 py-3 whitespace-nowrap font-bold">Project</th>
                     <th className="px-4 py-3 whitespace-nowrap font-bold">Contractor</th>
                     <th className="px-4 py-3 min-w-[200px] font-bold">Work Description</th>
@@ -503,11 +506,11 @@ const WorkOrdersPage = () => {
                 <tbody className="divide-y divide-slate-50">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">Loading work orders...</td>
+                      <td colSpan={12} className="px-4 py-12 text-center text-slate-400 text-sm">Loading work orders...</td>
                     </tr>
                   ) : filteredWorkOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="px-4 py-12 text-center text-slate-400 text-sm">
+                      <td colSpan={12} className="px-4 py-12 text-center text-slate-400 text-sm">
                         {workOrders.length === 0 ? "No work orders found. Create one to get started." : "No work orders match your search or status filter."}
                       </td>
                     </tr>
@@ -518,7 +521,6 @@ const WorkOrdersPage = () => {
                       const boqName = order.boq_id ? ((order as any).boq_name || (order as any).boq_item_name || boqMap[Number(order.boq_id)] || "") : "";
                       return (
                         <tr key={order.id} className="hover:bg-slate-50/50 transition-colors group">
-                          <td className="px-4 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{order.work_order_number || `WO-${order.id.toString().padStart(4, '0')}`}</td>
                           <td className="px-4 py-3 text-sm text-slate-700 whitespace-nowrap">{projectName}</td>
                           <td className="px-4 py-3 text-sm text-slate-700 whitespace-nowrap">{contractorName}</td>
                           <td className="px-4 py-3 text-sm text-slate-700">{order.work_description}</td>
@@ -581,7 +583,7 @@ const WorkOrdersPage = () => {
       {/* CREATE MODAL */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" onClick={() => setIsCreateModalOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] overflow-visible flex flex-col font-inter" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] overflow-y-auto flex flex-col font-inter" onClick={e => e.stopPropagation()}>
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
               <h3 className="text-lg font-bold text-slate-900 font-outfit">Create Work Order</h3>
               <button onClick={() => setIsCreateModalOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
@@ -589,14 +591,16 @@ const WorkOrdersPage = () => {
             <form onSubmit={handleCreate} noValidate className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Project <span className="text-rose-500">*</span></label>
-                <select name="project_id" required value={formData.project_id} onChange={(e) => handleInputChange(e)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                <select name="project_id" required value={formData.project_id} onChange={(e) => handleInputChange(e)} className={`w-full h-[42px] bg-slate-50 border ${formErrors.project_id ? 'border-rose-500 bg-rose-50/20' : 'border-slate-200'} rounded-xl px-4 text-sm outline-none focus:border-blue-500 transition-colors`}>
+                  <option value="">Select Project</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
+                {formErrors.project_id && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.project_id}</p>}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Contractor</label>
-                  <select name="contractor_id" value={formData.contractor_id} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors">
+                  <select name="contractor_id" value={formData.contractor_id} onChange={handleInputChange} className="w-full h-[42px] bg-slate-50 border border-slate-200 rounded-xl px-4 text-sm outline-none focus:border-blue-500 transition-colors">
                     <option value="">Unassigned (Optional)</option>
                     {modalContractors.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
@@ -617,17 +621,20 @@ const WorkOrdersPage = () => {
                     searchable={modalBoqs.length > 6}
                     placement="bottom"
                     maxHeight="max-h-48"
+                    portal
+                    triggerClassName="!h-[42px] !py-0 !px-4 !text-sm !rounded-xl !bg-slate-50 !border-slate-200"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Start Date</label>
-                  <input type="date" name="start_date" value={formData.start_date} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" />
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Start Date <span className="text-rose-500">*</span></label>
+                  <input type="date" name="start_date" required value={formData.start_date} onChange={handleInputChange} className={`w-full h-[42px] bg-slate-50 border ${formErrors.start_date ? 'border-rose-500 bg-rose-50/20' : 'border-slate-200'} rounded-xl px-4 text-sm outline-none focus:border-blue-500 transition-colors`} />
+                  {formErrors.start_date && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.start_date}</p>}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">End Date</label>
-                  <input type="date" name="end_date" min={formData.start_date || undefined} value={formData.end_date} onChange={handleInputChange} className={`w-full bg-slate-50 border ${formErrors.end_date ? 'border-rose-500' : 'border-slate-200'} rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors`} />
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">End Date <span className="text-rose-500">*</span></label>
+                  <input type="date" name="end_date" required min={formData.start_date || undefined} value={formData.end_date} onChange={handleInputChange} className={`w-full h-[42px] bg-slate-50 border ${formErrors.end_date ? 'border-rose-500 bg-rose-50/20' : 'border-slate-200'} rounded-xl px-4 text-sm outline-none focus:border-blue-500 transition-colors`} />
                   {formErrors.end_date && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.end_date}</p>}
                 </div>
               </div>
@@ -637,7 +644,8 @@ const WorkOrdersPage = () => {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Work Description <span className="text-rose-500">*</span></label>
-                <textarea name="work_description" required value={formData.work_description} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors" rows={2} placeholder="Describe the scope of work..." />
+                <textarea name="work_description" required value={formData.work_description} onChange={handleInputChange} className={`w-full bg-slate-50 border ${formErrors.work_description ? 'border-rose-500 bg-rose-50/20' : 'border-slate-200'} rounded-xl px-4 py-2.5 text-sm outline-none focus:border-blue-500 transition-colors`} rows={2} placeholder="Describe the scope of work..." />
+                {formErrors.work_description && <p className="mt-1 text-[11px] font-semibold text-rose-500">{formErrors.work_description}</p>}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

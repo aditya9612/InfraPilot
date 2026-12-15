@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Modal from '../common/Modal';
 import { projectService } from '../../services/projectService';
-import { labourService } from '../../services/labourService';
+import { labourService, isInactiveLabour } from '../../services/labourService';
 import toast from 'react-hot-toast';
 
 interface Props {
@@ -60,17 +60,32 @@ const BulkCheckInModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initial
             }).catch(() => []);
 
             Promise.all([fetchLabours, fetchMembers]).then(([labours, members]) => {
-                // Merge & de-duplicate by id
+                const inactiveLabourIds = new Set<number>();
+                const inactiveUserIds = new Set<number>();
+                labours.forEach((l: any) => {
+                    if (isInactiveLabour(l)) {
+                        if (l.id != null) inactiveLabourIds.add(Number(l.id));
+                        if (l.labour_id != null) inactiveLabourIds.add(Number(l.labour_id));
+                        if (l.user_id != null) inactiveUserIds.add(Number(l.user_id));
+                    }
+                });
+
+                // Merge & de-duplicate by id, excluding inactive labours from bulk attendance
                 const seen = new Set<number>();
                 const merged: any[] = [];
                 [...labours, ...members].forEach(u => {
+                    if (isInactiveLabour(u)) return;
                     const uid = Number(u.id || u.labour_id);
+                    const rawUserId = Number(u.user_id || 0);
+                    if (uid && inactiveLabourIds.has(uid)) return;
+                    if (rawUserId && inactiveUserIds.has(rawUserId)) return;
                     if (uid && !seen.has(uid)) {
                         seen.add(uid);
                         merged.push(u);
                     }
                 });
                 setUsers(merged);
+                setUserIds(prev => prev.filter(id => merged.some(m => Number(m.id || m.labour_id) === Number(id))));
             });
         } else {
             setUsers([]);

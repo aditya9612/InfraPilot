@@ -10,7 +10,7 @@ import {
     FileText, X, Mail, Briefcase, Phone,
     Edit2, Trash2, RefreshCw, LayoutGrid, Camera, Play, ChevronDown
 } from 'lucide-react';
-import labourService from '../../../services/labourService';
+import labourService, { filterActiveAssignees } from '../../../services/labourService';
 import { useProject } from "../../../context/ProjectContext";
 import { projectService } from '../../../services/projectService';
 import { boqService } from '../../../services/boqService';
@@ -83,7 +83,8 @@ const LabourTaskDetailPage = () => {
         if (isEditModalOpen) {
             if (projectIdToUse) {
                 labourService.getLabours(projectIdToUse, { limit: 100 }).then(data => {
-                    setEditLabours(data.items || []);
+                    const rawList = Array.isArray(data) ? data : (data?.items || (data as any)?.data || []);
+                    setEditLabours(filterActiveAssignees(rawList, rawList));
                 }).catch(err => {
                     console.error("Failed to load labours for edit modal", err);
                 });

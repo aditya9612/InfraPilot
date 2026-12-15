@@ -4,6 +4,7 @@ import { Calendar, UserCircle, Briefcase, FileText, Check, Mic, Square, Play, Pa
 import Modal from '../../../components/common/Modal';
 import { CustomSelect, CustomMultiSelect } from '../../../components/common/CustomDropdown';
 import { projectService } from '../../../services/projectService';
+import { labourService, filterActiveAssignees } from '../../../services/labourService';
 import { boqService } from '../../../services/boqService';
 import { masterService } from '../../../services/masterService';
 import toast from 'react-hot-toast';
@@ -134,8 +135,15 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
     const fetchMembers = async () => {
         if (!targetProjectId) return;
         try {
-            const data = await projectService.getProjectMembers(targetProjectId);
-            setEmployees(data.items || data || []);
+            const [membersRes, laboursRes] = await Promise.all([
+                projectService.getProjectMembers(targetProjectId),
+                labourService.getLabours(targetProjectId, { limit: 200 }).catch(() => [])
+            ]);
+            const rawMembers = Array.isArray(membersRes) ? membersRes : (membersRes?.items || membersRes?.data || membersRes?.members || []);
+            const rawLabours = Array.isArray(laboursRes) ? laboursRes : (laboursRes?.items || (laboursRes as any)?.data || []);
+            const activeMembers = filterActiveAssignees(rawMembers, rawLabours);
+            setEmployees(activeMembers);
+            setSelectedEmployees(prev => prev.filter(id => activeMembers.some((m: any) => Number(m.id || m.user_id) === Number(id))));
         } catch (error) {
             console.error("Failed to load project members", error);
         }

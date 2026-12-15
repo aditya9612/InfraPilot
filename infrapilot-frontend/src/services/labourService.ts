@@ -4,6 +4,72 @@ import type {
     LabourResponse,
 } from "../types/labour";
 
+export const formatAttendanceBooleanStatus = (
+    value: any,
+    trueLabel: string = "Yes",
+    falseLabel: string = "No"
+): string => {
+    if (value === true || value === "true" || value === 1) return trueLabel;
+    if (value === false || value === "false" || value === 0) return falseLabel;
+    return "-";
+};
+
+export const LABOUR_FIELD_LIMITS = {
+    labour_name: 100,
+    email: 100,
+    address: 200,
+    notes: 250,
+} as const;
+
+export const sanitizeLabourEmail = (email?: string | null): string => {
+    if (!email || typeof email !== "string") return "";
+    const trimmed = email.trim();
+    if (/^labour\.\d+(?:\.\d+)?@(?:placeholder\.)?infrapilot\.in$/i.test(trimmed)) {
+        return "";
+    }
+    return trimmed;
+};
+
+export const isInactiveLabour = (item: any): boolean => {
+    if (!item) return false;
+    const rawStatus = item.labour_status ?? item.status;
+    if (typeof rawStatus === "string" && rawStatus.trim().toLowerCase() === "inactive") {
+        return true;
+    }
+    if (item.is_active === false) {
+        return true;
+    }
+    return false;
+};
+
+export const filterActiveAssignees = (items: any[], labours: any[] = []): any[] => {
+    const inactiveLabourIds = new Set<number>();
+    const inactiveUserIds = new Set<number>();
+    const inactiveNames = new Set<string>();
+    (labours || []).forEach((l: any) => {
+        if (isInactiveLabour(l)) {
+            if (l.id != null) inactiveLabourIds.add(Number(l.id));
+            if (l.labour_id != null) inactiveLabourIds.add(Number(l.labour_id));
+            if (l.user_id != null) inactiveUserIds.add(Number(l.user_id));
+            const n = String(l.labour_name || l.name || "").trim().toLowerCase();
+            if (n && !l.user_id) inactiveNames.add(n);
+        }
+    });
+    return (items || []).filter((item: any) => {
+        if (isInactiveLabour(item) || isInactiveLabour(item?.user)) return false;
+        const userId = item.user_id != null ? Number(item.user_id) : (item.user?.id != null ? Number(item.user.id) : null);
+        if (userId && inactiveUserIds.has(userId)) return false;
+        const isLabourRecord = Boolean(item.labour_id || item.worker_code || item.labour_name || String(item.role || "").toLowerCase() === "labour");
+        const itemId = Number(item.labour_id ?? item.id ?? 0);
+        if (isLabourRecord && itemId > 0 && inactiveLabourIds.has(itemId)) return false;
+        if (!userId && !itemId) {
+            const n = String(item.labour_name || item.full_name || item.name || "").trim().toLowerCase();
+            if (n && inactiveNames.has(n)) return false;
+        }
+        return true;
+    });
+};
+
 export const labourService = {
     // In-memory mock fallback with localStorage persistence
     _mockLabours: (() => {
@@ -58,9 +124,10 @@ export const labourService = {
             labour_name: item.labour_name || item.name || item.full_name || "Unknown",
             worker_code: item.worker_code || item.worker_id || `LAB-${item.id || item.labour_id || 'NEW'}`,
             aadhaar_number: item.aadhaar_number || item.aadhaar || "N/A",
-            skill_type: item.skill_type || item.skill || "General",
+            email: sanitizeLabourEmail(item.email) || null,
+            skill_type: item.skill_type || item.skill_category || item.skill || "General",
             status: item.status || "Active",
-            daily_wage_rate: item.daily_wage_rate || item.wage || "0.00"
+            daily_wage_rate: item.effective_daily_wage ?? item.custom_daily_wage ?? item.custom_daily_wage_rate ?? item.default_daily_wage ?? item.daily_wage_rate ?? item.wage ?? "0.00"
         };
     },
 

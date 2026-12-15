@@ -3,6 +3,7 @@ import Modal from "../common/Modal";
 import { CustomSelect } from "../common/CustomDropdown";
 import toast from "react-hot-toast";
 import { projectService } from "../../services/projectService";
+import { labourService, filterActiveAssignees } from "../../services/labourService";
 
 interface TaskRequestModalProps {
     isOpen: boolean;
@@ -76,8 +77,13 @@ const TaskRequestModal = ({
             const fetchMembers = async () => {
                 setLoadingMembers(true);
                 try {
-                    const members = await projectService.getProjectMembers(Number(formData.assigned_project));
-                    setProjectMembersForSelectedProject(Array.isArray(members) ? members : (members?.items || members?.data || []));
+                    const [members, laboursRes] = await Promise.all([
+                        projectService.getProjectMembers(Number(formData.assigned_project)),
+                        labourService.getLabours(Number(formData.assigned_project), { limit: 200 }).catch(() => [])
+                    ]);
+                    const membersList = Array.isArray(members) ? members : (members?.items || members?.data || []);
+                    const laboursList = Array.isArray(laboursRes) ? laboursRes : (laboursRes?.items || (laboursRes as any)?.data || []);
+                    setProjectMembersForSelectedProject(filterActiveAssignees(membersList, laboursList));
                     // Reset assigned_to when project changes
                     setFormData(prev => ({ ...prev, assigned_to: "" }));
                 } catch (error) {

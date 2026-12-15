@@ -241,6 +241,7 @@ const ResourceOrchestratorPage = () => {
                             {activeTab === "supply-chain" && (
                                 <SupplyChainView
                                     data={supplyChainData}
+                                    projects={projects}
                                     onMobilize={(d) => openTransfer('material', d)}
                                     currentPage={supplyChainPage}
                                     onPageChange={setSupplyChainPage}
@@ -274,7 +275,7 @@ const WorkforceView = ({ data, engineers, subTab, onSubTabChange, onMobilize, la
             <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-100 shadow-sm overflow-hidden">
                 <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
                     <div>
-                        <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight">Deployment Registry</h2>
+                        <h2 className="inline-block text-lg font-extrabold text-slate-900 uppercase tracking-tight bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg">Deployment Registry</h2>
                         <div className="mt-3 flex flex-wrap rounded-2xl bg-slate-100 p-1">
                             <button
                                 onClick={() => onSubTabChange("labour")}
@@ -293,11 +294,11 @@ const WorkforceView = ({ data, engineers, subTab, onSubTabChange, onMobilize, la
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
                         <thead>
-                            <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">
-                                <th className="px-6 py-4 border-b border-slate-100">Personnel Details</th>
-                                <th className="px-6 py-4 border-b border-slate-100">Category</th>
-                                <th className="px-6 py-4 border-b border-slate-100">Status</th>
-                                <th className="px-6 py-4 border-b border-slate-100 text-right">Actions</th>
+                            <tr className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider bg-slate-100 border-b border-slate-200">
+                                <th className="px-6 py-4">Personnel Details</th>
+                                <th className="px-6 py-4">Category</th>
+                                <th className="px-6 py-4">Status</th>
+                                <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
@@ -305,6 +306,13 @@ const WorkforceView = ({ data, engineers, subTab, onSubTabChange, onMobilize, la
                                 const isEngineer = subTab === "engineer";
                                 const isPresent = isEngineer ? false : data.attendance.some(a => String(a.labour_id) === String(l.id) || String(a.user_id) === String(l.id));
                                 const attendanceRecord = isEngineer ? null : data.attendance.find(a => String(a.labour_id) === String(l.id) || String(a.user_id) === String(l.id));
+                                const rawStatus = String(l.status || "Active").trim();
+                                const isActiveStatus = isEngineer ? isPresent || rawStatus.toLowerCase() === "active" : rawStatus.toLowerCase() !== "inactive";
+                                const statusLabel = isEngineer ? (isPresent ? "Present" : rawStatus) : rawStatus;
+                                const dailyRateValue = Number(l.effective_daily_wage ?? l.custom_daily_wage ?? l.custom_daily_wage_rate ?? l.default_daily_wage ?? l.daily_wage_rate ?? 0);
+                                const categoryLabel = isEngineer
+                                    ? (l.projects || l.designation || "Site Engineer")
+                                    : (l.labour_type_name || l.skill_category || l.skill_type || "General");
 
                                 return (
                                     <tr key={i} className="hover:bg-slate-50/50 transition-colors group">
@@ -315,17 +323,19 @@ const WorkforceView = ({ data, engineers, subTab, onSubTabChange, onMobilize, la
                                                 </div>
                                                 <div>
                                                     <p className="text-sm font-bold text-slate-800">{isEngineer ? (l.full_name || l.name || "Unknown Engineer") : l.labour_name}</p>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase">
-                                                        {isEngineer ? (l.designation || l.role || "Site Engineer") : l.worker_code}
-                                                    </p>
+                                                    {isEngineer && (
+                                                        <p className="text-[10px] font-bold text-slate-500 uppercase">
+                                                            {l.designation || l.role || "Site Engineer"}
+                                                        </p>
+                                                    )}
                                                 </div>
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="flex flex-col">
-                                                <span className="text-xs font-bold text-slate-600 uppercase tracking-tight">{isEngineer ? (l.projects || l.designation || "Site Engineer") : (l.skill_type || "General")}</span>
-                                                <span className="text-[8px] font-bold text-slate-400 uppercase">
-                                                    {isEngineer ? `Projects: ${l.projects || "Unassigned"}` : `Daily Rate: ₹${l.daily_wage_rate}`}
+                                                <span className="text-xs font-bold text-slate-700 uppercase tracking-tight">{categoryLabel}</span>
+                                                <span className="text-[11px] font-bold text-slate-500 uppercase">
+                                                    {isEngineer ? `Projects: ${l.projects || "Unassigned"}` : `Daily Rate: ₹${Number.isFinite(dailyRateValue) ? dailyRateValue.toFixed(2) : "0.00"}`}
                                                 </span>
                                             </div>
                                         </td>
@@ -337,10 +347,10 @@ const WorkforceView = ({ data, engineers, subTab, onSubTabChange, onMobilize, la
                                                 </div>
                                             ) : (
                                                 <div className="flex items-center gap-2">
-                                                    <div className={`w-1.5 h-1.5 rounded-full ${isPresent ? "bg-emerald-500 shadow-[0_0_8px_#10b981]" : "bg-slate-300"}`} />
+                                                    <div className={`w-2 h-2 rounded-full ${isActiveStatus ? "bg-emerald-500 shadow-[0_0_8px_#10b981]" : "bg-rose-500"}`} />
                                                     <div className="flex flex-col">
-                                                        <span className={`text-[10px] font-black uppercase tracking-widest ${isPresent ? "text-emerald-600" : "text-slate-400"}`}>
-                                                            {isPresent ? "Present" : "Off-Site"}
+                                                        <span className={`text-[11px] font-black uppercase tracking-wider ${isActiveStatus ? "text-emerald-600" : "text-rose-600"}`}>
+                                                            {statusLabel}
                                                         </span>
                                                         {isPresent && attendanceRecord && (
                                                             <span className="text-[8px] font-bold text-slate-400 uppercase">IN: {attendanceRecord.in_time}</span>
@@ -512,7 +522,7 @@ const AssetsView = ({ data, onMobilize, viewMode, onViewModeChange, currentPage,
     </div>
 );
 
-const SupplyChainView = ({ data, onMobilize, currentPage, onPageChange, pageSize }: { data: { stock: any[], transfers: any[] }, onMobilize: (d: any) => void, currentPage: number, onPageChange: (p: number) => void, pageSize: number }) => (
+const SupplyChainView = ({ data, projects = [], onMobilize, currentPage, onPageChange, pageSize }: { data: { stock: any[], transfers: any[] }, projects?: any[], onMobilize: (d: any) => void, currentPage: number, onPageChange: (p: number) => void, pageSize: number }) => (
     <div className="space-y-6 text-left">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <StatCard title="Inventory" value={data.stock.length.toString()} sub="Unique SKUs" icon={<Package className="w-5 h-5 text-primary" />} />
@@ -522,31 +532,46 @@ const SupplyChainView = ({ data, onMobilize, currentPage, onPageChange, pageSize
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 text-left">
             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm overflow-hidden text-left">
-                <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight mb-6 text-left">Inventory Health</h2>
+                <h2 className="inline-block text-lg font-extrabold text-slate-900 uppercase tracking-tight mb-6 text-left bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg">Inventory Health</h2>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
                         <thead>
-                            <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">
-                                <th className="px-4 py-3 border-b border-slate-100">Material</th>
-                                <th className="px-4 py-3 border-b border-slate-100">Stock Status</th>
-                                <th className="px-4 py-3 border-b border-slate-100 text-right">Action</th>
+                            <tr className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider bg-slate-100 border-b border-slate-200">
+                                <th className="px-4 py-3.5">Material</th>
+                                <th className="px-4 py-3.5">Project Name</th>
+                                <th className="px-4 py-3.5">Stock Status</th>
+                                <th className="px-4 py-3.5 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
-                            {data.stock.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((s, i) => (
-                                <tr key={i} className="hover:bg-slate-50/50 transition-colors group">
-                                    <td className="px-4 py-4"><p className="text-sm font-bold text-slate-800">{s.material_name}</p><p className="text-[10px] font-bold text-slate-400 uppercase">{s.unit}</p></td>
-                                    <td className="px-4 py-4">
-                                        <div className="space-y-1.5">
-                                            <div className="flex justify-between text-[8px] font-black uppercase text-slate-400"><span>{s.remaining_stock} Qty</span><span>{Math.round((s.remaining_stock / 2000) * 100)}%</span></div>
-                                            <div className="w-32 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${s.remaining_stock < 500 ? 'bg-rose-500' : 'bg-emerald-500'} rounded-full`} style={{ width: `${Math.min(100, (s.remaining_stock / 2000) * 100)}%` }} /></div>
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-4 text-right">
-                                        <button onClick={() => onMobilize(s)} className="p-2 bg-slate-50 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-all"><MoveRight className="w-4 h-4" /></button>
-                                    </td>
-                                </tr>
-                            ))}
+                            {data.stock.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((s, i) => {
+                                const matchedProject = projects.find((p: any) => Number(p.id || p.project_id) === Number(s.project_id));
+                                const resolvedProjectName = s.project_name || matchedProject?.project_name || matchedProject?.name || (s.project_id ? `Project #${s.project_id}` : "—");
+                                const unitLabel = s.unit_name || s.unit || "Qty";
+                                const stockQty = Number(s.remaining_stock ?? 0);
+                                return (
+                                    <tr key={i} className="hover:bg-slate-50/50 transition-colors group">
+                                        <td className="px-4 py-4">
+                                            <p className="text-sm font-bold text-slate-800">{s.material_name}</p>
+                                            <p className="text-xs font-semibold text-slate-500 uppercase">{unitLabel}</p>
+                                        </td>
+                                        <td className="px-4 py-4">
+                                            <span className="text-sm font-semibold text-slate-700">{resolvedProjectName}</span>
+                                        </td>
+                                        <td className="px-4 py-4">
+                                            <div className="flex items-center gap-2">
+                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${stockQty <= 0 ? 'bg-rose-500' : stockQty < 500 ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                                                <span className="text-sm font-extrabold text-slate-800">
+                                                    {s.remaining_stock ?? 0} {unitLabel}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-4 text-right">
+                                            <button onClick={() => onMobilize(s)} className="p-2 bg-slate-50 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-all"><MoveRight className="w-4 h-4" /></button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -561,7 +586,7 @@ const SupplyChainView = ({ data, onMobilize, currentPage, onPageChange, pageSize
                 </div>
             </div>
             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm overflow-hidden text-left">
-                <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight mb-6 text-left text-left">Mobilization Pipeline</h2>
+                <h2 className="inline-block text-lg font-extrabold text-slate-900 uppercase tracking-tight mb-6 text-left bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg">Mobilization Pipeline</h2>
                 <div className="space-y-4 text-left">
                     {data.transfers.length > 0 ? data.transfers.slice(0, 6).map((t, i) => (
                         <div key={i} className="p-4 bg-slate-50 rounded-2xl border border-transparent hover:border-slate-100 hover:bg-white transition-all group text-left">

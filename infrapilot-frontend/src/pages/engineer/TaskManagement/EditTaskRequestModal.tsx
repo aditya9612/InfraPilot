@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Modal from '../../../components/common/Modal';
 import toast from 'react-hot-toast';
 import { projectService } from '../../../services/projectService';
+import { labourService, filterActiveAssignees } from '../../../services/labourService';
 import { CustomSelect } from '../../../components/common/CustomDropdown'; // force TS server update
 import { UserCircle, Briefcase, Check, Activity } from 'lucide-react';
 
@@ -40,10 +41,14 @@ const EditTaskRequestModal: React.FC<EditTaskRequestModalProps> = ({ isOpen, onC
             setAttachmentFile(null);
 
             if (request.project_id) {
-                projectService.getProjectMembers(request.project_id)
-                    .then((res: any) => {
+                Promise.all([
+                    projectService.getProjectMembers(request.project_id),
+                    labourService.getLabours(request.project_id, { limit: 200 }).catch(() => [])
+                ])
+                    .then(([res, laboursRes]: any) => {
                         const membersList = Array.isArray(res) ? res : (res?.items || res?.data || []);
-                        setProjectMembers(membersList);
+                        const laboursList = Array.isArray(laboursRes) ? laboursRes : (laboursRes?.items || laboursRes?.data || []);
+                        setProjectMembers(filterActiveAssignees(membersList, laboursList));
                     })
                     .catch((err: any) => console.error("Failed to fetch project members:", err));
             }
