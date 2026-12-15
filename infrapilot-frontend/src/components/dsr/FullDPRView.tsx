@@ -128,23 +128,55 @@ const isIdentifierKey = (key: string, value?: unknown): boolean => {
     (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value.trim())));
 };
 
-const renderKeyValueCards = (obj: Record<string, any> | null | undefined, excludeKeys: string[] = []) => {
+
+const renderKeyValueCards = (
+  obj: Record<string, any> | null | undefined,
+  excludeKeys: string[] = []
+) => {
   if (!obj || typeof obj !== "object") return null;
+
   const entries = Object.entries(obj).filter(
-    ([k, v]) => !excludeKeys.includes(k) && !isIdentifierKey(k, v) && v !== undefined && (typeof v !== "object" || v === null)
+    ([k, v]) =>
+      !excludeKeys.includes(k) &&
+      !isIdentifierKey(k, v) &&
+      v !== undefined &&
+      (typeof v !== "object" || v === null)
   );
+
   if (entries.length === 0) return null;
+
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-      {entries.map(([k, v]) => (
-        <div key={k} className="bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
-          <p className="text-xs font-bold text-slate-800 break-words">{formatValue(v)}</p>
-        </div>
-      ))}
+      {entries.map(([k, v]) => {
+        const isWorkDoneNote = k === "work_done_note";
+
+        return (
+          <div
+            key={k}
+            className={`bg-slate-50/80 border border-slate-100 rounded-xl p-3 ${
+              isWorkDoneNote ? "col-span-2 sm:col-span-3 lg:col-span-4" : ""
+            }`}
+          >
+            <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-2">
+              {humanizeKey(k)}
+            </p>
+
+            <p
+              className={`text-xs text-slate-700 leading-6 break-words whitespace-pre-line ${
+                isWorkDoneNote
+                  ? "text-justify font-medium"
+                  : "font-bold"
+              }`}
+            >
+              {formatValue(v)}
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 };
+
 
 const renderDynamicTable = (rows: any[], preferredCols?: { key: string; label: string }[]) => {
   if (!rows || rows.length === 0) {
@@ -169,7 +201,7 @@ const renderDynamicTable = (rows: any[], preferredCols?: { key: string; label: s
     <div className="overflow-x-auto rounded-xl border border-slate-100">
       <table className="w-full text-left text-xs border-collapse">
         <thead>
-          <tr className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-b border-slate-100">
+          <tr className="bg-slate-50 text-slate-900 uppercase tracking-wider text-[10px] font-bold border-b border-slate-100">
             {effectiveCols.map((col) => (
               <th key={col.key} className="px-3.5 py-2.5 whitespace-nowrap">
                 {col.label}
@@ -457,8 +489,8 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
         <SectionCard number="Section 1" title="Project Info, Shift & Supervision" icon={<Building2 className="w-4 h-4" />}>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             <div className="bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Site Engineer</p>
-              <p className="text-xs font-bold text-slate-800">
+              <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Site Engineer</p>
+              <p className="text-xs font-bold text-slate-900">
                 {asText(dsr?.site_engineer_name ?? projectInfo?.site_engineer_name) ||
                   asPersonName(projectInfo?.site_engineer) ||
                   asText(dsr?.created_by_name) ||
@@ -466,7 +498,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
               </p>
             </div>
             <div className="bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Project Manager</p>
+              <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Project Manager</p>
               <p className="text-xs font-bold text-slate-800">
                 {asText(dsr?.project_manager_name ?? projectInfo?.project_manager_name) ||
                   asPersonName(projectInfo?.project_manager) ||
@@ -474,13 +506,13 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
               </p>
             </div>
             <div className="bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Working Hours &amp; Shift</p>
+              <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Working Hours &amp; Shift</p>
               <p className="text-xs font-bold text-slate-800">
                 {workingHours || shift ? `${workingHours || "Standard"} (${shift || "Day"})` : "—"}
               </p>
             </div>
             <div className="bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Contractor / Task</p>
+              <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Contractor / Task</p>
               <p className="text-xs font-bold text-slate-800">
                 {asText(dsr?.contractor_name ?? projectInfo?.contractor_name) || "—"}
                 {dsr?.task_id ? ` • ${tasksMap[Number(dsr.task_id)] || "—"}` : ""}
@@ -497,11 +529,11 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
           {dsr && (dsr.work_done || dsr.work_planned) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="bg-slate-50 rounded-xl border border-slate-100 p-3.5">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Work Completed Today (DSR)</p>
+                <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Work Completed Today (DSR)</p>
                 <p className="text-xs text-slate-700 font-medium whitespace-pre-wrap">{dsr.work_done || "—"}</p>
               </div>
               <div className="bg-slate-50 rounded-xl border border-slate-100 p-3.5">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Work Planned (DSR)</p>
+                <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Work Planned (DSR)</p>
                 <p className="text-xs text-slate-700 font-medium whitespace-pre-wrap">{dsr.work_planned || "—"}</p>
               </div>
             </div>
@@ -524,7 +556,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
               { key: "responsible_person_name", label: "Responsible Person" },
             ])
           ) : (
-            <p className="text-xs text-slate-400 italic">No structured tomorrow plans recorded.</p>
+            <p className="text-xs text-slate-900 italic">No structured tomorrow plans recorded.</p>
           )}
         </SectionCard>
       )}
@@ -535,11 +567,11 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
           {dsr && (dsr.material_received || dsr.material_used) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="bg-slate-50 rounded-xl border border-slate-100 p-3">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Material Received Note</p>
+                <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Material Received Note</p>
                 <p className="text-xs text-slate-700 font-medium">{dsr.material_received || "—"}</p>
               </div>
               <div className="bg-slate-50 rounded-xl border border-slate-100 p-3">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Material Used Note</p>
+                <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">Material Used Note</p>
                 <p className="text-xs text-slate-700 font-medium">{dsr.material_used || "—"}</p>
               </div>
             </div>
@@ -560,7 +592,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
           ) : (
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <p className="text-[10px] font-bold text-slate-400 uppercase">Total Labour</p>
+                <p className="text-[10px] font-bold text-slate-900 uppercase">Total Labour</p>
                 <p className="text-sm font-black text-slate-800">{dsr?.total_labour ?? 0}</p>
               </div>
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
@@ -644,7 +676,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
           {finalSummary?.work_completed_pending && renderKeyValueCards(finalSummary.work_completed_pending)}
           {finalSummary?.final_site_status && (
             <div className="bg-slate-50 border border-slate-100 rounded-xl p-3.5 space-y-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Final Site Status</p>
+              <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider">Final Site Status</p>
               {typeof finalSummary.final_site_status === "object" ? (() => {
                 const statusObj = finalSummary.final_site_status as Record<string, any>;
                 const metricKeys = [
@@ -667,8 +699,8 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                         {metricEntries.map(([k, v]) => (
                           <div key={k} className="bg-white border border-slate-100 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
-                            <p className="text-xs font-bold text-slate-800 break-words">{formatValue(v)}</p>
+                            <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
+                            <p className="text-xs font-bold text-slate-900 break-words">{formatValue(v)}</p>
                           </div>
                         ))}
                       </div>
@@ -677,8 +709,8 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {detailEntries.map(([k, v]) => (
                           <div key={k} className="bg-white border border-slate-100 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
-                            <p className="text-xs text-slate-700 font-medium break-words whitespace-pre-wrap">{formatValue(v)}</p>
+                            <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">{humanizeKey(k)}</p>
+                            <p className="text-xs text-slate-900 font-medium break-words whitespace-pre-wrap">{formatValue(v)}</p>
                           </div>
                         ))}
                       </div>
@@ -686,13 +718,13 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
                   </div>
                 );
               })() : (
-                <p className="text-xs text-slate-700 font-medium">{String(finalSummary.final_site_status)}</p>
+                <p className="text-xs text-slate-900 font-medium">{String(finalSummary.final_site_status)}</p>
               )}
             </div>
           )}
           {finalSummary?.formulas && typeof finalSummary.formulas === "object" && (
             <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-3.5 space-y-2">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Auto-Calculation Formulas Audit</p>
+              <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider">Auto-Calculation Formulas Audit</p>
               {renderKeyValueCards(finalSummary.formulas)}
             </div>
           )}
@@ -702,13 +734,13 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
                 .filter((f) => Boolean(f.value))
                 .map((f) => (
                   <div key={f.label} className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{f.label}</p>
+                    <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">{f.label}</p>
                     <p className="text-xs text-slate-700 font-medium whitespace-pre-wrap">{f.value}</p>
                   </div>
                 ))}
               {dsr?.remarks && (
                 <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">General Engineer Remarks</p>
+                  <p className="text-[10px] font-bold text-slate-900 uppercase tracking-wider mb-1">General Engineer Remarks</p>
                   <p className="text-xs text-slate-700 font-medium whitespace-pre-wrap">{dsr.remarks}</p>
                 </div>
               )}

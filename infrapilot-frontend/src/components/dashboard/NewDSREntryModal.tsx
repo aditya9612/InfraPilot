@@ -210,39 +210,56 @@ const NewDSREntryModal = ({
     }
   };
 
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    const missingFields: string[] = [];
-    const todayDate = new Date().toISOString().split("T")[0];
-    if (!formData.report_date) {
-      errs.report_date = "Required";
-      missingFields.push("Report Date");
-    } else if (formData.report_date > todayDate) {
-      errs.report_date = "Future dates not allowed";
-      missingFields.push("Report Date (future dates not allowed)");
-    }
-    const workDoneErr = getDsrWorkDoneError(formData.work_done);
-    if (workDoneErr) {
-      errs.work_done = workDoneErr;
-      missingFields.push("Work Done (min 10 characters)");
-    }
+ const validate = () => {
+  const errs: Record<string, string> = {};
+  const missingFields: string[] = [];
 
-    const planErr = getTomorrowPlanValidationError(formData.tomorrow_plans);
-    if (planErr) {
-      errs.tomorrow_plans = planErr;
-      missingFields.push(planErr);
-    }
+  const todayDate = new Date().toISOString().split("T")[0];
 
-    setErrors(errs);
-    if (missingFields.length > 0) {
-      setFormNotification({
-        type: 'error',
-        message: planErr && missingFields.length === 1 ? planErr : `Please fix required fields: ${missingFields.join(', ')}`,
-        fields: missingFields,
-      });
+  // Report Date Validation
+  if (!formData.report_date) {
+    errs.report_date = "Required";
+    missingFields.push("Report Date");
+  } else if (formData.report_date > todayDate) {
+    errs.report_date = "Future dates not allowed";
+    missingFields.push("Report Date (future dates not allowed)");
+  }
+
+  // Work Done Validation
+  if (!formData.work_done || !formData.work_done.trim()) {
+    errs.work_done = "Required";
+    missingFields.push("Work Done");
+  }
+
+  // Section H - Optional Fields (Minimum 8 Characters)
+  const sectionHFields = [
+    { key: "today_work_summary", label: "Today Work Summary" },
+    { key: "pending_work_details", label: "Pending Work Details" },
+    { key: "reasons_for_delay", label: "Reasons for Delay" },
+    { key: "additional_material_required", label: "Additional Material Required" },
+    { key: "additional_labour_required", label: "Additional Labour Required" },
+    { key: "tomorrow_priority_work", label: "Tomorrow Priority Work" },
+    { key: "client_pm_remarks", label: "Client / PM Remarks" },
+  ] as const;
+
+  sectionHFields.forEach(({ key, label }) => {
+    const value = String(formData[key] || "").trim();
+
+    if (value.length > 0 && value.length < 8) {
+      errs[key] = "Minimum 8 characters required";
+      missingFields.push(`${label} (minimum 8 characters)`);
     }
-    return Object.keys(errs).length === 0;
-  };
+  });
+
+  // Update Errors
+  setErrors(errs);
+
+  // Form Notification
+  if (missingFields.length > 0) {
+      setFormNotification({ type: 'error', message: `Mandatory fields required: ${missingFields.join(', ')}`, fields: missingFields });
+    }
+  return Object.keys(errs).length === 0;
+};
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
