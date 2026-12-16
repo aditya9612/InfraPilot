@@ -19,12 +19,20 @@ import {
     User,
     Users,
     UserCheck,
+    UserX,
+    Clock,
+    AlertTriangle,
     Building2,
     FileSpreadsheet
 } from "lucide-react";
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import labourService, { isInactiveLabour, formatAttendanceBooleanStatus } from '../../../services/labourService';
+import labourService, {
+    isInactiveLabour,
+    formatAttendanceBooleanStatus,
+    getAttendanceStatusBadgeClasses,
+    computeActiveAttendanceStats
+} from '../../../services/labourService';
 import { userService } from '../../../services/userService';
 import SelfCheckInModal from './components/SelfCheckInModal';
 import BulkCheckInModal from '../../../components/attendance/BulkCheckInModal';
@@ -186,6 +194,7 @@ const LabourAttendancePage: React.FC = () => {
     const [empStatusFilter, setEmpStatusFilter] = useState("All Status");
 
     const [empDurationFilter, setEmpDurationFilter] = useState("Today");
+    const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
 
     // History Quick Filter & Pagination
     const [isExporting, setIsExporting] = useState(false);
@@ -201,14 +210,14 @@ const LabourAttendancePage: React.FC = () => {
 
     const [labourAttendances, setLabourAttendances] = useState<any[]>([]);
     const [selectedLabourIds, setSelectedLabourIds] = useState<any[]>([]);
-    const [dashboardStats, setDashboardStats] = useState({ total_labour: 0, present: 0 });
+    const [dashboardStats, setDashboardStats] = useState({ total_labour: 0, present: 0, absent: 0, half_day: 0, late: 0 });
     const [contractorMap] = useState<Record<number, string>>(LOCAL_CONTRACTOR_MAP);
     const [attPage, setAttPage] = useState(0);
     const ATT_PAGE_SIZE = 10;
 
     useEffect(() => {
         setAttPage(0);
-    }, [empSearch, empStatusFilter, empDurationFilter, contextProjectId]);
+    }, [empSearch, empStatusFilter, empDurationFilter, selectedDate, contextProjectId]);
 
     const getActiveProjectId = () => {
         return contextProjectId || 0;
@@ -229,6 +238,9 @@ const LabourAttendancePage: React.FC = () => {
             if (empDurationFilter === 'Today') {
                 fromDate = today;
                 toDate = today;
+            } else if (empDurationFilter === 'Custom Date' && selectedDate) {
+                fromDate = selectedDate;
+                toDate = selectedDate;
             } else if (empDurationFilter === 'Current Month') {
                 const date = new Date();
                 fromDate = new Date(date.getFullYear(), date.getMonth(), 1).toISOString().split('T')[0];
@@ -242,20 +254,16 @@ const LabourAttendancePage: React.FC = () => {
                 toDate = today;
             }
 
-            // 0. Fetch Dashboard Stats
-            let fetchedStats = { total_labour: 0, present: 0 };
-            try {
-                const stats = await labourService.getAttendanceDashboard(activeProjectId, fromDate || undefined, toDate || undefined);
-                if (stats) fetchedStats = { total_labour: stats.total_labour || 0, present: stats.present || 0 };
-            } catch (err) {
-                console.error("Failed to fetch dashboard stats", err);
-            }
-
-            // 1. Fetch ALL labourers for this project
+            // 1. Fetch ALL labourers for this project (plus company-wide inactive lookup)
             let allLabourers: any[] = [];
+            let companyLabours: any[] = [];
             try {
-                const labRes = await labourService.getLabours(activeProjectId, { limit: 50 });
+                const [labRes, allLabRes] = await Promise.all([
+                    labourService.getLabours(activeProjectId || undefined, { limit: 500 }),
+                    labourService.getLabours(undefined, { limit: 500 }).catch(() => ({ items: [] }))
+                ]);
                 allLabourers = labRes.items || (labRes as any).data || [];
+                companyLabours = allLabRes?.items || (allLabRes as any)?.data || (Array.isArray(allLabRes) ? allLabRes : []);
 
                 // Add local ones
                 const localKey = `created_labourers_${activeProjectId}`;
@@ -283,11 +291,10 @@ const LabourAttendancePage: React.FC = () => {
             // 2. Fetch Attendances
             const data = await labourService.getAttendanceList(activeProjectId, fromDate || undefined, toDate || undefined);
             const attendances = data.items || (data as any).data || [];
-            const metaTotal = (data as any)?.meta?.total ?? (data as any)?.total;
 
             const inactiveLabourIds = new Set<number>();
             const inactiveUserIds = new Set<number>();
-            allLabourers.forEach((lab: any) => {
+            [...allLabourers, ...companyLabours].forEach((lab: any) => {
                 if (isInactiveLabour(lab)) {
                     if (lab.id != null) inactiveLabourIds.add(Number(lab.id));
                     if (lab.labour_id != null) inactiveLabourIds.add(Number(lab.labour_id));
@@ -363,17 +370,9 @@ const LabourAttendancePage: React.FC = () => {
 
             setLabourAttendances(enrichedAttendances);
 
-            const finalTotalLabour = (metaTotal !== undefined && metaTotal !== null && Number(metaTotal) > 0)
-                ? Number(metaTotal)
-                : (fetchedStats.total_labour || enrichedAttendances.length);
-
-            const finalPresentCount = fetchedStats.present || 
-                enrichedAttendances.filter((a: any) => a.status?.toLowerCase() === 'present' || (a.in_time && a.in_time !== '--:--')).length;
-
-            setDashboardStats({
-                total_labour: finalTotalLabour,
-                present: finalPresentCount
-            });
+            // Compute summary stats strictly from valid Active labour attendance records
+            const activeStats = computeActiveAttendanceStats(enrichedAttendances);
+            setDashboardStats(activeStats);
         } catch (error) {
             console.error("Failed to fetch labour attendances", error);
         }
@@ -381,7 +380,7 @@ const LabourAttendancePage: React.FC = () => {
 
     useEffect(() => {
         fetchLabourAttendances();
-    }, [empDurationFilter]);
+    }, [empDurationFilter, selectedDate, contextProjectId]);
 
     const handleExport = async () => {
         setIsExporting(true);
@@ -550,9 +549,17 @@ const LabourAttendancePage: React.FC = () => {
     const filteredLabourAttendances = labourAttendances.filter(lab => {
         // Status filtering
         if (empStatusFilter !== 'All Status') {
-            const status = lab.status?.toLowerCase() || '';
+            const status = String(lab.status || '').trim().toLowerCase();
             const filterStatus = empStatusFilter.toLowerCase();
-            if (status !== filterStatus) return false;
+            if (filterStatus === 'present') {
+                if (!['present', 'completed', 'on time', 'on_time'].includes(status)) return false;
+            } else if (filterStatus === 'half-day') {
+                if (!['half-day', 'half day', 'half_day'].includes(status)) return false;
+            } else if (filterStatus === 'on time') {
+                if (!['present', 'on time', 'on_time'].includes(status)) return false;
+            } else if (status !== filterStatus) {
+                return false;
+            }
         }
 
         // Date-based filtering: ensure records match the selected duration
@@ -561,10 +568,17 @@ const LabourAttendancePage: React.FC = () => {
 
         if (empDurationFilter === 'Today') {
             if (attDate && attDate !== today) return false;
+        } else if (empDurationFilter === 'Custom Date' && selectedDate) {
+            if (attDate && attDate !== selectedDate) return false;
         } else if (empDurationFilter === 'Current Month') {
             const date = new Date();
             const monthStart = new Date(date.getFullYear(), date.getMonth(), 1).toISOString().split('T')[0];
             const monthEnd = new Date(date.getFullYear(), date.getMonth() + 1, 0).toISOString().split('T')[0];
+            if (attDate && (attDate < monthStart || attDate > monthEnd)) return false;
+        } else if (empDurationFilter === 'Last Month') {
+            const date = new Date();
+            const monthStart = new Date(date.getFullYear(), date.getMonth() - 1, 1).toISOString().split('T')[0];
+            const monthEnd = new Date(date.getFullYear(), date.getMonth(), 0).toISOString().split('T')[0];
             if (attDate && (attDate < monthStart || attDate > monthEnd)) return false;
         }
 
@@ -658,23 +672,54 @@ const LabourAttendancePage: React.FC = () => {
                 </div>
 
                 {/* Stat Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 my-2">
-                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center shrink-0">
-                            <Users className="w-6 h-6" />
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 my-2">
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <Users className="w-5 h-5" />
                         </div>
-                        <div>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Labour</p>
-                            <h3 className="text-2xl font-black text-slate-800">{dashboardStats.total_labour}</h3>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 truncate">Total Labour</p>
+                            <h3 className="text-2xl font-black text-slate-900">{dashboardStats.total_labour}</h3>
                         </div>
                     </div>
-                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
-                            <UserCheck className="w-6 h-6" />
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <UserCheck className="w-5 h-5" />
                         </div>
-                        <div>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Present Today</p>
-                            <h3 className="text-2xl font-black text-slate-800">{dashboardStats.present}</h3>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 truncate">
+                                {empDurationFilter === 'Today' ? 'Present Today' : 'Present'}
+                            </p>
+                            <h3 className="text-2xl font-black text-emerald-700">{dashboardStats.present}</h3>
+                        </div>
+                    </div>
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                            <UserX className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 truncate">
+                                {empDurationFilter === 'Today' ? 'Absent Today' : 'Absent'}
+                            </p>
+                            <h3 className="text-2xl font-black text-rose-600">{dashboardStats.absent}</h3>
+                        </div>
+                    </div>
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                            <Clock className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 truncate">Half Day</p>
+                            <h3 className="text-2xl font-black text-amber-600">{dashboardStats.half_day}</h3>
+                        </div>
+                    </div>
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                            <AlertTriangle className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 truncate">Late</p>
+                            <h3 className="text-2xl font-black text-orange-600">{dashboardStats.late}</h3>
                         </div>
                     </div>
                 </div>
@@ -710,26 +755,54 @@ const LabourAttendancePage: React.FC = () => {
                                         onChange={e => setEmpStatusFilter(e.target.value)}
                                     >
                                         <option value="All Status">All Status</option>
-                                        <option value="On Time">On Time</option>
+                                        <option value="Present">Present</option>
+                                        <option value="Half-Day">Half-Day</option>
                                         <option value="Late">Late</option>
+                                        <option value="Absent">Absent</option>
                                     </select>
                                 </div>
                             </div>
 
-                            <div className="min-w-[150px]">
+                            <div className="min-w-[160px]">
                                 <label className="block text-xs font-medium text-slate-600 mb-1.5">Duration Filter</label>
                                 <div className="relative">
                                     <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-primary" />
                                     <select
                                         className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all appearance-none bg-white cursor-pointer"
                                         value={empDurationFilter}
-                                        onChange={e => setEmpDurationFilter(e.target.value)}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            setEmpDurationFilter(val);
+                                            if (val === 'Today') {
+                                                setSelectedDate(new Date().toISOString().split('T')[0]);
+                                            }
+                                        }}
                                     >
                                         <option value="Today">Today</option>
+                                        <option value="Custom Date">Selected Date</option>
                                         <option value="Current Month">Current Month</option>
                                         <option value="Last Month">Last Month</option>
                                     </select>
                                 </div>
+                            </div>
+
+                            <div className="min-w-[160px]">
+                                <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Date</label>
+                                <input
+                                    type="date"
+                                    value={selectedDate}
+                                    onChange={(e) => {
+                                        const picked = e.target.value;
+                                        setSelectedDate(picked);
+                                        const todayStr = new Date().toISOString().split('T')[0];
+                                        if (picked === todayStr) {
+                                            setEmpDurationFilter('Today');
+                                        } else if (picked) {
+                                            setEmpDurationFilter('Custom Date');
+                                        }
+                                    }}
+                                    className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all bg-white"
+                                />
                             </div>
                         </div>
                     </div>
@@ -899,7 +972,7 @@ const LabourAttendancePage: React.FC = () => {
                                                     <MapPin className="w-3 h-3" /> View
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 text-center"><span className={`px-2 py-0.5 ${lab.status === 'absent' ? 'bg-rose-50 text-rose-500 border-rose-200' : 'bg-emerald-50 text-emerald-500 border-emerald-200'} border rounded-full text-[9px] font-bold uppercase tracking-widest`}>{lab.status || "present"}</span></td>
+                                            <td className="px-6 py-4 text-center"><span className={`px-2.5 py-0.5 ${getAttendanceStatusBadgeClasses(lab.status)} border rounded-full text-[9px] font-bold uppercase tracking-widest`}>{lab.status || "Present"}</span></td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex items-center justify-end gap-2 font-inter">
                                                     {/* Removed Check In and Check Out buttons as requested */}
@@ -1062,100 +1135,100 @@ const LabourAttendancePage: React.FC = () => {
                         {/* Details Grid */}
                         <div className="px-6 py-5 grid grid-cols-2 gap-x-6 gap-y-4 border-b border-slate-100">
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Checked In</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Checked In</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.checked_in, "Checked In", "Not Checked In")}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Checked Out</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Checked Out</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.checked_out, "Checked Out", "Not Checked Out")}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Running Hours</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Running Hours</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {selectedLabour.rawAttendance?.running_hours != null ? `${selectedLabour.rawAttendance.running_hours} hrs` : '-'}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p>
-                                <p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.date ?? selectedLabour.attendance_date ?? '-'}</p>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Date</p>
+                                <p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.date ?? selectedLabour.attendance_date ?? '-'}</p>
                             </div>
-                            <div className="col-span-2 mt-2 mb-1"><h4 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-1">Attendance Details</h4></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Worker Name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.labour_name || "Unknown Worker"}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Project Name</p><p className="text-xs font-bold text-slate-800">{selectedLabour.project_name || "-"}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Attendance Date</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.attendance_date ?? selectedLabour.attendance_date ?? '-'}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.status ?? selectedLabour.status ?? '-'}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Time</p><p className="text-xs font-bold text-slate-800">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.in_time ?? selectedLabour.in_time)}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Time</p><p className="text-xs font-bold text-slate-800">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.out_time ?? selectedLabour.out_time)}</p></div>
+                            <div className="col-span-2 mt-2 mb-1"><h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider border-b border-slate-200 pb-1">Attendance Details</h4></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Worker Name</p><p className="text-xs font-normal text-slate-700">{selectedLabour.labour_name || "Unknown Worker"}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Project Name</p><p className="text-xs font-normal text-slate-700">{selectedLabour.project_name || "-"}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Attendance Date</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.attendance_date ?? selectedLabour.attendance_date ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Status</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.status ?? selectedLabour.status ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Check-In Time</p><p className="text-xs font-normal text-slate-700">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.in_time ?? selectedLabour.in_time)}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Check-Out Time</p><p className="text-xs font-normal text-slate-700">{formatTimestamp(selectedLabour.rawAttendance?.attendance?.out_time ?? selectedLabour.out_time)}</p></div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Working Hours</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Working Hours</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {selectedLabour.rawAttendance?.attendance?.working_hours != null ? `${selectedLabour.rawAttendance.attendance.working_hours} hrs` : '-'}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Overtime Hours</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Overtime Hours</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {selectedLabour.rawAttendance?.attendance?.overtime_hours != null ? `${selectedLabour.rawAttendance.attendance.overtime_hours} hrs` : '-'}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Image</p>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Check-In Image</p>
                                 {selectedLabour.rawAttendance?.attendance?.check_in_image ? (
                                     <img src={selectedLabour.rawAttendance.attendance.check_in_image} alt="Check In" className="w-16 h-16 object-cover rounded-lg border border-slate-200 shadow-sm" />
                                 ) : (
-                                    <p className="text-xs font-bold text-slate-800">-</p>
+                                    <p className="text-xs font-normal text-slate-700">-</p>
                                 )}
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Image</p>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Check-Out Image</p>
                                 {selectedLabour.rawAttendance?.attendance?.check_out_image ? (
                                     <img src={selectedLabour.rawAttendance.attendance.check_out_image} alt="Check Out" className="w-16 h-16 object-cover rounded-lg border border-slate-200 shadow-sm" />
                                 ) : (
-                                    <p className="text-xs font-bold text-slate-800">-</p>
+                                    <p className="text-xs font-normal text-slate-700">-</p>
                                 )}
                             </div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-In Address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_in_address ?? '-'}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Check-Out Address</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.check_out_address ?? '-'}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Task Description</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.task_description ?? '-'}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Remarks</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.remarks ?? '-'}</p></div>
-                            <div><p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Work Location Type</p><p className="text-xs font-bold text-slate-800">{selectedLabour.rawAttendance?.attendance?.work_location_type ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Check-In Address</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.check_in_address ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Check-Out Address</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.check_out_address ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Task Description</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.task_description ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Remarks</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.remarks ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Work Location Type</p><p className="text-xs font-normal text-slate-700">{selectedLabour.rawAttendance?.attendance?.work_location_type ?? '-'}</p></div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Approval Status</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Approval Status</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_approved, "Approved", "Pending")}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Geofence Status</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Geofence Status</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_outside_geofence, "Outside Geofence", "Inside Geofence")}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Punctuality Status</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Punctuality Status</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_late, "Late", "On Time")}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Late Minutes</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Late Minutes</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {selectedLabour.rawAttendance?.attendance?.late_minutes != null ? `${selectedLabour.rawAttendance.attendance.late_minutes} min` : '-'}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Early Departure</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Early Departure</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {formatAttendanceBooleanStatus(selectedLabour.rawAttendance?.attendance?.is_early_departure, "Early Departure", "No")}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Early Minutes</p>
-                                <p className="text-xs font-bold text-slate-800">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Early Minutes</p>
+                                <p className="text-xs font-normal text-slate-700">
                                     {selectedLabour.rawAttendance?.attendance?.early_minutes != null ? `${selectedLabour.rawAttendance.attendance.early_minutes} min` : '-'}
                                 </p>
                             </div>

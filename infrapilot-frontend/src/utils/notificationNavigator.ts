@@ -29,6 +29,56 @@ function buildUrlWithParams(basePath: string, params: Record<string, string | un
   return qs ? `${basePath}?${qs}` : basePath;
 }
 
+function extractMaterialStockTarget(
+  notification: Partial<Notification> & Record<string, any>,
+  rawEntity: string,
+  targetId?: string | number
+) {
+  const explicitName = String(
+    notification.material_name || notification.item_name || ""
+  ).trim();
+  const rawTitle = String(notification.title || "").trim();
+  const rawDesc = String(
+    notification.description || notification.message || notification.details || ""
+  ).trim();
+  const combined = `${rawTitle} ${rawDesc}`;
+
+  let extractedName = explicitName;
+  if (!extractedName) {
+    const prefixMatch = combined.match(
+      /(?:low stock(?: alert)?|out of stock|stock alert|min(?:imum)?(?: stock)? threshold(?: alert)?|threshold(?: reached)?|reorder alert)\s*(?:for|on|:|-|—)?\s*["']?([A-Za-z0-9][A-Za-z0-9\s\-/&().]{2,60}?)["']?(?=\s+(?:is|has|at|dropped|fell|below|under|remaining|stock|level|threshold|in|on|@|\(|\[|,|$))/i
+    );
+    const beforeVerbMatch = combined.match(
+      /^(?:alert\s*[:\-—]\s*)?["']?([A-Za-z0-9][A-Za-z0-9\s\-/&()]{2,55}?)["']?\s+(?:stock|inventory|quantity|qty)?\s*(?:is|has dropped|fell|reached|below)\b/i
+    );
+    const titleColonMatch = rawTitle.match(
+      /(?:low stock|stock alert|material alert|material)\s*[:\-—]\s*["']?([^"()\[\]\n]{2,60})["']?/i
+    );
+    const descForMatch = rawDesc.match(
+      /(?:for|of)\s+["']?([A-Za-z0-9][A-Za-z0-9\s\-/&()]{2,55}?)["']?(?=\s*(?:\(|@|is|has|stock|remaining|below|threshold|,|$))/i
+    );
+    extractedName = (
+      prefixMatch?.[1] ||
+      titleColonMatch?.[1] ||
+      beforeVerbMatch?.[1] ||
+      descForMatch?.[1] ||
+      ""
+    )
+      .replace(/\s*\([^)]*\)\s*$/, "")
+      .replace(/^(?:material|item|stock)\s*[:\-—]?\s*/i, "")
+      .trim();
+  }
+
+  const matId =
+    notification.material_id ??
+    (matchesAny(rawEntity, ["material", "stock", "inventory"]) ? targetId : undefined);
+
+  return {
+    materialName: extractedName || undefined,
+    materialId: matId != null && String(matId).trim() !== "" ? String(matId) : undefined,
+  };
+}
+
 /**
  * Resolves the exact application route for any notification based on:
  * 1. Structured backend `link` / `url` / `action_url`
@@ -62,11 +112,27 @@ export function resolveNotificationRoute(
     /\b(PO[-_]?\d{4}[-_]\d+|PO\d+|EQ-\d+|GRN[-_]?\d+)\b/i
   );
   const recordCode = codeMatch ? codeMatch[1].toUpperCase() : undefined;
+  const stockTarget = extractMaterialStockTarget(notification, rawEntity, targetId);
 
   // If explicit internal link is provided and valid for current role
   if (originalRawLink.startsWith("/")) {
     const allowedPrefixes = VALID_ROLE_LINK_PREFIXES[normalizedRole] || [];
     if (allowedPrefixes.some((prefix) => rawLink.startsWith(prefix))) {
+      // Enrich generic inventory links with targeted material search/id params when available
+      if (
+        (rawLink === "/inventory" || rawLink === "/inventory/stock" || rawLink === "/admin/inventory" || rawLink === "/admin/inventory/stock") &&
+        (stockTarget.materialName || stockTarget.materialId || recordCode)
+      ) {
+        return {
+          path: buildUrlWithParams(originalRawLink === "/inventory" ? "/inventory/stock" : originalRawLink, {
+            tab: "inventory",
+            search: stockTarget.materialName || recordCode,
+            materialId: stockTarget.materialId,
+          }),
+          targetEntity: "material",
+          targetId: stockTarget.materialId ?? targetId,
+        };
+      }
       return { path: originalRawLink, targetEntity: rawEntity || undefined, targetId };
     }
   }
@@ -176,8 +242,16 @@ export function resolveNotificationRoute(
     if (fullText.includes("material request")) {
       return { path: "/engineer/approvals/material", targetEntity: "material_request", targetId };
     }
-    if (matchesAny(fullText, ["material", "inventory", "stock", "low stock", "supplier"])) {
-      return { path: "/inventory/stock?tab=inventory", targetEntity: "material", targetId };
+    if (matchesAny(fullText, ["material", "inventory", "stock", "low stock", "threshold", "supplier"])) {
+      return {
+        path: buildUrlWithParams("/inventory/stock", {
+          tab: "inventory",
+          search: stockTarget.materialName || recordCode,
+          materialId: stockTarget.materialId,
+        }),
+        targetEntity: "material",
+        targetId: stockTarget.materialId ?? targetId,
+      };
     }
     // Drawings & Documents (must check BEFORE generic "approval" so drawing approval alerts route here)
     if (matchesAny(fullText, ["drawing", "blueprint", "document", "folder"])) {
@@ -256,8 +330,16 @@ export function resolveNotificationRoute(
     if (matchesAny(fullText, ["outward", "material issue", /\bmin\b/i])) {
       return { path: "/inventory/stock?tab=outward", targetEntity: "outward", targetId };
     }
-    if (matchesAny(fullText, ["material", "inventory", "stock", "supplier"])) {
-      return { path: "/inventory/stock?tab=inventory", targetEntity: "material", targetId };
+    if (matchesAny(fullText, ["material", "inventory", "stock", "low stock", "threshold", "supplier"])) {
+      return {
+        path: buildUrlWithParams("/inventory/stock", {
+          tab: "inventory",
+          search: stockTarget.materialName || recordCode,
+          materialId: stockTarget.materialId,
+        }),
+        targetEntity: "material",
+        targetId: stockTarget.materialId ?? targetId,
+      };
     }
     if (matchesAny(fullText, ["drawing", "blueprint", "document", "folder"])) {
       return { path: "/manager/documents", targetEntity: "drawing", targetId };
@@ -333,8 +415,16 @@ export function resolveNotificationRoute(
   if (matchesAny(fullText, ["outward", "material issue", /\bmin\b/i])) {
     return { path: "/admin/inventory/stock?tab=outward", targetEntity: "outward", targetId };
   }
-  if (matchesAny(fullText, ["material", "inventory", "stock", "supplier"])) {
-    return { path: "/admin/inventory/stock?tab=inventory", targetEntity: "material", targetId };
+  if (matchesAny(fullText, ["material", "inventory", "stock", "low stock", "threshold", "supplier"])) {
+    return {
+      path: buildUrlWithParams("/admin/inventory/stock", {
+        tab: "inventory",
+        search: stockTarget.materialName || recordCode,
+        materialId: stockTarget.materialId,
+      }),
+      targetEntity: "material",
+      targetId: stockTarget.materialId ?? targetId,
+    };
   }
   if (matchesAny(fullText, ["drawing", "blueprint", "document", "folder"])) {
     return { path: "/admin/documents", targetEntity: "drawing", targetId };

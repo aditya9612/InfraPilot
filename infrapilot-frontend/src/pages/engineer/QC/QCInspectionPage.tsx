@@ -937,7 +937,7 @@ const QCInspectionPage = () => {
                             disabled={isSubmitting}
                             className="px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50 font-inter"
                         >
-                            {isSubmitting ? "Syncing..." : (isEditModalOpen ? "Edit Qc" : "Save Qc")}
+                            {isSubmitting ? "Syncing..." : (isEditModalOpen ? "Save Changes" : "Save Qc")}
                         </button>
                     </>
                 }
@@ -1210,45 +1210,45 @@ const QCInspectionPage = () => {
                             <div className="font-inter">
                                 <div className="grid grid-cols-2 gap-x-12 gap-y-6 font-inter">
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Project</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter truncate">{selectedQc.project_id ? (projects.find(p => Number(p.id) === Number(selectedQc.project_id))?.project_name || projects.find(p => Number(p.id) === Number(selectedQc.project_id))?.name || `Project #${selectedQc.project_id}`) : 'N/A'}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Project</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter truncate">{selectedQc.project_id ? (projects.find(p => Number(p.id) === Number(selectedQc.project_id))?.project_name || projects.find(p => Number(p.id) === Number(selectedQc.project_id))?.name || `Project #${selectedQc.project_id}`) : 'N/A'}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Task</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter truncate" title={getTaskName(selectedQc.task_id as number)}>{getTaskName(selectedQc.task_id as number)}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Task</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter truncate" title={getTaskName(selectedQc.task_id as number)}>{getTaskName(selectedQc.task_id as number)}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">DSR</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter truncate" title={getDsrName(selectedQc.dsr_id as number)}>{getDsrName(selectedQc.dsr_id as number)}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">DSR</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter truncate" title={getDsrName(selectedQc.dsr_id as number)}>{getDsrName(selectedQc.dsr_id as number)}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Inspection Type</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter">{selectedQc.inspection_type}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Inspection Type</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">{selectedQc.inspection_type}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Test Type</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter">{selectedQc.test_type}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Test Type</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">{selectedQc.test_type}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Result</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter">{selectedQc.result}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Result</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">{selectedQc.result}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Standard Value</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter">{selectedQc.standard_value}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Standard Value</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">{selectedQc.standard_value}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Status</p>
-                                        <p className={`text-sm font-bold font-inter ${selectedQc.status === 'Pass' ? 'text-emerald-500' : 'text-red-600'}`}>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Status</p>
+                                        <p className={`text-sm font-semibold font-inter ${selectedQc.status === 'Pass' ? 'text-emerald-600' : 'text-red-600'}`}>
                                             {selectedQc.status}
                                         </p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Engineer Name</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter truncate" title={selectedQc.engineer_name}>{selectedQc.engineer_name || 'N/A'}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Engineer Name</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter truncate" title={selectedQc.engineer_name}>{selectedQc.engineer_name || 'N/A'}</p>
                                     </div>
                                     <div className="font-inter col-span-2 mt-2">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 font-inter">Report File Preview</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-3 font-inter">Report File Preview</p>
                                         {(() => {
                                             const fileUrl = (selectedQc as any).report_file_url || selectedQc.report_file || (selectedQc as any)['report file'];
                                             if (fileUrl) {
@@ -1289,7 +1289,7 @@ const QCInspectionPage = () => {
                                                                                 <Eye className="w-5 h-5" />
                                                                             </div>
                                                                             <div className="flex-1 min-w-0">
-                                                                                <p className="text-sm font-bold text-slate-800 truncate">Document {index + 1}</p>
+                                                                                <p className="text-sm font-semibold text-slate-800 truncate">Document {index + 1}</p>
                                                                                 <p className="text-xs text-slate-500 uppercase">{isPdf ? 'PDF File' : 'File'}</p>
                                                                             </div>
                                                                         </div>
@@ -1303,12 +1303,12 @@ const QCInspectionPage = () => {
                                                     </div>
                                                 );
                                             }
-                                            return <p className="text-sm font-bold text-slate-800 font-inter truncate">N/A</p>;
+                                            return <p className="text-sm font-normal text-slate-700 font-inter truncate">N/A</p>;
                                         })()}
                                     </div>
                                     <div className="font-inter col-span-2">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Remarks</p>
-                                        <p className="text-sm font-medium text-slate-600 font-inter whitespace-pre-wrap">{selectedQc.remarks && selectedQc.remarks !== 'null' ? selectedQc.remarks : 'N/A'}</p>
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Remarks</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter whitespace-pre-wrap">{selectedQc.remarks && selectedQc.remarks !== 'null' ? selectedQc.remarks : 'N/A'}</p>
                                     </div>
                                 </div>
                             </div>

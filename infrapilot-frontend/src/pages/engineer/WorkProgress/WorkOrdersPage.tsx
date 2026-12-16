@@ -419,90 +419,90 @@ const WorkOrdersPage = () => {
         {selectedWorkOrder && (
           <div className="grid grid-cols-2 gap-x-8 gap-y-6">
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Work Order Number</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.work_order_number || `WO-${selectedWorkOrder.id}`}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Work Order Number</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.work_order_number || `WO-${selectedWorkOrder.id}`}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Project</p>
-              <p className="text-sm font-medium text-slate-800">
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Project</p>
+              <p className="text-sm font-normal text-slate-700">
                 {assignedProjects.find(p => p.id === selectedWorkOrder.project_id)?.project_name || "Rohan Harita"}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Contractor</p>
-              <p className="text-sm font-medium text-slate-800">{selectedContractorName}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Contractor</p>
+              <p className="text-sm font-normal text-slate-700">{selectedContractorName}</p>
             </div>
 
             <div className="col-span-2">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Work Description</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.work_description || "—"}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Work Description</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.work_description || "—"}</p>
             </div>
 
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Quantity</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.total_quantity || 0}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Total Quantity</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.total_quantity || 0}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Completed Quantity</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.completed_quantity || 0}</p>
-            </div>
-
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Rate</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.rate || 0}</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Amount</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.total_amount || 0}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Completed Quantity</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.completed_quantity || 0}</p>
             </div>
 
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Status</p>
-              <span className={`px-2.5 py-1 text-[11px] font-bold rounded-md inline-block ${statusBadge[selectedWorkOrder.status?.toUpperCase() || "PENDING"] || "bg-slate-100 text-slate-600"}`}>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Rate</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.rate || 0}</p>
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Total Amount</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.total_amount || 0}</p>
+            </div>
+
+            <div>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Status</p>
+              <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md inline-block ${statusBadge[selectedWorkOrder.status?.toUpperCase() || "PENDING"] || "bg-slate-100 text-slate-600"}`}>
                 {selectedWorkOrder.status?.replace(/_/g, " ") || "PENDING"}
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Start Date</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.start_date || "—"}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Start Date</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.start_date || "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">End Date</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.end_date || "—"}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">End Date</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.end_date || "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Payment Terms</p>
-              <p className="text-sm font-medium text-slate-800">{selectedWorkOrder.payment_terms || "—"}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">Payment Terms</p>
+              <p className="text-sm font-normal text-slate-700">{selectedWorkOrder.payment_terms || "—"}</p>
             </div>
             <div className="col-span-2 rounded-xl border border-slate-100 bg-slate-50 p-4">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">BOQ Details</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-2">BOQ Details</p>
               {workOrderBoqItem ? (
                 <>
-                  <p className="text-sm font-bold text-slate-800">{workOrderBoqItem.item_name}</p>
+                  <p className="text-sm font-semibold text-slate-800">{workOrderBoqItem.item_name}</p>
                   {workOrderBoqItem.description && (
-                    <p className="text-sm text-slate-600 mt-1">{workOrderBoqItem.description}</p>
+                    <p className="text-sm font-normal text-slate-600 mt-1">{workOrderBoqItem.description}</p>
                   )}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                     <div>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Quantity</p>
-                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.quantity} {workOrderBoqItem.unit}</p>
+                      <p className="text-xs font-extrabold text-slate-900 uppercase">Quantity</p>
+                      <p className="text-sm font-normal text-slate-700">{workOrderBoqItem.quantity} {workOrderBoqItem.unit}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Unit Cost</p>
-                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.unit_cost}</p>
+                      <p className="text-xs font-extrabold text-slate-900 uppercase">Unit Cost</p>
+                      <p className="text-sm font-normal text-slate-700">{workOrderBoqItem.unit_cost}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Total Cost</p>
-                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.total_cost ?? "—"}</p>
+                      <p className="text-xs font-extrabold text-slate-900 uppercase">Total Cost</p>
+                      <p className="text-sm font-normal text-slate-700">{workOrderBoqItem.total_cost ?? "—"}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">Status</p>
-                      <p className="text-sm font-medium text-slate-800">{workOrderBoqItem.status || "—"}</p>
+                      <p className="text-xs font-extrabold text-slate-900 uppercase">Status</p>
+                      <p className="text-sm font-normal text-slate-700">{workOrderBoqItem.status || "—"}</p>
                     </div>
                   </div>
                 </>
               ) : (
-                <p className="text-sm font-medium text-slate-600">
+                <p className="text-sm font-normal text-slate-600">
                   {selectedWorkOrder.boq_id ? `BOQ #${selectedWorkOrder.boq_id}` : "No BOQ item assigned"}
                 </p>
               )}

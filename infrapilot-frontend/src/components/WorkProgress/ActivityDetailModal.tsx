@@ -147,73 +147,73 @@ const ActivityDetailModal = ({ isOpen, onClose, activity, onEdit: _onEdit }: Act
         <div className="p-6 sm:p-8 space-y-6 max-h-[60vh] overflow-y-auto">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Created At</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.created_at ? formatDateTimeToIST(activity.created_at) : "-"}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Created At</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.created_at ? formatDateTimeToIST(activity.created_at) : "-"}</p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Total Completed</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.total_completed} {activity.unit}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Total Completed</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.total_completed} {activity.unit}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Updated At</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.updated_at ? formatDateTimeToIST(activity.updated_at) : "-"}</p>
-            </div>
-
-            <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Remaining Quantity</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.remaining_quantity} {activity.unit}</p>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Activity Name</p>
-              <p className="text-sm font-bold text-slate-700 break-words" title={activity.activity_name}>{activity.activity_name}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Updated At</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.updated_at ? formatDateTimeToIST(activity.updated_at) : "-"}</p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">BOQ Name / Code</p>
-              <p className="text-sm font-bold text-slate-700 break-words" title={boqName}>{boqName}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Remaining Quantity</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.remaining_quantity} {activity.unit}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Activity Name</p>
+              <p className="text-sm font-normal text-slate-700 break-words" title={activity.activity_name}>{activity.activity_name}</p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Completion Percentage</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{Number(activity.completion_percentage || 0).toFixed(1)}%</p>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Planned Quantity</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.planned_quantity} {activity.unit}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">BOQ Name / Code</p>
+              <p className="text-sm font-normal text-slate-700 break-words" title={boqName}>{boqName}</p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Unit</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.unit}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Completion Percentage</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{Number(activity.completion_percentage || 0).toFixed(1)}%</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Status</p>
-              <span className={`inline-block px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest rounded-lg ${statusBadge[activity.status] || "bg-slate-100 text-slate-500"}`}>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Planned Quantity</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.planned_quantity} {activity.unit}</p>
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Unit</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.unit}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Status</p>
+              <span className={`inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-lg ${statusBadge[activity.status] || "bg-slate-100 text-slate-500"}`}>
                 {activity.status}
               </span>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Start Date</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{formatDateBySettings(activity.start_date)}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Start Date</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{formatDateBySettings(activity.start_date)}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">End Date</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{formatDateBySettings(activity.end_date)}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">End Date</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{formatDateBySettings(activity.end_date)}</p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Work Order</p>
-              <p className="text-sm font-bold text-slate-700 break-words" title={workOrderName}>{workOrderName}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Work Order</p>
+              <p className="text-sm font-normal text-slate-700 break-words" title={workOrderName}>{workOrderName}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Engineer Name</p>
-              <p className="text-sm font-bold text-slate-700 break-words" title={engineerName}>{isLoadingEngineer ? <span className="animate-pulse">Loading...</span> : engineerName}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Engineer Name</p>
+              <p className="text-sm font-normal text-slate-700 break-words" title={engineerName}>{isLoadingEngineer ? <span className="animate-pulse">Loading...</span> : engineerName}</p>
             </div>
             <div className="min-w-0 col-span-2">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Site Location / Area</p>
-              <p className="text-sm font-bold text-slate-700 break-words">{activity.location || "—"}</p>
+              <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 truncate">Site Location / Area</p>
+              <p className="text-sm font-normal text-slate-700 break-words">{activity.location || "—"}</p>
             </div>
           </div>
         </div>

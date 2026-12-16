@@ -5,13 +5,14 @@ import Modal from "../../../components/common/Modal";
 import ConfirmModal from "../../../components/common/ConfirmModal";
 import Pagination from "../../../components/common/Pagination";
 import ProjectSelector from "../../../components/common/ProjectSelector";
+import { CustomSelect } from "../../../components/common/CustomDropdown";
 import toast from "react-hot-toast";
 import {
     Search, Trash2, RotateCcw, FileDown, Activity, AlertCircle,
-    LogIn, LogOut, Camera, MapPin, Eye, Filter, Calendar, Plus, Edit2,
-    IndianRupee, Briefcase, UserPlus, Users
+    LogIn, LogOut, Camera, MapPin, Eye, Filter, Calendar, Edit2,
+    IndianRupee, Briefcase, UserPlus, Users, X
 } from "lucide-react";
-import { labourService, LABOUR_FIELD_LIMITS, sanitizeLabourEmail } from "../../../services/labourService";
+import { labourService, LABOUR_FIELD_LIMITS, sanitizeLabourEmail, getAttendanceStatusBadgeClasses } from "../../../services/labourService";
 import { paymentService } from "../../../services/paymentService";
 import { masterService } from "../../../services/masterService";
 import { projectService } from "../../../services/projectService";
@@ -79,6 +80,7 @@ const LabourRegistryPage = () => {
     const [isGeneratingPayroll, setIsGeneratingPayroll] = useState(false);
     const [isExportingPayroll, setIsExportingPayroll] = useState(false);
     const [payingId, setPayingId] = useState<number | null>(null);
+    const [payrollError, setPayrollError] = useState<string | null>(null);
 
     // Attendance filters
     const [empDurationFilter, setEmpDurationFilter] = useState("Today");
@@ -120,6 +122,22 @@ const LabourRegistryPage = () => {
     const [allUsers, setAllUsers] = useState<any[]>([]);
     const [selectedUserId, setSelectedUserId] = useState<string | number>("");
     const [isAssigningEngineer, setIsAssigningEngineer] = useState(false);
+    const [selectedEngineer, setSelectedEngineer] = useState<any>(null);
+    const [isViewEngineerModalOpen, setIsViewEngineerModalOpen] = useState(false);
+    const [isEditEngineerModalOpen, setIsEditEngineerModalOpen] = useState(false);
+    const [isFetchingEngineerDetail, setIsFetchingEngineerDetail] = useState(false);
+    const [isSavingEngineer, setIsSavingEngineer] = useState(false);
+    const [editEngineerErrors, setEditEngineerErrors] = useState<Record<string, string>>({});
+    const [editEngineerForm, setEditEngineerForm] = useState({
+        user_id: 0,
+        full_name: "",
+        email: "",
+        mobile_number: "",
+        designation: "",
+        department: "",
+        address: "",
+        is_active: true
+    });
 
     // Delete Engineer
     const [isDeleteEngineerModalOpen, setIsDeleteEngineerModalOpen] = useState(false);
@@ -410,26 +428,146 @@ const LabourRegistryPage = () => {
             }
             else if (activeTab === "Site Engineers") fetchSiteEngineers();
             else if (activeTab === "Attendance") fetchAttendance();
-            else if (activeTab === "Payroll") fetchPayrollData();
+            else if (activeTab === "Payroll") {
+                setPayrollError(null);
+                fetchPayrollData();
+            }
         }
     }, [activeTab, fetchLaborers, fetchSiteEngineers, fetchAttendance, fetchPayrollData, isProjectLoading, projectId, isGlobalView]);
+
+    const handleViewSiteEngineer = async (engineer: any) => {
+        const targetId = Number(engineer?.id || engineer?.user_id || 0);
+        setSelectedEngineer(engineer);
+        setIsViewEngineerModalOpen(true);
+        if (!targetId) return;
+        setIsFetchingEngineerDetail(true);
+        try {
+            const detail = await userService.getUserById(targetId);
+            if (detail) {
+                setSelectedEngineer({ ...engineer, ...detail });
+            }
+        } catch {
+            // Fall back to row data already shown in table
+        } finally {
+            setIsFetchingEngineerDetail(false);
+        }
+    };
+
+    const handleOpenEditSiteEngineer = async (engineer: any) => {
+        const targetId = Number(engineer?.id || engineer?.user_id || 0);
+        setEditEngineerErrors({});
+        setEditEngineerForm({
+            user_id: targetId,
+            full_name: engineer?.full_name || engineer?.name || "",
+            email: engineer?.email || "",
+            mobile_number: engineer?.mobile_number || engineer?.phone || "",
+            designation: engineer?.designation || "",
+            department: engineer?.department || "",
+            address: engineer?.address || "",
+            is_active: engineer?.is_active !== false
+        });
+        setIsEditEngineerModalOpen(true);
+        if (!targetId) return;
+        setIsFetchingEngineerDetail(true);
+        try {
+            const detail = await userService.getUserById(targetId);
+            if (detail) {
+                setEditEngineerForm({
+                    user_id: targetId,
+                    full_name: detail.full_name || detail.name || engineer?.full_name || engineer?.name || "",
+                    email: detail.email || engineer?.email || "",
+                    mobile_number: detail.mobile_number || (detail as any).phone || engineer?.mobile_number || engineer?.phone || "",
+                    designation: detail.designation || engineer?.designation || "",
+                    department: detail.department || engineer?.department || "",
+                    address: detail.address || engineer?.address || "",
+                    is_active: detail.is_active !== false
+                });
+            }
+        } catch {
+            // Fall back to row data
+        } finally {
+            setIsFetchingEngineerDetail(false);
+        }
+    };
+
+    const handleSaveSiteEngineer = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const nextErrors: Record<string, string> = {};
+        if (!editEngineerForm.full_name.trim()) {
+            nextErrors.full_name = "Engineer name is required.";
+        }
+        if (editEngineerForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEngineerForm.email.trim())) {
+            nextErrors.email = "Please enter a valid email address.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setEditEngineerErrors(nextErrors);
+            return;
+        }
+        if (!editEngineerForm.user_id) return;
+
+        setIsSavingEngineer(true);
+        try {
+            await userService.updateUser(editEngineerForm.user_id, {
+                full_name: editEngineerForm.full_name.trim(),
+                email: editEngineerForm.email.trim() || undefined,
+                mobile_number: editEngineerForm.mobile_number.trim() || undefined,
+                designation: editEngineerForm.designation.trim() || undefined,
+                department: editEngineerForm.department.trim() || undefined,
+                address: editEngineerForm.address.trim() || undefined,
+                is_active: editEngineerForm.is_active
+            });
+            toast.success("Site engineer updated successfully!");
+            setIsEditEngineerModalOpen(false);
+            fetchSiteEngineers();
+        } catch (err: any) {
+            const detail = err?.response?.data?.detail;
+            const msg = typeof detail === "string"
+                ? detail
+                : Array.isArray(detail)
+                    ? detail.map((d: any) => d?.msg).filter(Boolean).join(", ")
+                    : "Failed to update site engineer";
+            toast.error(msg || "Failed to update site engineer");
+        } finally {
+            setIsSavingEngineer(false);
+        }
+    };
 
     const handleGeneratePayroll = async () => {
         if (!projectId) return;
         setIsGeneratingPayroll(true);
+        setPayrollError(null);
         try {
             await paymentService.generatePayroll({ month: payrollMonth, year: payrollYear, project_id: Number(projectId) });
             toast.success("Payroll generated successfully.");
             fetchPayrollData();
         } catch (err: any) {
             let errorMsg = "Failed to generate payroll.";
-            const detail = err?.response?.data?.detail;
+            const detail = err?.response?.data?.detail ?? err?.response?.data?.message;
             if (typeof detail === 'string') {
                 errorMsg = detail;
             } else if (Array.isArray(detail)) {
-                errorMsg = detail.map((d: any) => d.msg).join(', ');
+                errorMsg = detail.map((d: any) => d?.msg || String(d)).filter(Boolean).join(', ');
             }
-            toast.error(errorMsg);
+
+            // Resolve internal "Labour <id>" reference to actual worker name when available
+            const labourMatch = errorMsg.match(/Labour\s+#?(\d+)/i);
+            if (labourMatch) {
+                const targetLabourId = Number(labourMatch[1]);
+                const matched =
+                    payrollList.find((p: any) => Number(p.labour_id || p.id) === targetLabourId) ||
+                    laborers.find((l: any) => Number(l.id || l.labour_id) === targetLabourId);
+                const workerName = matched?.labour_name || matched?.full_name;
+                if (workerName) {
+                    errorMsg = errorMsg.replace(/Labour\s+#?\d+/i, `${workerName} (Labour #${targetLabourId})`);
+                }
+            }
+
+            if (errorMsg.toLowerCase().includes("partial") && errorMsg.toLowerCase().includes("regenerate")) {
+                errorMsg = `${errorMsg}. Partial payroll records cannot be regenerated — settle the remaining balance via Pay or keep the existing payroll cycle.`;
+            }
+
+            setPayrollError(errorMsg);
+            toast.error(errorMsg, { duration: 5000 });
         } finally {
             setIsGeneratingPayroll(false);
         }
@@ -750,7 +888,7 @@ const LabourRegistryPage = () => {
                                             </span>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`px-2 py-0.5 border rounded-full text-[9px] font-bold uppercase tracking-widest ${lab.status === "absent" ? "bg-rose-50 text-rose-500 border-rose-200" : "bg-emerald-50 text-emerald-500 border-emerald-200"}`}>{lab.status || "present"}</span>
+                                            <span className={`px-2.5 py-0.5 border rounded-full text-[9px] font-bold uppercase tracking-widest ${getAttendanceStatusBadgeClasses(lab.status)}`}>{lab.status || "Present"}</span>
                                         </td>
                                         <td className="px-6 py-4 text-center">
                                             <div className="flex items-center justify-center gap-1">
@@ -772,6 +910,26 @@ const LabourRegistryPage = () => {
 
     const renderPayroll = () => (
         <div className="space-y-6 p-4">
+            {payrollError && (
+                <div className="flex items-start justify-between gap-3 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 shadow-xs">
+                    <div className="flex items-start gap-3">
+                        <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                            <p className="text-xs font-extrabold uppercase tracking-wider text-rose-900">Payroll Regeneration Blocked</p>
+                            <p className="text-xs font-medium text-rose-700 mt-0.5 leading-relaxed">{payrollError}</p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setPayrollError(null)}
+                        className="p-1 text-rose-400 hover:text-rose-700 rounded-lg transition-colors"
+                        title="Dismiss"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                </div>
+            )}
+
             {/* Payroll Stat Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border-b border-slate-50 pb-6">
                 <div className="bg-slate-50 rounded-xl p-4 flex items-center gap-3 border border-slate-100 shadow-sm">
@@ -813,13 +971,12 @@ const LabourRegistryPage = () => {
             </div>
 
             <div className="overflow-x-auto font-inter">
-                <table className="w-full text-left min-w-[1200px]">
+                <table className="w-full text-left min-w-[980px]">
                     <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
                         <tr>
                             <th className="px-6 py-4">Labour Name</th>
                             <th className="px-6 py-4">Skill Type</th>
                             <th className="px-6 py-4 text-center">Daily Wage</th>
-                            <th className="px-6 py-4 text-center">Days Present</th>
                             <th className="px-6 py-4 text-center">OT Hours</th>
                             <th className="px-6 py-4 text-center">Total Wage Earned</th>
                             <th className="px-6 py-4 text-center">Status</th>
@@ -828,9 +985,9 @@ const LabourRegistryPage = () => {
                     </thead>
                     <tbody className="divide-y divide-slate-50">
                         {isLoading ? (
-                            <tr><td colSpan={8} className="p-20 text-center text-slate-400">Syncing payroll intelligence...</td></tr>
+                            <tr><td colSpan={7} className="p-20 text-center text-slate-400">Syncing payroll intelligence...</td></tr>
                         ) : currentListData.length === 0 ? (
-                            <tr><td colSpan={8} className="p-12 text-center text-slate-400">No payroll data available</td></tr>
+                            <tr><td colSpan={7} className="p-12 text-center text-slate-400">No payroll data available</td></tr>
                         ) : pagedData.map((labour: any, index: number) => (
                             <tr key={labour.labour_id ?? index} className="hover:bg-slate-50/50 transition-colors">
                                 <td className="px-6 py-4">
@@ -845,14 +1002,19 @@ const LabourRegistryPage = () => {
                                 <td className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-slate-500">{labour.skill_category || "—"}</td>
                                 <td className="px-6 py-4 text-center text-slate-500">₹{(labour.daily_wage_rate?.toLocaleString?.() ?? labour.daily_wage_rate ?? labour.daily_wage) || "—"}</td>
                                 <td className="px-6 py-4 text-center">
-                                    <span className="text-sm font-bold text-slate-700">{labour.days_present != null ? `${labour.days_present}` : (labour.total_working_hours != null ? `${(labour.total_working_hours / 8).toFixed(1)}` : "—")}</span>
-                                </td>
-                                <td className="px-6 py-4 text-center">
                                     <span className="text-sm font-bold text-slate-700 tabular-nums">{labour.ot_hours != null ? `${labour.ot_hours}h` : (labour.total_overtime_hours != null ? `${labour.total_overtime_hours}h` : "—")}</span>
                                 </td>
                                 <td className="px-6 py-4 text-center text-slate-800 font-bold">₹{(labour.total_wage || labour.total_wage_earned || 0).toLocaleString()}</td>
                                 <td className="px-6 py-4 text-center">
-                                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest ${labour.status === "Active" ? "bg-emerald-50 text-emerald-600" : "bg-slate-50 text-slate-500"}`}>
+                                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${
+                                        String(labour.status || "").toLowerCase() === "paid" || String(labour.status || "").toLowerCase() === "active"
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            : String(labour.status || "").toLowerCase() === "partial"
+                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                : String(labour.status || "").toLowerCase() === "pending" || String(labour.status || "").toLowerCase() === "unpaid"
+                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                    : "bg-slate-50 text-slate-500 border-slate-200"
+                                    }`}>
                                         {labour.status || "Inactive"}
                                     </span>
                                 </td>
@@ -882,7 +1044,7 @@ const LabourRegistryPage = () => {
             <Navbar title="Personnel Registry" breadcrumb={["Manager", "Resources", "Personnel"]} />
             <PageTransition className="p-6 bg-slate-50 min-h-screen font-inter flex flex-col">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-                    <div><h1 className="inline-block text-2xl font-extrabold text-slate-900 tracking-tight bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg mb-1">Site Engineer & Labour</h1><p className="text-slate-500 text-sm">Deployment oversight, attendance metrics, and payroll compliance auditing.</p></div>
+                    <div><h1 className="inline-block text-2xl font-extrabold text-slate-900 tracking-tight bg-blue-100/80 border-l-4 border-primary px-3.5 py-1.5 rounded-r-lg shadow-xs mb-1">Site Engineer & Labour</h1><p className="text-slate-500 text-sm">Deployment oversight, attendance metrics, and payroll compliance auditing.</p></div>
                     <div className="flex flex-wrap items-center gap-3">
                         <ProjectSelector variant="page" />
                         {activeTab === "Registry" && (
@@ -997,47 +1159,74 @@ const LabourRegistryPage = () => {
                     <div className="flex-1 overflow-auto">
                         {activeTab === "Registry" && renderRegistry()}
                         {activeTab === "Site Engineers" && (
-                            <table className="w-full text-left whitespace-nowrap">
-                                <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
-                                    <tr>
-                                        <th className="px-6 py-4">Engineer Name</th>
-                                        <th className="px-6 py-4">Email / Contact</th>
-                                        <th className="px-6 py-4">Role</th>
-                                        <th className="px-6 py-4">Status</th>
-                                        <th className="px-6 py-4 text-right">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-50">
-                                    {isLoading ? <tr><td colSpan={5} className="p-10 text-center text-slate-400">Loading site engineers...</td></tr>
-                                        : siteEngineers.length > 0 ? siteEngineers.map((engineer: any) => (
-                                            <tr key={engineer.id || engineer.user_id} className="hover:bg-slate-50/50 transition-colors group">
-                                                <td className="px-6 py-4">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-[10px] font-bold text-blue-600">{(engineer.name || engineer.full_name || "E").charAt(0)}</div>
-                                                        <div className="flex flex-col"><span className="text-sm font-bold text-slate-800">{engineer.name || engineer.full_name || "Unknown"}</span></div>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-xs font-medium text-slate-600">{engineer.email || engineer.phone || "—"}</td>
-                                                <td className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-slate-500">{engineer.role || "Site Engineer"}</td>
-                                                <td className="px-6 py-4"><span className="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-emerald-50 text-emerald-600">Active</span></td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <button
-                                                        onClick={() => {
-                                                            const targetId = engineer.id || engineer.user_id;
-                                                            if (!targetId || !projectId) return;
-                                                            setEngineerToDelete(Number(targetId));
-                                                            setIsDeleteEngineerModalOpen(true);
-                                                        }}
-                                                        className="p-2 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
-                                                        title="Remove from Project"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        )) : <tr><td colSpan={5} className="p-10 text-center text-slate-400 font-medium">No site engineers assigned to this project</td></tr>}
-                                </tbody>
-                            </table>
+                            <>
+                                <div className="px-6 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
+                                    <h2 className="inline-block text-sm font-extrabold text-slate-900 bg-blue-100/80 border-l-4 border-primary px-3 py-1 rounded-r-md">
+                                        Assigned Site Engineers ({siteEngineers.length})
+                                    </h2>
+                                </div>
+                                <table className="w-full text-left whitespace-nowrap">
+                                    <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
+                                        <tr>
+                                            <th className="px-6 py-4">Engineer Name</th>
+                                            <th className="px-6 py-4">Email / Contact</th>
+                                            <th className="px-6 py-4">Role</th>
+                                            <th className="px-6 py-4">Status</th>
+                                            <th className="px-6 py-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-50">
+                                        {isLoading ? <tr><td colSpan={5} className="p-10 text-center text-slate-400">Loading site engineers...</td></tr>
+                                            : siteEngineers.length > 0 ? siteEngineers.map((engineer: any) => (
+                                                <tr key={engineer.id || engineer.user_id} className="hover:bg-slate-50/50 transition-colors group">
+                                                    <td className="px-6 py-4">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-[10px] font-bold text-blue-600">{(engineer.name || engineer.full_name || "E").charAt(0)}</div>
+                                                            <div className="flex flex-col"><span className="text-sm font-bold text-slate-800">{engineer.name || engineer.full_name || "Unknown"}</span></div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-6 py-4 text-xs font-medium text-slate-600">{engineer.email || engineer.phone || engineer.mobile_number || "—"}</td>
+                                                    <td className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-slate-500">{engineer.role || "Site Engineer"}</td>
+                                                    <td className="px-6 py-4">
+                                                        <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest ${engineer.is_active === false ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"}`}>
+                                                            {engineer.is_active === false ? "Inactive" : "Active"}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-4 text-right">
+                                                        <div className="inline-flex items-center justify-end gap-1">
+                                                            <button
+                                                                onClick={() => handleViewSiteEngineer(engineer)}
+                                                                className="p-2 text-slate-500 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                                                                title="View Engineer Details"
+                                                            >
+                                                                <Eye className="w-4 h-4" />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleOpenEditSiteEngineer(engineer)}
+                                                                className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                                                                title="Edit Engineer"
+                                                            >
+                                                                <Edit2 className="w-4 h-4" />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => {
+                                                                    const targetId = engineer.id || engineer.user_id;
+                                                                    if (!targetId || !projectId) return;
+                                                                    setEngineerToDelete(Number(targetId));
+                                                                    setIsDeleteEngineerModalOpen(true);
+                                                                }}
+                                                                className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                                                                title="Remove from Project"
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )) : <tr><td colSpan={5} className="p-10 text-center text-slate-400 font-medium">No site engineers assigned to this project</td></tr>}
+                                    </tbody>
+                                </table>
+                            </>
                         )}
                         {activeTab === "Attendance" && renderAttendance()}
                         {activeTab === "Payroll" && renderPayroll()}
@@ -1536,19 +1725,26 @@ const LabourRegistryPage = () => {
             <Modal isOpen={isAssignEngineerModalOpen} onClose={() => setIsAssignEngineerModalOpen(false)} title="Assign Site Engineer to Project" maxWidth="max-w-md">
                 <div className="p-6 space-y-4">
                     <div>
-                        <label className="block text-xs font-bold text-slate-600 uppercase tracking-widest mb-2">Select User</label>
-                        <select
-                            value={selectedUserId}
-                            onChange={e => setSelectedUserId(e.target.value)}
-                            className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-primary/20"
-                        >
-                            <option value="">-- Select an Engineer --</option>
-                            {allUsers.map((u: any) => (
-                                <option key={u.id || u.user_id} value={u.id || u.user_id}>
-                                    {u.name || u.full_name || `User #${u.id || u.user_id}`} ({u.role || "User"})
-                                </option>
-                            ))}
-                        </select>
+                        <CustomSelect
+                            label="Select User"
+                            icon={Users}
+                            value={selectedUserId ? String(selectedUserId) : ""}
+                            onChange={(val: any) => setSelectedUserId(val)}
+                            options={allUsers
+                                .filter((u: any) => u.is_active !== false)
+                                .map((u: any) => {
+                                    const uid = u.id || u.user_id;
+                                    return {
+                                        id: String(uid),
+                                        label: u.name || u.full_name || `User #${uid}`,
+                                        badge: u.role || "User"
+                                    };
+                                })}
+                            placeholder="-- Select an Engineer --"
+                            searchable={false}
+                            maxHeight="max-h-56"
+                            portal
+                        />
                     </div>
                     <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
                         <button
@@ -1581,6 +1777,194 @@ const LabourRegistryPage = () => {
                         </button>
                     </div>
                 </div>
+            </Modal>
+
+            {/* View Site Engineer Modal */}
+            <Modal isOpen={isViewEngineerModalOpen} onClose={() => setIsViewEngineerModalOpen(false)} title="Site Engineer Details" maxWidth="max-w-lg">
+                {selectedEngineer && (
+                    <div className="p-6 space-y-5 font-inter">
+                        <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                            <div className="flex items-center gap-3">
+                                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-primary flex items-center justify-center text-lg font-extrabold">
+                                    {(selectedEngineer.full_name || selectedEngineer.name || "E").charAt(0)}
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-extrabold text-slate-900">
+                                        {selectedEngineer.full_name || selectedEngineer.name || "Unknown Engineer"}
+                                    </h3>
+                                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                                        {selectedEngineer.designation || selectedEngineer.role || "Site Engineer"}
+                                    </p>
+                                </div>
+                            </div>
+                            <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${selectedEngineer.is_active === false ? "bg-rose-50 text-rose-600 border-rose-200" : "bg-emerald-50 text-emerald-600 border-emerald-200"}`}>
+                                {selectedEngineer.is_active === false ? "Inactive" : "Active"}
+                            </span>
+                        </div>
+
+                        {isFetchingEngineerDetail && (
+                            <p className="text-xs text-slate-400 font-medium">Loading latest profile details...</p>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50/70 p-4 rounded-xl border border-slate-100">
+                            <div>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Full Name</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1">{selectedEngineer.full_name || selectedEngineer.name || "—"}</p>
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Role</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1">{selectedEngineer.role || "SiteEngineer"}</p>
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Email Address</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1 break-all">{selectedEngineer.email || "—"}</p>
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Mobile Number</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1">{selectedEngineer.mobile_number || selectedEngineer.phone || "—"}</p>
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Designation</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1">{selectedEngineer.designation || "—"}</p>
+                            </div>
+                            <div>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Department</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1">{selectedEngineer.department || "—"}</p>
+                            </div>
+                            <div className="sm:col-span-2">
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">Address</p>
+                                <p className="text-sm font-normal text-slate-700 mt-1">{selectedEngineer.address || "—"}</p>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setIsViewEngineerModalOpen(false)}
+                                className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-slate-200 transition-all"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
+
+            {/* Edit Site Engineer Modal */}
+            <Modal isOpen={isEditEngineerModalOpen} onClose={() => setIsEditEngineerModalOpen(false)} title="Edit Site Engineer" maxWidth="max-w-lg">
+                <form onSubmit={handleSaveSiteEngineer} className="p-6 space-y-4 font-inter">
+                    {isFetchingEngineerDetail && (
+                        <p className="text-xs text-slate-400 font-medium">Refreshing engineer details...</p>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="sm:col-span-2">
+                            <label className="block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5">
+                                Full Name <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                value={editEngineerForm.full_name}
+                                onChange={(e) => {
+                                    setEditEngineerForm({ ...editEngineerForm, full_name: e.target.value });
+                                    if (editEngineerErrors.full_name) setEditEngineerErrors({ ...editEngineerErrors, full_name: "" });
+                                }}
+                                placeholder="Enter full name"
+                                className={`w-full px-3.5 py-2.5 border rounded-xl text-sm outline-none transition-all ${editEngineerErrors.full_name ? "border-rose-400 focus:ring-2 focus:ring-rose-200" : "border-slate-200 focus:ring-2 focus:ring-primary/20 focus:border-primary"}`}
+                            />
+                            {editEngineerErrors.full_name && <p className="text-xs text-rose-500 font-medium mt-1">{editEngineerErrors.full_name}</p>}
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5">Email Address</label>
+                            <input
+                                type="email"
+                                value={editEngineerForm.email}
+                                onChange={(e) => {
+                                    setEditEngineerForm({ ...editEngineerForm, email: e.target.value });
+                                    if (editEngineerErrors.email) setEditEngineerErrors({ ...editEngineerErrors, email: "" });
+                                }}
+                                placeholder="engineer@company.com"
+                                className={`w-full px-3.5 py-2.5 border rounded-xl text-sm outline-none transition-all ${editEngineerErrors.email ? "border-rose-400 focus:ring-2 focus:ring-rose-200" : "border-slate-200 focus:ring-2 focus:ring-primary/20 focus:border-primary"}`}
+                            />
+                            {editEngineerErrors.email && <p className="text-xs text-rose-500 font-medium mt-1">{editEngineerErrors.email}</p>}
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5">Mobile Number</label>
+                            <input
+                                type="text"
+                                value={editEngineerForm.mobile_number}
+                                onChange={(e) => setEditEngineerForm({ ...editEngineerForm, mobile_number: e.target.value })}
+                                placeholder="Enter mobile number"
+                                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5">Designation</label>
+                            <input
+                                type="text"
+                                value={editEngineerForm.designation}
+                                onChange={(e) => setEditEngineerForm({ ...editEngineerForm, designation: e.target.value })}
+                                placeholder="e.g. Senior Site Engineer"
+                                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5">Department</label>
+                            <input
+                                type="text"
+                                value={editEngineerForm.department}
+                                onChange={(e) => setEditEngineerForm({ ...editEngineerForm, department: e.target.value })}
+                                placeholder="e.g. Civil"
+                                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                            <label className="block text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1.5">Address</label>
+                            <input
+                                type="text"
+                                value={editEngineerForm.address}
+                                onChange={(e) => setEditEngineerForm({ ...editEngineerForm, address: e.target.value })}
+                                placeholder="Enter address"
+                                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            />
+                        </div>
+
+                        <div className="sm:col-span-2 flex items-center gap-2.5 pt-1">
+                            <input
+                                id="edit-engineer-active"
+                                type="checkbox"
+                                checked={editEngineerForm.is_active}
+                                onChange={(e) => setEditEngineerForm({ ...editEngineerForm, is_active: e.target.checked })}
+                                className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer"
+                            />
+                            <label htmlFor="edit-engineer-active" className="text-xs font-extrabold text-slate-900 uppercase tracking-wider cursor-pointer">
+                                Active Account
+                            </label>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button
+                            type="button"
+                            onClick={() => setIsEditEngineerModalOpen(false)}
+                            className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-slate-200 transition-all"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={isSavingEngineer}
+                            className="px-5 py-2.5 bg-primary text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-blue-600 transition-all disabled:opacity-50"
+                        >
+                            {isSavingEngineer ? "Saving..." : "Save Changes"}
+                        </button>
+                    </div>
+                </form>
             </Modal>
         </>
     );

@@ -180,7 +180,7 @@ const PayrollReportPage: React.FC = () => {
                             onClick={() => setActiveStatFilter(s.status as any)}
                             className={`bg-white rounded-xl p-5 shadow-sm border border-slate-100 transition-all cursor-pointer hover:shadow-md hover:border-primary/20 hover:scale-[1.02] active:scale-95 group ${activeStatFilter === s.status ? "ring-2 ring-primary/20" : ""}`}
                         >
-                            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 group-hover:text-primary transition-colors">
+                            <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 group-hover:text-primary transition-colors">
                                 {s.title}
                             </p>
                             <p className={`text-2xl font-bold ${s.accent}`}>{s.value}</p>
@@ -201,7 +201,7 @@ const PayrollReportPage: React.FC = () => {
                             { label: "Avg Daily Wage", val: `${Number(payrollStats.avg_daily_wage || payrollStats.average_wage || 0).toLocaleString()}`, color: "text-primary" },
                         ].map(item => (
                             <div key={item.label} className="bg-white border border-slate-100 rounded-xl px-4 py-3 shadow-sm">
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{item.label}</p>
+                                <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider">{item.label}</p>
                                 <p className={`text-lg font-bold mt-0.5 ${item.color}`}>{item.val}</p>
                             </div>
                         ))}
@@ -299,16 +299,16 @@ const PayrollReportPage: React.FC = () => {
                         ) : (
                             <table className="w-full text-left min-w-[1000px]">
                                 <thead>
-                                    <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
-                                        <th className="px-6 py-4">Labour Name</th>
-                                        <th className="px-6 py-4">Skill Type</th>
-                                        <th className="px-6 py-4 text-center">Daily Wage</th>
-                                        <th className="px-6 py-4 text-center">Days Present</th>
-                                        <th className="px-6 py-4 text-center">OT Hours</th>
-                                        <th className="px-6 py-4 text-center">Total Wage Earned</th>
-                                        <th className="px-6 py-4 text-center">Status</th>
+                                    <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
+                                        <th className="px-6 py-4 font-extrabold">Labour Name</th>
+                                        <th className="px-6 py-4 font-extrabold">Skill Type</th>
+                                        <th className="px-6 py-4 text-center font-extrabold">Daily Wage</th>
+                                        <th className="px-6 py-4 text-center font-extrabold">Days Present</th>
+                                        <th className="px-6 py-4 text-center font-extrabold">OT Hours</th>
+                                        <th className="px-6 py-4 text-center font-extrabold">Total Wage Earned</th>
+                                        <th className="px-6 py-4 text-center font-extrabold">Status</th>
                                         {activeTab === 'payroll_list' && (
-                                            <th className="px-6 py-4 text-center">Actions</th>
+                                            <th className="px-6 py-4 text-center font-extrabold">Actions</th>
                                         )}
                                     </tr>
                                 </thead>

@@ -832,41 +832,41 @@ const WorkOrdersPage = () => {
             <div className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">WORK ORDER NUMBER</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.work_order_number || `WO-${selectedViewOrder.id.toString().padStart(4, '0')}`}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">WORK ORDER NUMBER</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.work_order_number || `WO-${selectedViewOrder.id.toString().padStart(4, '0')}`}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">PROJECT</p>
-                  <p className="font-medium text-slate-900">{projects.find(p => p.id === selectedViewOrder.project_id)?.name || `Project #${selectedViewOrder.project_id}`}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">PROJECT</p>
+                  <p className="font-normal text-slate-700">{projects.find(p => p.id === selectedViewOrder.project_id)?.name || `Project #${selectedViewOrder.project_id}`}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">CONTRACTOR</p>
-                  <p className="font-medium text-slate-900">{contractors.find(c => c.id === selectedViewOrder.contractor_id)?.name || `Contractor #${selectedViewOrder.contractor_id}`}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">CONTRACTOR</p>
+                  <p className="font-normal text-slate-700">{contractors.find(c => c.id === selectedViewOrder.contractor_id)?.name || `Contractor #${selectedViewOrder.contractor_id}`}</p>
                 </div>
                 <div className="col-span-2">
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">WORK DESCRIPTION</p>
-                  <p className="font-medium text-slate-900 whitespace-pre-wrap">{selectedViewOrder.work_description}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">WORK DESCRIPTION</p>
+                  <p className="font-normal text-slate-700 whitespace-pre-wrap">{selectedViewOrder.work_description}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">TOTAL QUANTITY</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.total_quantity}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">TOTAL QUANTITY</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.total_quantity}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">COMPLETED QUANTITY</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.completed_quantity || 0}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">COMPLETED QUANTITY</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.completed_quantity || 0}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">RATE</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.rate}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">RATE</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.rate}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">TOTAL AMOUNT</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.total_amount || (selectedViewOrder.total_quantity * selectedViewOrder.rate)}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">TOTAL AMOUNT</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.total_amount || (selectedViewOrder.total_quantity * selectedViewOrder.rate)}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">STATUS</p>
-                  <p className="font-medium text-slate-900">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${selectedViewOrder.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' :
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">STATUS</p>
+                  <p className="font-normal text-slate-700">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${selectedViewOrder.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' :
                       selectedViewOrder.status === 'In Progress' ? 'bg-blue-100 text-blue-700' :
                         'bg-amber-100 text-amber-700'
                       }`}>
@@ -875,24 +875,24 @@ const WorkOrdersPage = () => {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">BOQ ITEM</p>
-                  <p className="font-medium text-slate-900">
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">BOQ ITEM</p>
+                  <p className="font-normal text-slate-700">
                     {selectedViewOrder.boq_id
                       ? ((selectedViewOrder as any).boq_name || (selectedViewOrder as any).boq_item_name || boqMap[Number(selectedViewOrder.boq_id)] || '—')
                       : '—'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">START DATE</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.start_date || '—'}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">START DATE</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.start_date || '—'}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">END DATE</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.end_date || '—'}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">END DATE</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.end_date || '—'}</p>
                 </div>
                 <div className="col-span-2">
-                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">PAYMENT TERMS</p>
-                  <p className="font-medium text-slate-900">{selectedViewOrder.payment_terms || '—'}</p>
+                  <p className="text-xs font-extrabold text-slate-900 uppercase mb-1">PAYMENT TERMS</p>
+                  <p className="font-normal text-slate-700">{selectedViewOrder.payment_terms || '—'}</p>
                 </div>
               </div>
 

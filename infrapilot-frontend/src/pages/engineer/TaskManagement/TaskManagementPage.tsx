@@ -19,7 +19,7 @@ import Modal from '../../../components/common/Modal';
 import { projectService } from '../../../services/projectService';
 import { boqService } from '../../../services/boqService';
 import { workProgressService } from '../../../services/workProgressService';
-import labourService, { filterActiveAssignees } from '../../../services/labourService';
+import labourService, { filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours } from '../../../services/labourService';
 import { useProject } from '../../../context/ProjectContext';
 import type { Task, ProjectMember, ProjectStatus } from '../../../types/project';
 import { formatDisplayDate, formatDateTimeToIST } from '../../../utils/dateUtils';
@@ -262,6 +262,10 @@ const TaskManagementPage = () => {
     const [selectedEditTask, setSelectedEditTask] = useState<FrontendTask | null>(null);
     const [editProjectId, setEditProjectId] = useState<number | null>(null);
     const [editLabours, setEditLabours] = useState<any[]>([]);
+    const [editActiveLabours, setEditActiveLabours] = useState<any[]>([]);
+    const [editStartDate, setEditStartDate] = useState('');
+    const [editAttendanceRecords, setEditAttendanceRecords] = useState<any[]>([]);
+    const [editAbsentWarning, setEditAbsentWarning] = useState<string | null>(null);
 
     const [editFormState, setEditFormState] = useState({
         priority: 3,
@@ -274,6 +278,8 @@ const TaskManagementPage = () => {
 
     useEffect(() => {
         if (selectedEditTask) {
+             setEditAbsentWarning(null);
+             setEditStartDate(selectedEditTask.start_date ? new Date(selectedEditTask.start_date).toISOString().split('T')[0] : '');
              setEditFormState({
                  priority: (() => {
                      const p = String(selectedEditTask.priority || '').toUpperCase();
@@ -330,20 +336,45 @@ const TaskManagementPage = () => {
     const [passRemark, setPassRemark] = useState("");
     const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
     const [projectLabours, setProjectLabours] = useState<any[]>([]);
+    const [mergedCompanyLabours, setMergedCompanyLabours] = useState<any[]>([]);
+    const [passAttendanceRecords, setPassAttendanceRecords] = useState<any[]>([]);
+    const [passAbsentWarning, setPassAbsentWarning] = useState<string | null>(null);
 
     // Image Modal State
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
     useEffect(() => {
         if (projectId) {
-            projectService.getProjectMembers(projectId).then(res => {
-                setProjectMembers(Array.isArray(res) ? res : (res.items || res.data || []));
-            }).catch(() => { });
-            labourService.getLabours(projectId, { limit: 100 }).then((res: any) => {
-                setProjectLabours(Array.isArray(res) ? res : (res.items || res.data || []));
+            Promise.all([
+                projectService.getProjectMembers(projectId),
+                getMergedProjectLabours(projectId)
+            ]).then(([res, { projLabours, mergedLabours }]: any) => {
+                const rawMembers = Array.isArray(res) ? res : (res?.items || res?.data || res?.members || []);
+                setMergedCompanyLabours(mergedLabours);
+                setProjectMembers(filterActiveAssignees(rawMembers, mergedLabours));
+                setProjectLabours(filterActiveAssignees(projLabours, mergedLabours));
             }).catch(() => { });
         }
     }, [projectId]);
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const editEffectiveStartDate = editStartDate || todayStr;
+
+    useEffect(() => {
+        if (!isPassModalOpen || !projectId) {
+            setPassAbsentWarning(null);
+            return;
+        }
+        setPassAbsentWarning(null);
+        labourService.getAttendanceList(projectId, todayStr, todayStr)
+            .then((res: any) => {
+                const items = Array.isArray(res) ? res : (res?.items || res?.data || []);
+                setPassAttendanceRecords(items);
+            })
+            .catch(() => setPassAttendanceRecords([]));
+    }, [isPassModalOpen, projectId, todayStr]);
+
+    const passAbsentLookup = buildAbsentLabourLookup(passAttendanceRecords, projectLabours, todayStr, todayStr);
 
     useEffect(() => {
         if (!selectedTask || !projectId) return;
@@ -396,7 +427,7 @@ const TaskManagementPage = () => {
                 boqService.getBoqItems(projectId).catch(() => []),
                 workProgressService.listActivities(projectId).catch(() => []),
                 projectService.getProjects(100, 0).catch(() => []),
-                labourService.getLabours(projectId, { limit: 100 }).catch(() => [])
+                labourService.getLabours(projectId, { limit: 500 }).catch(() => [])
             ]);
 
             const membersList: ProjectMember[] = Array.isArray(fetchedMembers) ? fetchedMembers : (fetchedMembers.items || fetchedMembers.data || fetchedMembers.members || []);
@@ -654,16 +685,44 @@ const TaskManagementPage = () => {
         if (isEditModalOpen && editProjectId) {
             Promise.all([
                 projectService.getProjectMembers(editProjectId),
-                labourService.getLabours(editProjectId, { limit: 200 }).catch(() => [])
-            ]).then(([membersData, laboursData]: any) => {
+                getMergedProjectLabours(editProjectId)
+            ]).then(([membersData, { projLabours, mergedLabours }]: any) => {
                 const rawMembers = Array.isArray(membersData) ? membersData : (membersData?.items || membersData?.data || membersData?.members || []);
-                const rawLabours = Array.isArray(laboursData) ? laboursData : (laboursData?.items || laboursData?.data || []);
-                setEditLabours(filterActiveAssignees(rawMembers, rawLabours));
+                setEditLabours(filterActiveAssignees(rawMembers, mergedLabours));
+                setEditActiveLabours(filterActiveAssignees(projLabours, mergedLabours));
             }).catch((err: any) => {
                 console.error("Failed to load labours for edit modal", err);
             });
         }
     }, [isEditModalOpen, editProjectId]);
+
+    useEffect(() => {
+        if (!isEditModalOpen || !editProjectId) {
+            setEditAttendanceRecords([]);
+            return;
+        }
+        labourService.getAttendanceList(editProjectId, editEffectiveStartDate, editEffectiveStartDate)
+            .then((res: any) => {
+                const items = Array.isArray(res) ? res : (res?.items || res?.data || []);
+                setEditAttendanceRecords(items);
+            })
+            .catch(() => setEditAttendanceRecords([]));
+    }, [isEditModalOpen, editProjectId, editEffectiveStartDate]);
+
+    const editAbsentLookup = buildAbsentLabourLookup(editAttendanceRecords, editActiveLabours, editEffectiveStartDate, todayStr);
+
+    useEffect(() => {
+        if (!isEditModalOpen || !editFormState.assigned_user_ids) return;
+        const selectedEmp = editLabours.find((emp: any) => String(emp.id || emp.user_id) === String(editFormState.assigned_user_ids));
+        const wasOriginalAssignee = String(selectedEditTask?.assigned_user_id || '') === String(editFormState.assigned_user_ids);
+        if (selectedEmp && editAbsentLookup.isItemAbsent(selectedEmp) && (!wasOriginalAssignee || editStartDate !== (selectedEditTask?.start_date ? new Date(selectedEditTask.start_date).toISOString().split('T')[0] : ''))) {
+            const name = selectedEmp.full_name || selectedEmp.name || selectedEmp.labour_name || "Labour";
+            const msg = `Selected labour (${name}) is marked Absent ${editEffectiveStartDate === todayStr ? "today" : `on ${editEffectiveStartDate}`} and cannot be assigned.`;
+            setEditAbsentWarning(msg);
+            toast.error(msg);
+            setEditFormState(prev => ({ ...prev, assigned_user_ids: '' }));
+        }
+    }, [editEffectiveStartDate, editAttendanceRecords, editActiveLabours, isEditModalOpen]);
 
     const handleEditFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -675,6 +734,19 @@ const TaskManagementPage = () => {
         const targetProjectId = Number(formData.get('project_id')) || projectId || 0;
         const assignedUserIds = formData.get('assigned_user_ids') as string;
         const assignedUserIdNum = assignedUserIds && assignedUserIds !== "" && assignedUserIds !== "None" ? Number(assignedUserIds.toString().split(',')[0]) : null;
+
+        if (assignedUserIdNum) {
+            const assignedEmp = editLabours.find((emp: any) => Number(emp.id || emp.user_id) === assignedUserIdNum);
+            const wasOriginalAssignee = Number(selectedEditTask.assigned_user_id || 0) === assignedUserIdNum;
+            const originalDate = selectedEditTask.start_date ? new Date(selectedEditTask.start_date).toISOString().split('T')[0] : '';
+            if (assignedEmp && editAbsentLookup.isItemAbsent(assignedEmp) && (!wasOriginalAssignee || editEffectiveStartDate === todayStr || editStartDate !== originalDate)) {
+                const name = assignedEmp.full_name || assignedEmp.name || assignedEmp.labour_name || "Labour";
+                const msg = `Selected labour (${name}) is marked Absent ${editEffectiveStartDate === todayStr ? "today" : `on ${editEffectiveStartDate}`} and cannot be assigned.`;
+                setEditAbsentWarning(msg);
+                toast.error(msg);
+                return;
+            }
+        }
 
         const instructionImage = formData.get('instruction_image') as File;
 
@@ -881,6 +953,17 @@ const TaskManagementPage = () => {
 
         if (!passNewUserId) {
             toast.error("Please select a team member to pass the task.");
+            return;
+        }
+
+        const chosenPassUser =
+            projectMembers.find((m: any) => Number(m.user_id || m.id) === Number(passNewUserId)) ||
+            projectLabours.find((l: any) => Number(l.id || l.user_id) === Number(passNewUserId));
+        if (chosenPassUser && passAbsentLookup.isItemAbsent(chosenPassUser)) {
+            const name = chosenPassUser.full_name || chosenPassUser.labour_name || chosenPassUser.name || "Labour";
+            const msg = `Selected labour (${name}) is marked Absent today and cannot be assigned.`;
+            setPassAbsentWarning(msg);
+            toast.error(msg);
             return;
         }
 
@@ -1419,22 +1502,22 @@ const TaskManagementPage = () => {
                                     <div className="flex-1 overflow-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                                         <table className="w-full text-left font-inter min-w-[1000px] block md:table">
                                             <thead className="hidden md:table-header-group">
-                                                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
+                                                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
 
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Project</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Title</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Description</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800 text-center">Priority</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Status</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Start / End Date</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Project</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Title</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Description</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900 text-center">Priority</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Status</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Start / End Date</th>
 
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Created By</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Assigned Users</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Completion %</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Created By</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Assigned Users</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Completion %</th>
 
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Delay Days</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Cost (A/P)</th>
-                                                    <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Audio Instruction</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Delay Days</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Cost (A/P)</th>
+                                                    <th className="p-4 whitespace-nowrap font-extrabold text-slate-900">Audio Instruction</th>
                                                     <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800">Instruction Image</th>
 
                                                     <th className="p-4 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-slate-800 text-center">Actions</th>
@@ -1822,19 +1905,19 @@ const TaskManagementPage = () => {
                                         <div className="overflow-x-auto rounded-t-xl custom-scrollbar border-b border-slate-100 flex-1">
                                             <table className="w-full text-left font-inter min-w-[1200px] block md:table">
                                                 <thead className="hidden md:table-header-group">
-                                                    <tr className="bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-widest border-b border-slate-200">
-                                                        <th className="p-4 whitespace-nowrap">Title</th>
-                                                        <th className="p-4 whitespace-nowrap">Category</th>
-                                                        <th className="p-4 whitespace-nowrap">Project Name</th>
-                                                        <th className="p-4 whitespace-nowrap">Priority</th>
-                                                        <th className="p-4 whitespace-nowrap">Description</th>
-                                                        <th className="p-4 whitespace-nowrap">Attachment URL</th>
-                                                        <th className="p-4 whitespace-nowrap">Assigned Name</th>
-                                                        <th className="p-4 whitespace-nowrap">Status</th>
-                                                        <th className="p-4 whitespace-nowrap">Is Deleted</th>
-                                                        <th className="p-4 whitespace-nowrap">Created At</th>
-                                                        <th className="p-4 whitespace-nowrap">Updated At</th>
-                                                        <th className="p-4 whitespace-nowrap text-center">Actions</th>
+                                                    <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Title</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Category</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Project Name</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Priority</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Description</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Attachment URL</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Assigned Name</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Status</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Is Deleted</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Created At</th>
+                                                        <th className="p-4 whitespace-nowrap font-extrabold">Updated At</th>
+                                                        <th className="p-4 whitespace-nowrap text-center font-extrabold">Actions</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="block md:table-row-group">
@@ -1852,8 +1935,8 @@ const TaskManagementPage = () => {
                                                                     <td className="p-4 text-xs text-slate-600 block md:table-cell">{req.category || '-'}</td>
                                                                     <td className="p-4 text-xs font-bold text-slate-800 block md:table-cell">{projectName}</td>
                                                                     <td className="p-4 block md:table-cell">
-                                                                        <span className={`inline-flex px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${priorityBadges[req.priority?.toLowerCase()] || 'bg-slate-200 text-slate-600'}`}>
-                                                                            {req.priority || 'NORMAL'}
+                                                                        <span className={`inline-flex px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${priorityBadges[String(req.priority || '').trim().toUpperCase()] || priorityBadges[mapPriority(req.priority)] || 'bg-slate-500 text-white'}`}>
+                                                                            {String(req.priority || 'LOW').toUpperCase()}
                                                                         </span>
                                                                     </td>
                                                                     <td className="p-4 text-xs text-slate-500 max-w-[150px] truncate block md:table-cell">{req.description || '-'}</td>
@@ -2531,7 +2614,8 @@ const TaskManagementPage = () => {
                                 <input
                                     type="date"
                                     name="start_date"
-                                    defaultValue={selectedEditTask?.start_date ? new Date(selectedEditTask.start_date).toISOString().split('T')[0] : ''}
+                                    value={editStartDate}
+                                    onChange={(e) => setEditStartDate(e.target.value)}
                                     className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300"
                                 />
                             </div>
@@ -2571,18 +2655,46 @@ const TaskManagementPage = () => {
                                     label="Assigned User"
                                     icon={UserCircle}
                                     value={editFormState.assigned_user_ids}
-                                    onChange={(val: any) => handleSelectChange('assigned_user_ids', val)}
+                                    onChange={(val: any) => {
+                                        if (val) {
+                                            const chosen = editLabours.find((emp: any) => String(emp.id || emp.user_id) === String(val));
+                                            if (chosen && editAbsentLookup.isItemAbsent(chosen)) {
+                                                const name = chosen.full_name || chosen.name || chosen.labour_name || "Labour";
+                                                const msg = `Selected labour (${name}) is marked Absent ${editEffectiveStartDate === todayStr ? "today" : `on ${editEffectiveStartDate}`} and cannot be assigned.`;
+                                                setEditAbsentWarning(msg);
+                                                toast.error(msg);
+                                                return;
+                                            }
+                                        }
+                                        setEditAbsentWarning(null);
+                                        handleSelectChange('assigned_user_ids', val);
+                                    }}
+                                    onDisabledClick={(opt) => {
+                                        const msg = `Selected labour (${opt.label}) is marked Absent ${editEffectiveStartDate === todayStr ? "today" : `on ${editEffectiveStartDate}`} and cannot be assigned.`;
+                                        setEditAbsentWarning(msg);
+                                        toast.error(msg);
+                                    }}
                                     options={[
                                         { id: '', label: 'Select User' },
-                                        ...editLabours.map((emp: any) => ({
-                                            id: (emp.id || emp.user_id)?.toString(),
-                                            label: emp.full_name || emp.name || emp.labour_name || `User ${emp.id || emp.user_id}`,
-                                            badge: emp.skill_type || emp.role || 'GENERAL',
-                                            searchKey: `${emp.full_name || emp.name || emp.labour_name || ''} ${emp.skill_type || emp.role || ''} ${emp.worker_code || ''}`
-                                        }))
+                                        ...editLabours.map((emp: any) => {
+                                            const isAbsent = editAbsentLookup.isItemAbsent(emp);
+                                            return {
+                                                id: (emp.id || emp.user_id)?.toString(),
+                                                label: emp.full_name || emp.name || emp.labour_name || `User ${emp.id || emp.user_id}`,
+                                                badge: isAbsent ? (editEffectiveStartDate === todayStr ? 'ABSENT TODAY' : 'ABSENT') : (emp.skill_type || emp.role || 'GENERAL'),
+                                                disabled: isAbsent,
+                                                searchKey: `${emp.full_name || emp.name || emp.labour_name || ''} ${emp.skill_type || emp.role || ''} ${emp.worker_code || ''}`
+                                            };
+                                        })
                                     ]}
                                     placeholder="Select User"
                                 />
+                                {editAbsentWarning && (
+                                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{editAbsentWarning}</span>
+                                    </p>
+                                )}
                                 <input type="hidden" name="assigned_user_ids" value={editFormState.assigned_user_ids} />
                             </div>
 
@@ -2789,37 +2901,76 @@ const TaskManagementPage = () => {
                                         className="px-4 py-2.5 text-sm text-slate-500 cursor-pointer hover:bg-slate-50 transition-colors"
                                     >-- Select Team Member --</div>
                                     
-                                    {filterActiveAssignees(projectMembers, projectLabours).length > 0 && (
+                                    {filterActiveAssignees(projectMembers, mergedCompanyLabours).length > 0 && (
                                         <>
-                                            {filterActiveAssignees(projectMembers, projectLabours).map(m => (
-                                                <div
-                                                    key={`m_${m.user_id}`}
-                                                    onClick={() => { setPassNewUserId(m.user_id); setIsPassUserDropdownOpen(false); }}
-                                                    className={`px-4 py-2.5 text-sm cursor-pointer hover:bg-slate-50 transition-colors ${passNewUserId === m.user_id ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700'}`}
-                                                >
-                                                    {m.full_name} <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">({m.role || 'Member'})</span>
-                                                </div>
-                                            ))}
+                                            {filterActiveAssignees(projectMembers, mergedCompanyLabours).map(m => {
+                                                const isAbsent = passAbsentLookup.isItemAbsent(m);
+                                                return (
+                                                    <div
+                                                        key={`m_${m.user_id}`}
+                                                        onClick={() => {
+                                                            if (isAbsent) {
+                                                                const msg = `Selected labour (${m.full_name}) is marked Absent today and cannot be assigned.`;
+                                                                setPassAbsentWarning(msg);
+                                                                toast.error(msg);
+                                                                return;
+                                                            }
+                                                            setPassAbsentWarning(null);
+                                                            setPassNewUserId(m.user_id);
+                                                            setIsPassUserDropdownOpen(false);
+                                                        }}
+                                                        className={`px-4 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${isAbsent ? 'opacity-60 cursor-not-allowed bg-slate-50/70 text-slate-400' : `cursor-pointer hover:bg-slate-50 ${passNewUserId === m.user_id ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700'}`}`}
+                                                    >
+                                                        <span>
+                                                            {m.full_name} <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">({m.role || 'Member'})</span>
+                                                        </span>
+                                                        {isAbsent && <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[9px] font-bold uppercase tracking-wider shrink-0">ABSENT TODAY</span>}
+                                                    </div>
+                                                );
+                                            })}
                                         </>
                                     )}
 
-                                    {filterActiveAssignees(projectLabours, projectLabours).length > 0 && (
+                                    {filterActiveAssignees(projectLabours, mergedCompanyLabours).length > 0 && (
                                         <>
                                             <div className="px-4 py-1.5 bg-slate-50 border-y border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0">Labours</div>
-                                            {filterActiveAssignees(projectLabours, projectLabours).map(l => (
-                                                <div
-                                                    key={`l_${l.id}`}
-                                                    onClick={() => { setPassNewUserId(l.id); setIsPassUserDropdownOpen(false); }}
-                                                    className={`px-4 py-2.5 text-sm cursor-pointer hover:bg-slate-50 transition-colors ${passNewUserId === l.id ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700'}`}
-                                                >
-                                                    {l.labour_name || l.name} <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">(Labour)</span>
-                                                </div>
-                                            ))}
+                                            {filterActiveAssignees(projectLabours, mergedCompanyLabours).map(l => {
+                                                const isAbsent = passAbsentLookup.isItemAbsent(l);
+                                                const lName = l.labour_name || l.name;
+                                                return (
+                                                    <div
+                                                        key={`l_${l.id}`}
+                                                        onClick={() => {
+                                                            if (isAbsent) {
+                                                                const msg = `Selected labour (${lName}) is marked Absent today and cannot be assigned.`;
+                                                                setPassAbsentWarning(msg);
+                                                                toast.error(msg);
+                                                                return;
+                                                            }
+                                                            setPassAbsentWarning(null);
+                                                            setPassNewUserId(l.id);
+                                                            setIsPassUserDropdownOpen(false);
+                                                        }}
+                                                        className={`px-4 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${isAbsent ? 'opacity-60 cursor-not-allowed bg-slate-50/70 text-slate-400' : `cursor-pointer hover:bg-slate-50 ${passNewUserId === l.id ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700'}`}`}
+                                                    >
+                                                        <span>
+                                                            {lName} <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">(Labour)</span>
+                                                        </span>
+                                                        {isAbsent && <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[9px] font-bold uppercase tracking-wider shrink-0">ABSENT TODAY</span>}
+                                                    </div>
+                                                );
+                                            })}
                                         </>
                                     )}
                                 </div>
                             )}
                         </div>
+                        {passAbsentWarning && (
+                            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{passAbsentWarning}</span>
+                            </p>
+                        )}
                     </div>
                     <div>
                         <label className="block text-sm font-bold text-slate-800 mb-2">Reason / Remarks</label>

@@ -206,20 +206,20 @@ const ClientNotificationsPage = () => {
 
         {/* Stat Cards - clickable to filter (3 Clean Cards) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
-          {/* Card 1: Unread */}
+          {/* Card 1: Total Alerts */}
           <div
-            onClick={() => handleSetFilter("Unread")}
+            onClick={() => handleSetFilter("All")}
             className={`cursor-pointer transition-all duration-200 bg-white rounded-2xl p-6 border ${
-              filter === "Unread"
+              filter === "All"
                 ? "border-2 border-blue-600 shadow-md scale-[1.02]"
                 : "border-slate-100 hover:shadow-sm"
             }`}
           >
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">REQUIRE ATTENTION</p>
-            <h3 className="text-3xl font-black text-rose-500 mt-2">
-              {unreadCount}
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">TOTAL ALERTS</p>
+            <h3 className="text-3xl font-black text-blue-500 mt-2">
+              {notifications.length}
             </h3>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Unread messages</p>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">All-time received</p>
           </div>
 
           {/* Card 2: Read */}
@@ -231,27 +231,27 @@ const ClientNotificationsPage = () => {
                 : "border-slate-100 hover:shadow-sm"
             }`}
           >
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">PROCESSED MESSAGES</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">READ MESSAGES</p>
             <h3 className="text-3xl font-black text-emerald-500 mt-2">
               {readCount}
             </h3>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Read messages</p>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Processed messages</p>
           </div>
 
-          {/* Card 3: Total All-time */}
+          {/* Card 3: Unread */}
           <div
-            onClick={() => handleSetFilter("All")}
+            onClick={() => handleSetFilter("Unread")}
             className={`cursor-pointer transition-all duration-200 bg-white rounded-2xl p-6 border ${
-              filter === "All"
+              filter === "Unread"
                 ? "border-2 border-blue-600 shadow-md scale-[1.02]"
                 : "border-slate-100 hover:shadow-sm"
             }`}
           >
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">ALL-TIME RECEIVED</p>
-            <h3 className="text-3xl font-black text-blue-500 mt-2">
-              {notifications.length}
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">UNREAD MESSAGES</p>
+            <h3 className="text-3xl font-black text-rose-500 mt-2">
+              {unreadCount}
             </h3>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Total notifications</p>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Require attention</p>
           </div>
         </div>
 

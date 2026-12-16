@@ -157,12 +157,12 @@ const ManagerNotificationsPage = () => {
         {/* Notification Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <div
-            onClick={() => setActiveStatFilter("Unread")}
+            onClick={() => setActiveStatFilter("All")}
             className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
-              activeStatFilter === "Unread" ? "ring-2 ring-rose-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
+              activeStatFilter === "All" ? "ring-2 ring-primary ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
             }`}
           >
-            <StatCard title="Unread Messages" value={notifications.filter(n => !n.read).length.toString()} sub="Require attention" accent="text-rose-500" />
+            <StatCard title="Total Alerts" value={notifications.length.toString()} sub="All-time received" accent="text-primary" />
           </div>
           <div
             onClick={() => setActiveStatFilter("Read")}
@@ -173,20 +173,20 @@ const ManagerNotificationsPage = () => {
             <StatCard title="Read Messages" value={notifications.filter(n => n.read).length.toString()} sub="Processed messages" accent="text-emerald-500" />
           </div>
           <div
+            onClick={() => setActiveStatFilter("Unread")}
+            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
+              activeStatFilter === "Unread" ? "ring-2 ring-rose-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
+            }`}
+          >
+            <StatCard title="Unread Messages" value={notifications.filter(n => !n.read).length.toString()} sub="Require attention" accent="text-rose-500" />
+          </div>
+          <div
             onClick={() => setActiveStatFilter("Approval")}
             className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
               activeStatFilter === "Approval" ? "ring-2 ring-blue-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
             }`}
           >
             <StatCard title="Approvals" value={notifications.filter(n => n.type === "Approval").length.toString()} sub="Material & Work Requests" accent="text-blue-500" />
-          </div>
-          <div
-            onClick={() => setActiveStatFilter("All")}
-            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
-              activeStatFilter === "All" ? "ring-2 ring-primary ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
-            }`}
-          >
-            <StatCard title="Total Alerts" value={notifications.length.toString()} sub="All-time received" accent="text-primary" />
           </div>
         </div>
 

@@ -355,22 +355,22 @@ const LabourNotificationsPage = () => {
 
         {/* Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {/* Card 1: Unread */}
+          {/* Card 1: Total Alerts */}
           <div
             onClick={() => {
-              setActiveTabFilter("Unread");
+              setActiveTabFilter("All");
               setCurrentPage(0);
             }}
-            className={`cursor-pointer transition-all duration-200 bg-white rounded-2xl p-6 border ${activeTabFilter === "Unread"
+            className={`cursor-pointer transition-all duration-200 bg-white rounded-2xl p-6 border ${activeTabFilter === "All"
                 ? "border-2 border-blue-600 shadow-md scale-[1.02]"
                 : "border-slate-100 hover:shadow-sm"
               }`}
           >
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">UNREAD MESSAGES</p>
-            <h3 className="text-3xl font-black text-rose-500 mt-2">
-              {unreadCount}
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">TOTAL ALERTS</p>
+            <h3 className="text-3xl font-black text-blue-500 mt-2">
+              {notifications.length}
             </h3>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Require attention</p>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">All-time received</p>
           </div>
 
           {/* Card 2: Read */}
@@ -391,7 +391,25 @@ const LabourNotificationsPage = () => {
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Processed messages</p>
           </div>
 
-          {/* Card 3: Delayed */}
+          {/* Card 3: Unread */}
+          <div
+            onClick={() => {
+              setActiveTabFilter("Unread");
+              setCurrentPage(0);
+            }}
+            className={`cursor-pointer transition-all duration-200 bg-white rounded-2xl p-6 border ${activeTabFilter === "Unread"
+                ? "border-2 border-blue-600 shadow-md scale-[1.02]"
+                : "border-slate-100 hover:shadow-sm"
+              }`}
+          >
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">UNREAD MESSAGES</p>
+            <h3 className="text-3xl font-black text-rose-500 mt-2">
+              {unreadCount}
+            </h3>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Require attention</p>
+          </div>
+
+          {/* Card 4: Delayed */}
           <div
             onClick={() => {
               setActiveTabFilter("Delayed");
@@ -407,24 +425,6 @@ const LabourNotificationsPage = () => {
               {delayedCount}
             </h3>
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">Past Due Date</p>
-          </div>
-
-          {/* Card 4: Total Alerts */}
-          <div
-            onClick={() => {
-              setActiveTabFilter("All");
-              setCurrentPage(0);
-            }}
-            className={`cursor-pointer transition-all duration-200 bg-white rounded-2xl p-6 border ${activeTabFilter === "All"
-                ? "border-2 border-blue-600 shadow-md scale-[1.02]"
-                : "border-slate-100 hover:shadow-sm"
-              }`}
-          >
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">TOTAL ALERTS</p>
-            <h3 className="text-3xl font-black text-blue-500 mt-2">
-              {notifications.length}
-            </h3>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-1">All-time received</p>
           </div>
         </div>
 

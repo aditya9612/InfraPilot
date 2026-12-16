@@ -1,11 +1,11 @@
-import { useState, type FormEvent, useEffect } from "react";
+import { useState, type FormEvent, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Modal from "../common/Modal";
-import { UserCircle } from "lucide-react";
+import { UserCircle, Trash2, Paperclip } from "lucide-react";
 import { CustomSelect } from "../common/CustomDropdown";
 
 import { projectService } from "../../services/projectService";
-import { labourService, filterActiveAssignees } from "../../services/labourService";
+import { filterActiveAssignees, getMergedProjectLabours } from "../../services/labourService";
 import toast from "react-hot-toast";
 
 interface CreateTaskRequestModalProps {
@@ -38,6 +38,7 @@ export default function CreateTaskRequestModal({ isOpen, onClose, onSuccess, pro
     assigned_to: "",
   });
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   // Since we might need users for the assigned_to dropdown
   const [users, setUsers] = useState<any[]>([]);
@@ -53,6 +54,7 @@ export default function CreateTaskRequestModal({ isOpen, onClose, onSuccess, pro
         assigned_to: "",
       });
       setAttachmentFile(null);
+      if (attachmentInputRef.current) attachmentInputRef.current.value = "";
     }
   }, [isOpen]);
 
@@ -60,12 +62,11 @@ export default function CreateTaskRequestModal({ isOpen, onClose, onSuccess, pro
     if (formData.project_id && isOpen) {
       Promise.all([
         projectService.getProjectMembers(Number(formData.project_id)),
-        labourService.getLabours(Number(formData.project_id), { limit: 200 }).catch(() => [])
+        getMergedProjectLabours(Number(formData.project_id))
       ])
-        .then(([data, laboursData]: any) => {
+        .then(([data, { mergedLabours }]: any) => {
           const members = Array.isArray(data) ? data : (data?.items || data?.data || []);
-          const labours = Array.isArray(laboursData) ? laboursData : (laboursData?.items || laboursData?.data || []);
-          setUsers(filterActiveAssignees(members, labours));
+          setUsers(filterActiveAssignees(members, mergedLabours));
         })
         .catch(() => setUsers([]));
     } else {
@@ -310,10 +311,34 @@ export default function CreateTaskRequestModal({ isOpen, onClose, onSuccess, pro
         <div>
           <label className={labelClasses}>Attachment</label>
           <input 
+            ref={attachmentInputRef}
             type="file" 
             onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)} 
             className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none transition-all file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer font-inter text-slate-500" 
           />
+          {attachmentFile && (
+            <div className="mt-2 flex items-center justify-between gap-3 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="flex items-center gap-2 min-w-0">
+                <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
+                <span className="text-xs font-semibold text-slate-700 truncate">{attachmentFile.name}</span>
+                <span className="text-[10px] text-slate-400 shrink-0">
+                  ({Math.max(1, Math.round(attachmentFile.size / 1024))} KB)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAttachmentFile(null);
+                  if (attachmentInputRef.current) attachmentInputRef.current.value = "";
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-colors shrink-0"
+                title="Remove attachment"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove
+              </button>
+            </div>
+          )}
         </div>
       </form>
     </Modal >

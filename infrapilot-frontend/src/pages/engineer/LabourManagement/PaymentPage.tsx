@@ -258,7 +258,7 @@ const PaymentPage: React.FC = () => {
                             onClick={() => s.status !== "Budget" && setActiveStatFilter(s.status as any)}
                             className={`bg-white rounded-xl p-5 shadow-sm border border-slate-100 transition-all ${s.status !== "Budget" ? "cursor-pointer hover:shadow-md hover:border-primary/20 hover:scale-[1.02] active:scale-95 group" : ""} ${activeStatFilter === s.status ? "ring-2 ring-primary/20" : ""}`}
                         >
-                            <p className={`text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 ${s.status !== "Budget" ? "group-hover:text-primary transition-colors" : ""}`}>
+                            <p className={`text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1 ${s.status !== "Budget" ? "group-hover:text-primary transition-colors" : ""}`}>
                                 {s.title}
                             </p>
                             <p className={`text-2xl font-bold ${s.accent}`}>{s.value}</p>
@@ -334,41 +334,41 @@ const PaymentPage: React.FC = () => {
                         ) : (
                             <table className="w-full text-left min-w-[1200px] font-inter">
                                 <thead>
-                                    <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
-                                        {(activeTab === 'payroll' || activeTab === 'history') && <th className="px-6 py-4 font-inter">Workforce Identity</th>}
+                                    <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
+                                        {(activeTab === 'payroll' || activeTab === 'history') && <th className="px-6 py-4 font-extrabold font-inter">Workforce Identity</th>}
                                         {activeTab === 'payroll' && (
                                             <>
-                                                <th className="px-6 py-4 text-center font-inter">Attendance</th>
-                                                <th className="px-6 py-4 text-center font-inter">Intensity (Hrs)</th>
-                                                <th className="px-6 py-4 text-center font-inter">Daily Rate</th>
-                                                <th className="px-6 py-4 text-center font-inter">Accrued Wage</th>
-                                                <th className="px-6 py-4 text-center font-inter">Audit Status</th>
-                                                <th className="px-6 py-4 text-right font-inter">Execution</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Attendance</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Intensity (Hrs)</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Daily Rate</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Accrued Wage</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Audit Status</th>
+                                                <th className="px-6 py-4 text-right font-extrabold font-inter">Execution</th>
                                             </>
                                         )}
                                         {activeTab === 'history' && (
                                             <>
-                                                <th className="px-6 py-4 text-center font-inter">Protocol</th>
-                                                <th className="px-6 py-4 text-center font-inter">Channel</th>
-                                                <th className="px-6 py-4 text-center font-inter text-emerald-600">Quantum (Amt)</th>
-                                                <th className="px-6 py-4 text-center font-inter">Audit Date</th>
-                                                <th className="px-6 py-4 text-right font-inter">Verification</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Protocol</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Channel</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter text-emerald-700">Quantum (Amt)</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Audit Date</th>
+                                                <th className="px-6 py-4 text-right font-extrabold font-inter">Verification</th>
                                             </>
                                         )}
                                         {activeTab === 'dues' && (
                                             <>
-                                                <th className="px-6 py-4 font-inter">Vendor Entity</th>
-                                                <th className="px-6 py-4 text-center font-inter">Gross Liability</th>
-                                                <th className="px-6 py-4 text-center font-inter text-emerald-600">Liquidated</th>
-                                                <th className="px-6 py-4 text-center font-inter text-rose-500">Pending</th>
-                                                <th className="px-6 py-4 text-right font-inter">Last Transaction</th>
+                                                <th className="px-6 py-4 font-extrabold font-inter">Vendor Entity</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Gross Liability</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter text-emerald-700">Liquidated</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter text-rose-700">Pending</th>
+                                                <th className="px-6 py-4 text-right font-extrabold font-inter">Last Transaction</th>
                                             </>
                                         )}
                                         {activeTab === 'weekly' && (
                                             <>
-                                                <th className="px-6 py-4 font-inter">Week Number</th>
-                                                <th className="px-6 py-4 text-center font-inter">Attendance Count</th>
-                                                <th className="px-6 py-4 text-right font-inter">Total Wage</th>
+                                                <th className="px-6 py-4 font-extrabold font-inter">Week Number</th>
+                                                <th className="px-6 py-4 text-center font-extrabold font-inter">Attendance Count</th>
+                                                <th className="px-6 py-4 text-right font-extrabold font-inter">Total Wage</th>
                                             </>
                                         )}
                                     </tr>

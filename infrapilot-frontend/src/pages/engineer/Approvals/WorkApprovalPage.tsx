@@ -508,11 +508,11 @@ const WorkApprovalPage = () => {
         clearanceRate: `${baseFilteredApprovals.length > 0 ? Math.round((baseFilteredApprovals.filter(a => a.status === "Approved").length / baseFilteredApprovals.length) * 100) : 0}%`
     };
 
-    const labelClasses = "block text-[10px] font-bold text-slate-700 uppercase tracking-widest mb-1.5 ml-1 font-inter";
+    const labelClasses = "block text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 ml-1 font-inter";
     const inputClasses = (error?: string) => `
         w-full px-4 py-2.5 bg-white border 
         ${error ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} 
-        rounded-xl text-sm font-bold outline-none transition-all placeholder:text-slate-300 font-inter
+        rounded-xl text-sm font-normal text-slate-700 outline-none transition-all placeholder:text-slate-300 font-inter
     `;
 
     return (
@@ -679,11 +679,11 @@ const WorkApprovalPage = () => {
                     <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                         <table className="w-full text-left font-inter min-w-[1000px]">
                             <thead>
-                                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
-                                    <th className="px-6 py-4">Work Authorization</th>
-                                    <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4">Remarks</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
+                                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
+                                    <th className="px-6 py-4 font-extrabold">Work Authorization</th>
+                                    <th className="px-6 py-4 font-extrabold">Status</th>
+                                    <th className="px-6 py-4 font-extrabold">Remarks</th>
+                                    <th className="px-6 py-4 text-right font-extrabold">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50 font-inter">
@@ -809,24 +809,24 @@ const WorkApprovalPage = () => {
                                     <div className="p-2 bg-blue-50 rounded-lg font-inter">
                                         <Briefcase className="w-4 h-4 text-primary" />
                                     </div>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">Operational Intelligence</p>
+                                    <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider font-inter">Operational Intelligence</p>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 sm:gap-x-12 gap-y-6 font-inter">
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Entity Category</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter uppercase">{selectedApproval.entity_type}</p>
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Entity Category</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter uppercase">{selectedApproval.entity_type}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Entity Reference</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter">#LOG-{selectedApproval.entity_id}</p>
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Entity Reference</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">#LOG-{selectedApproval.entity_id}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Authorization Status</p>
-                                        <p className={`text-sm font-bold font-inter ${selectedApproval.status === 'Approved' ? 'text-emerald-500' : 'text-amber-500'}`}>{selectedApproval.status.toUpperCase()}</p>
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Authorization Status</p>
+                                        <p className={`text-sm font-normal font-inter ${selectedApproval.status === 'Approved' ? 'text-emerald-600' : 'text-amber-600'}`}>{selectedApproval.status.toUpperCase()}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">System Ref</p>
-                                        <p className="text-sm font-bold text-slate-800 font-inter">AUT-{selectedApproval.id}X</p>
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">System Ref</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">AUT-{selectedApproval.id}X</p>
                                     </div>
                                 </div>
                             </div>
@@ -837,12 +837,12 @@ const WorkApprovalPage = () => {
                                     <div className="p-2 bg-blue-50 rounded-lg font-inter">
                                         <Phone className="w-4 h-4 text-primary" />
                                     </div>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">Technical Narrative</p>
+                                    <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider font-inter">Technical Narrative</p>
                                 </div>
                                 <div className="grid grid-cols-1 gap-6 font-inter">
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Audit Trail & Remarks</p>
-                                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-sm text-slate-600 leading-relaxed font-inter">
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Audit Trail & Remarks</p>
+                                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-sm font-normal text-slate-700 leading-relaxed font-inter">
                                             "{selectedApproval.remarks || "No additional technical scope narrated for this authorization request."}"
                                         </div>
                                     </div>
@@ -855,16 +855,16 @@ const WorkApprovalPage = () => {
                                     <div className="p-2 bg-blue-50 rounded-lg font-inter">
                                         <FileText className="w-4 h-4 text-primary" />
                                     </div>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">Audit Integrity</p>
+                                    <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider font-inter">Audit Integrity</p>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 sm:gap-x-12 gap-y-6 font-inter">
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Requested By</p>
-                                        <p className="text-sm font-bold text-blue-600 font-inter">{resolveUserName(selectedApproval.requested_by)}</p>
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Requested By</p>
+                                        <p className="text-sm font-normal text-blue-700 font-inter">{resolveUserName(selectedApproval.requested_by)}</p>
                                     </div>
                                     <div className="font-inter">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">System Sync</p>
-                                        <p className="text-sm font-bold text-emerald-500 font-inter">Verified Request</p>
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">System Sync</p>
+                                        <p className="text-sm font-normal text-emerald-700 font-inter">Verified Request</p>
                                     </div>
                                 </div>
                             </div>
@@ -931,7 +931,7 @@ const WorkApprovalPage = () => {
                         </div>
                     )}
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm font-inter">
-                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-50 pb-2">Authorization Identity</h3>
+                        <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-4 border-b border-slate-100 pb-2">Authorization Identity</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 font-inter">
                             <div className="z-[66] relative">
                                 <CustomSelect
@@ -983,10 +983,10 @@ const WorkApprovalPage = () => {
                     </div>
 
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm font-inter">
-                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-50 pb-2">Technical Narrative</h3>
+                        <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-4 border-b border-slate-100 pb-2">Technical Narrative</h3>
                         <div className="font-inter">
                             <label className={labelClasses}>Remarks</label>
-                            <textarea name="remarks" rows={4} value={formData.remarks} onChange={handleInputChange} placeholder="" className={`${inputClasses(errors.remarks)} resize-none font-inter font-bold`} />
+                            <textarea name="remarks" rows={4} value={formData.remarks} onChange={handleInputChange} placeholder="" className={`${inputClasses(errors.remarks)} resize-none font-inter font-normal`} />
                             {errors.remarks && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.remarks}</p>}
                         </div>
                     </div>

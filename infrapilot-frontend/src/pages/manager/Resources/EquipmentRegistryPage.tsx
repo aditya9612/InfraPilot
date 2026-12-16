@@ -58,8 +58,8 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
     useEffect(() => {
         if (isOpen) {
             const defaultData = initialData && Object.keys(initialData).length > 0
-                ? { ...initialData, cost_unit: normalizeEquipmentCostUnit(initialData.cost_unit || initialData.unit) }
-                : { project_id: selectedProjectId || undefined, cost_unit: 'PER_MONTH' };
+                ? { ...initialData }
+                : { project_id: selectedProjectId || undefined };
             setFormData(defaultData);
             setFieldErrors({});
             setFormError(null);
@@ -143,7 +143,11 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                 type="button"
                 onClick={onClose}
                 disabled={isSaving}
-                className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50"
+                className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all disabled:opacity-50 ${
+                    isViewOnly
+                        ? "bg-primary hover:bg-blue-600 text-white shadow-lg shadow-primary/20"
+                        : "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
+                }`}
             >
                 {isViewOnly ? "Close" : "Cancel"}
             </button>
@@ -235,16 +239,6 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                             {fieldErrors.rental_cost && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.rental_cost}</p>}
                         </div>
                         <div>
-                            <label className={labelClasses}>Billing Mode</label>
-                            <select disabled={isViewOnly} value={normalizeEquipmentCostUnit(formData.cost_unit || formData.unit)} onChange={(e) => setFormData({ ...formData, cost_unit: e.target.value, unit: e.target.value })} className={inputClasses}>
-                                <option value="PER_DAY">Per Day</option>
-                                <option value="PER_WEEK">Per Week</option>
-                                <option value="PER_MONTH">Per Month</option>
-                                <option value="PER_HOUR">Per Hour</option>
-                                <option value="LUMP_SUM">Lump Sum</option>
-                            </select>
-                        </div>
-                        <div>
                             <label className={labelClasses}>Maintenance Date {!isViewOnly && <span className="text-rose-500">*</span>}</label>
                             <input type={isViewOnly ? "text" : "date"} value={formData.maintenance_date || ''} onChange={(e) => { setFormData({ ...formData, maintenance_date: e.target.value }); clearFieldError('maintenance_date'); }} className={`${inputClasses} ${fieldErrorCls('maintenance_date')}`} />
                             {fieldErrors.maintenance_date && <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{fieldErrors.maintenance_date}</p>}
@@ -266,6 +260,7 @@ const conditionColors: Record<string, string> = {
 import { useProject } from "../../../context/ProjectContext";
 import { projectService } from "../../../services/projectService";
 import { boqService } from "../../../services/boqService";
+import { userService } from "../../../services/userService";
 
 const TABS = ["Dashboard", "Machinery & Equipment List", "Usage", "Transfer Equipment", "Maintenance", "Rental", "Reports & Alerts"];
 
@@ -314,7 +309,9 @@ const EquipmentRegistryPage = () => {
     const [purchaseReport, setPurchaseReport] = useState<any[]>([]);
     const [conditionFilter, setConditionFilter] = useState("All");
     const [projects, setProjects] = useState<any[]>([]);
+    const [clients, setClients] = useState<any[]>([]);
     const [boqItems, setBoqItems] = useState<any[]>([]);
+    const [rentalBoqItems, setRentalBoqItems] = useState<any[]>([]);
     const [selectedEquipment, setSelectedEquipment] = useState<Equipment | null>(null);
     const [allocationStatus, setAllocationStatus] = useState<{ allocated: boolean, project_id: number | null }>({ allocated: false, project_id: null });
     const [isViewOnly, setIsViewOnly] = useState(false);
@@ -338,6 +335,8 @@ const EquipmentRegistryPage = () => {
     const [transferForm, setTransferForm] = useState<any>({ equipment_id: undefined, to_project_id: undefined, transfer_date: new Date().toISOString().split('T')[0], condition_notes: '' });
     const [usageError, setUsageError] = useState<string | null>(null);
     const [usageFieldErrors, setUsageFieldErrors] = useState<Record<string, string>>({});
+    const [rentalError, setRentalError] = useState<string | null>(null);
+    const [rentalFieldErrors, setRentalFieldErrors] = useState<Record<string, string>>({});
     const [transferError, setTransferError] = useState<string | null>(null);
     const [transferFieldErrors, setTransferFieldErrors] = useState<Record<string, string>>({});
     const [maintenanceError, setMaintenanceError] = useState<string | null>(null);
@@ -512,10 +511,20 @@ const EquipmentRegistryPage = () => {
             totalEquipment: useBackendKpi ? kpiData.total_equipment : activeEquipmentList.length,
             available: useBackendKpi ? kpiData.available : (availList.filter(a => a.is_available).length || activeEquipmentList.filter(item => !item.project_id).length),
             allocated: useBackendKpi ? kpiData.allocated : activeEquipmentList.filter(item => item.project_id).length,
+            rented: useBackendKpi ? (kpiData.rented ?? 0) : activeEquipmentList.filter(item => String(item.status || '').toUpperCase() === 'RENTED').length,
             maintenanceAlerts: useBackendKpi ? kpiData.maintenance : maintList.length,
-            equipmentAlerts: useBackendKpi ? kpiData.damaged : alertList.length,
+            damaged: useBackendKpi
+                ? (kpiData.damaged ?? 0)
+                : activeEquipmentList.filter(item =>
+                    String(item.condition || '').toUpperCase() === 'DAMAGED' ||
+                    String(item.status || '').toUpperCase() === 'DAMAGED'
+                ).length || alertList.filter(a => (a.issues || []).some((i: any) => String(i?.type || '').toUpperCase() === 'DAMAGED')).length,
             rentalCost: useBackendKpi ? kpiData.total_rental_revenue : rentalList.reduce((sum, item) => sum + (item.total_cost || 0), 0),
-            utilizationRate: useBackendKpi ? (kpiData as any).utilization_rate : (filteredUtilization.length > 0 ? (filteredUtilization.reduce((sum, item) => sum + (item.utilization_rate || 0), 0) / filteredUtilization.length) / 100 : 0),
+            utilizationRate: useBackendKpi
+                ? Number((kpiData as any).utilization_rate || 0)
+                : (filteredUtilization.length > 0
+                    ? filteredUtilization.reduce((sum, item) => sum + Number(item.utilization_rate || 0), 0) / filteredUtilization.length
+                    : 0),
             maintenanceCost: useBackendKpi ? (kpiData as any).total_maintenance_cost : allMaintenanceLogs.reduce((sum, log) => sum + (log.cost || 0), 0)
         };
     }, [activeEquipmentList, maintenanceAlerts, equipmentAlerts, rentalCostReport, kpiData, availability, effectiveProjectId, validEquipmentIds, filteredAvailability, filteredUtilization, allMaintenanceLogs]);
@@ -524,17 +533,42 @@ const EquipmentRegistryPage = () => {
     useEffect(() => { setCurrentPage(0); }, [activeTab, searchTerm, conditionFilter, effectiveProjectId, showDeleted]);
 
     useEffect(() => {
-        const loadProjects = async () => {
+        const loadProjectsAndClients = async () => {
             try {
-                const res = await projectService.getProjects(100, 0);
+                const [res, usersRes] = await Promise.all([
+                    projectService.getProjects(100, 0),
+                    userService.getAllUsers(100, 0).catch(() => [])
+                ]);
                 const projectsList = Array.isArray(res) ? res : (res.items || res.data || []);
                 setProjects(projectsList);
+                const usersList = Array.isArray(usersRes) ? usersRes : (usersRes?.items || usersRes?.data || usersRes?.users || []);
+                const clientUsers = usersList.filter((u: any) => {
+                    const role = typeof u?.role === "string" ? u.role : u?.role?.name || "";
+                    return role.toLowerCase() === "client";
+                });
+                setClients(clientUsers);
             } catch (err) {
                 console.error("Failed to load projects", err);
             }
         };
-        loadProjects();
+        loadProjectsAndClients();
     }, []);
+
+    useEffect(() => {
+        if (!isRentalModalOpen || !formData.project_id) {
+            setRentalBoqItems([]);
+            return;
+        }
+        let active = true;
+        boqService.getBoqsByProject(Number(formData.project_id))
+            .then((items) => {
+                if (active) setRentalBoqItems(Array.isArray(items) ? items : []);
+            })
+            .catch(() => {
+                if (active) setRentalBoqItems([]);
+            });
+        return () => { active = false; };
+    }, [isRentalModalOpen, formData.project_id]);
 
     useEffect(() => {
         const loadBoqItems = async () => {
@@ -693,9 +727,15 @@ const EquipmentRegistryPage = () => {
 
     const openUsageModal = (item: Equipment) => {
         setSelectedEquipment(item);
-        setFormData({ equipment_id: item.id, working_hours: (item as any).working_hours || '', fuel_used: (item as any).fuel_used || '', usage_date: new Date().toISOString().split('T')[0], notes: '' });
-        setUsageError(null);
-        setUsageFieldErrors({});
+        setFormData({
+            equipment_id: item.id,
+            working_hours: (item as any).working_hours || '',
+            fuel_used: (item as any).fuel_used || '',
+            fuel_cost: (item as any).fuel_cost ?? '',
+            boq_item_id: (item as any).boq_item_id ?? '',
+            usage_date: new Date().toISOString().split('T')[0],
+            notes: ''
+        });
         setUsageError(null);
         setUsageFieldErrors({});
         setIsUsageModalOpen(true);
@@ -746,19 +786,65 @@ const EquipmentRegistryPage = () => {
         setIsMaintenanceModalOpen(true);
     };
 
-    const openRentalModal = (item: Equipment) => {
-        setSelectedEquipment(item);
-        setFormData({
-            equipment_id: item.id,
-            start_date: new Date().toISOString().split('T')[0],
-            end_date: new Date().toISOString().split('T')[0],
-            rental_cost: 0,
-            client_name: '',
-            notes: '',
-            project_id: effectiveProjectId || item.project_id || '',
-            boq_item_id: ''
-        });
+    const buildRentalFormState = (source?: Partial<RentalItem> | null, equipment?: Equipment | null) => {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const eqId = source?.equipment_id ?? equipment?.id;
+        const eq = equipment || equipmentList.find(e => Number(e.id) === Number(eqId)) || null;
+        const resolvedBillingMode = source?.billing_mode
+            ? normalizeEquipmentCostUnit(source.billing_mode)
+            : ((eq as any)?.billing_mode || eq?.cost_unit)
+                ? normalizeEquipmentCostUnit((eq as any)?.billing_mode || eq?.cost_unit)
+                : 'PER_DAY';
+        return {
+            id: source?.id,
+            equipment_id: eqId || '',
+            start_date: source?.start_date || todayStr,
+            end_date: source?.end_date || todayStr,
+            expected_end_date: source?.expected_end_date || '',
+            actual_return_date: source?.actual_return_date || '',
+            rental_cost: source?.rental_cost ?? '',
+            billing_mode: resolvedBillingMode,
+            total_hours: source?.total_hours ?? '',
+            client_id: source?.client_id ?? '',
+            client_name: source?.client_name || '',
+            project_id: source?.project_id ?? effectiveProjectId ?? eq?.project_id ?? '',
+            boq_item_id: source?.boq_item_id ?? '',
+            is_received: Boolean(source?.is_received),
+            is_returned: Boolean(source?.is_returned),
+            notes: source?.notes || ''
+        };
+    };
+
+    const openAddRentalModal = (item?: Equipment) => {
+        setSelectedEquipment(item || null);
+        setIsRentalViewOnly(false);
+        setRentalError(null);
+        setRentalFieldErrors({});
+        setFormData(buildRentalFormState(null, item || null));
         setIsRentalModalOpen(true);
+    };
+
+    const openRentalModal = (item: Equipment) => {
+        openAddRentalModal(item);
+    };
+
+    const openEditRentalModal = async (rental: RentalItem) => {
+        const eq = equipmentList.find(e => Number(e.id) === Number(rental.equipment_id)) || null;
+        setIsRentalViewOnly(false);
+        setSelectedEquipment(eq);
+        setRentalError(null);
+        setRentalFieldErrors({});
+        setFormData(buildRentalFormState(rental, eq));
+        setIsRentalModalOpen(true);
+        try {
+            const full = await equipmentService.getRental(rental.id);
+            if (full) {
+                const fullEq = equipmentList.find(e => Number(e.id) === Number(full.equipment_id)) || eq;
+                setFormData(buildRentalFormState(full, fullEq));
+            }
+        } catch {
+            // Keep initial row fields if detail fetch fails
+        }
     };
 
     const openLogsModal = async (item: Equipment) => {
@@ -823,6 +909,9 @@ const EquipmentRegistryPage = () => {
         if (formData.fuel_used === '' || formData.fuel_used === undefined || formData.fuel_used === null || isNaN(Number(formData.fuel_used)) || Number(formData.fuel_used) < 0) {
             nextErrors.fuel_used = 'Valid fuel quantity is required';
         }
+        if (formData.fuel_cost !== '' && formData.fuel_cost !== undefined && formData.fuel_cost !== null && (isNaN(Number(formData.fuel_cost)) || Number(formData.fuel_cost) < 0)) {
+            nextErrors.fuel_cost = 'Valid fuel cost is required';
+        }
         if (!String(formData.usage_date || '').trim()) {
             nextErrors.usage_date = 'Usage date is required';
         }
@@ -841,6 +930,10 @@ const EquipmentRegistryPage = () => {
                 equipment_id: equipmentId,
                 working_hours: Number(formData.working_hours || 0),
                 fuel_used: Number(formData.fuel_used || 0),
+                fuel_cost: formData.fuel_cost !== '' && formData.fuel_cost !== undefined && formData.fuel_cost !== null
+                    ? Number(formData.fuel_cost)
+                    : undefined,
+                boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : undefined,
                 usage_date: formData.usage_date,
                 notes: formData.notes || ''
             };
@@ -872,6 +965,8 @@ const EquipmentRegistryPage = () => {
             equipment_id: log.equipment_id,
             working_hours: log.working_hours,
             fuel_used: log.fuel_used,
+            fuel_cost: log.fuel_cost ?? '',
+            boq_item_id: log.boq_item_id ?? '',
             usage_date: log.usage_date,
             notes: log.notes || ''
         });
@@ -1066,48 +1161,75 @@ const EquipmentRegistryPage = () => {
     const handleRentalSave = async (e: React.FormEvent) => {
         e.preventDefault();
         const equipmentId = formData.equipment_id || selectedEquipment?.id;
-        if (!equipmentId) return;
         const rentalEquipment = equipmentList.find(eq => Number(eq.id) === Number(equipmentId)) || selectedEquipment;
-        const billingMode = normalizeEquipmentCostUnit(formData.billing_mode || rentalEquipment?.cost_unit || (rentalEquipment as any)?.unit);
+        const billingMode = normalizeEquipmentCostUnit(formData.billing_mode || rentalEquipment?.cost_unit || (rentalEquipment as any)?.unit || 'PER_DAY');
         const isHourlyRental = billingMode === 'PER_HOUR';
+
+        const rErrors: Record<string, string> = {};
+        if (!equipmentId) rErrors.equipment_id = 'Equipment is required';
+        if (!String(formData.start_date || '').trim()) rErrors.start_date = 'Start date is required';
+        if (!String(formData.end_date || '').trim()) rErrors.end_date = 'End date is required';
+        if (formData.rental_cost === '' || formData.rental_cost === undefined || formData.rental_cost === null || isNaN(Number(formData.rental_cost)) || Number(formData.rental_cost) < 0) {
+            rErrors.rental_cost = 'Valid rental cost is required';
+        }
         if (isHourlyRental && (!(Number(formData.total_hours) > 0) || !Number.isFinite(Number(formData.total_hours)))) {
-            toast.error('Total hours must be greater than 0');
+            rErrors.total_hours = 'Total hours must be greater than 0';
+        } else if (formData.total_hours !== '' && formData.total_hours !== undefined && formData.total_hours !== null && (isNaN(Number(formData.total_hours)) || Number(formData.total_hours) < 0)) {
+            rErrors.total_hours = 'Total hours cannot be negative';
+        }
+        if (!String(formData.client_name || '').trim()) {
+            rErrors.client_name = 'Client name is required';
+        }
+        if (Object.keys(rErrors).length > 0) {
+            setRentalFieldErrors(rErrors);
+            const msg = Object.values(rErrors).join(', ');
+            setRentalError(msg);
+            toast.error(msg);
             return;
         }
+        setRentalFieldErrors({});
+        setRentalError(null);
+
+        const parsedTotalHours =
+            formData.total_hours !== '' && formData.total_hours !== undefined && formData.total_hours !== null
+                ? Number(formData.total_hours)
+                : null;
+
         setIsLoading(true);
         try {
             const payload = {
                 start_date: formData.start_date,
                 end_date: formData.end_date,
                 rental_cost: Number(formData.rental_cost || 0),
-                billing_mode: billingMode,
-                total_hours: isHourlyRental ? Number(formData.total_hours) : undefined,
-                client_name: formData.client_name || '',
+                client_id: formData.client_id ? Number(formData.client_id) : null,
+                client_name: String(formData.client_name || '').trim(),
                 notes: formData.notes || '',
-                project_id: formData.project_id ? Number(formData.project_id) : undefined,
-                boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : undefined
+                billing_mode: billingMode,
+                total_hours: parsedTotalHours,
+                expected_end_date: formData.expected_end_date ? String(formData.expected_end_date) : null,
+                actual_return_date: formData.actual_return_date ? String(formData.actual_return_date) : null,
+                is_received: Boolean(formData.is_received),
+                is_returned: Boolean(formData.is_returned),
+                project_id: formData.project_id ? Number(formData.project_id) : null,
+                boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : null
             };
             if (formData.id) {
-                await equipmentService.updateRental(equipmentId, formData.id, payload);
+                await equipmentService.updateRental(Number(equipmentId), formData.id, payload);
                 toast.success('Rental record updated');
             } else {
-                await equipmentService.createRental(equipmentId, payload);
+                await equipmentService.createRental(Number(equipmentId), payload);
                 toast.success('Rental record added');
             }
             setIsRentalModalOpen(false);
             setIsRentalViewOnly(false);
             await fetchData();
             if (activeTab === "Rental") {
-                const eqIdToFetch = equipmentId || selectedEquipment?.id;
-                if (eqIdToFetch) {
-                    const rRes = await equipmentService.listRental(Number(eqIdToFetch)).catch(() => []);
-                    setSelectedEquipmentLogs(prev => ({ ...prev, rental: rRes }));
-                }
                 const allR = await equipmentService.getAllRentals({ project_id: effectiveProjectId || undefined }).catch(() => []);
                 setAllRentalLogs(allR || []);
             }
         } catch (err: any) {
-            const errorMsg = err?.response?.data?.detail || err?.response?.data?.message || err?.message || 'Failed to add rental record';
+            const errorMsg = extractBackendError(err, formData.id ? 'Failed to update rental record' : 'Failed to add rental record');
+            setRentalError(errorMsg);
             toast.error(errorMsg);
         } finally {
             setIsLoading(false);
@@ -1215,14 +1337,15 @@ const EquipmentRegistryPage = () => {
 
                 <div className="overflow-auto rounded-2xl border border-slate-100">
                     <table className="w-full text-left min-w-[900px]">
-                        <thead className="bg-slate-50 sticky top-0 z-10 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                        <thead className="bg-slate-100 sticky top-0 z-10 text-[11px] uppercase font-extrabold text-slate-900 tracking-wider">
                             <tr>
                                 <th className="px-6 py-4 border-b border-slate-200">Equipment</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Allocation</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Status</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Project</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Operator</th>
-                                <th className="px-6 py-4 border-b border-slate-200">Usage</th>
+                                <th className="px-6 py-4 border-b border-slate-200 whitespace-nowrap">Working Hours</th>
+                                <th className="px-6 py-4 border-b border-slate-200 whitespace-nowrap">Fuel Used</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Condition</th>
                                 <th className="px-6 py-4 border-b border-slate-200">Maintenance</th>
                                 <th className="px-6 py-4 border-b border-slate-200 whitespace-nowrap">Rental Cost</th>
@@ -1231,7 +1354,7 @@ const EquipmentRegistryPage = () => {
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-sm">
                             {isLoading ? (
-                                <tr><td colSpan={10} className="p-10 text-center text-slate-400">Loading equipment registry...</td></tr>
+                                <tr><td colSpan={11} className="p-10 text-center text-slate-400">Loading equipment registry...</td></tr>
                             ) : pagedData.length > 0 ? pagedData.map((item: any) => (
                                 <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
                                     <td className="px-6 py-4">
@@ -1257,9 +1380,11 @@ const EquipmentRegistryPage = () => {
                                         {item.project_id ? (projects.find((p: any) => Number(p.id) === Number(item.project_id))?.project_name || projects.find((p: any) => Number(p.id) === Number(item.project_id))?.name || `Project ${item.project_id}`) : '—'}
                                     </td>
                                     <td className="px-6 py-4 text-slate-700">{item.operator_name || '—'}</td>
-                                    <td className="px-6 py-4 text-slate-700">
-                                        {item.working_hours ?? 'N/A'} hrs<br />
-                                        <span className="text-xs text-slate-400">{item.fuel_used ?? '0'} L Fuel</span>
+                                    <td className="px-6 py-4 text-slate-700 font-semibold whitespace-nowrap tabular-nums">
+                                        {item.working_hours ?? 0} hrs
+                                    </td>
+                                    <td className="px-6 py-4 text-slate-700 font-semibold whitespace-nowrap tabular-nums">
+                                        {item.fuel_used ?? 0} L
                                     </td>
                                     <td className="px-6 py-4">
                                         <span className={`px-2 py-1 text-[10px] font-bold rounded-lg ${conditionColors[item.condition] || 'bg-slate-100 text-slate-600'}`}>
@@ -1302,7 +1427,7 @@ const EquipmentRegistryPage = () => {
                                     </td>
                                 </tr>
                             )) : (
-                                <tr><td colSpan={10} className="p-10 text-center text-slate-400 font-medium">No machinery records found</td></tr>
+                                <tr><td colSpan={11} className="p-10 text-center text-slate-400 font-medium">No machinery records found</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -1650,17 +1775,7 @@ const EquipmentRegistryPage = () => {
                         <p className="text-sm text-slate-500">Overview of rentals and per-equipment rental history.</p>
                     </div>
                     <div className="flex items-center gap-3">
-                        <select value={selectedEquipment?.id || ''} onChange={(e) => {
-                            const id = e.target.value ? Number(e.target.value) : undefined;
-                            const eq = activeEquipmentList.find(x => Number(x.id) === Number(id));
-                            setSelectedEquipment(eq || null);
-                        }} className="px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none bg-white">
-                            <option value="">Select equipment</option>
-                            {activeEquipmentList.filter(eq => !eq.project_id).map(eq => (
-                                <option key={eq.id} value={eq.id}>{eq.equipment_code} - {eq.equipment_name}</option>
-                            ))}
-                        </select>
-                        <button onClick={() => { setFormData({ equipment_id: selectedEquipment?.id || undefined, start_date: new Date().toISOString().split('T')[0], end_date: new Date().toISOString().split('T')[0], rental_cost: 0, client_name: '', notes: '', project_id: selectedEquipment?.project_id || effectiveProjectId || '', boq_item_id: '' }); setIsRentalModalOpen(true); }} className="inline-flex items-center gap-2 rounded-full bg-violet-500 px-4 py-2 text-white text-sm font-bold hover:bg-violet-600 transition-all shadow-lg">
+                        <button onClick={() => openAddRentalModal()} className="inline-flex items-center gap-2 rounded-full bg-violet-500 px-4 py-2 text-white text-sm font-bold hover:bg-violet-600 transition-all shadow-lg">
                             <Plus className="w-4 h-4" /> Add Rental
                         </button>
                     </div>
@@ -1714,9 +1829,7 @@ const EquipmentRegistryPage = () => {
                                 {isLoading ? (
                                     <tr><td colSpan={11} className="p-8 text-center text-slate-400">Loading rental records...</td></tr>
                                 ) : (() => {
-                                    const displayedLogs = selectedEquipment
-                                        ? allRentalLogs.filter((r: any) => r.equipment_id === selectedEquipment.id)
-                                        : allRentalLogs;
+                                    const displayedLogs = allRentalLogs;
 
                                     if (displayedLogs.length === 0) {
                                         return <tr><td colSpan={11} className="p-10 text-center text-slate-400">No rental records found</td></tr>;
@@ -1744,7 +1857,7 @@ const EquipmentRegistryPage = () => {
                                                 <td className="p-3 text-right whitespace-nowrap">
                                                     <div className="flex items-center justify-end gap-1">
                                                         <button onClick={() => viewRental(r.id)} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded" title="View"><Eye className="w-4 h-4" /></button>
-                                                        <button onClick={() => { setIsRentalViewOnly(false); setSelectedEquipment(equipmentList.find(e => e.id === r.equipment_id) || null); setFormData({ id: r.id, equipment_id: r.equipment_id, start_date: r.start_date, end_date: r.end_date, rental_cost: r.rental_cost, total_hours: r.total_hours, client_name: r.client_name, notes: r.notes, project_id: r.project_id || effectiveProjectId, boq_item_id: r.boq_item_id }); setIsRentalModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary/10 rounded" title="Edit"><Edit2 className="w-4 h-4" /></button>
+                                                        <button onClick={() => openEditRentalModal(r)} className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary/10 rounded" title="Edit"><Edit2 className="w-4 h-4" /></button>
                                                         <button onClick={() => handleRentalDeleteClick(r.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded" title="Delete"><Trash2 className="w-4 h-4" /></button>
                                                     </div>
                                                 </td>
@@ -1909,20 +2022,21 @@ const EquipmentRegistryPage = () => {
     const renderDashboard = () => (
         <div className="space-y-8 p-6">
             <div>
-                <h2 className="text-sm font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">Overview</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <h2 className="inline-block text-sm font-extrabold text-slate-900 uppercase tracking-[0.16em] bg-blue-100/80 border-l-4 border-primary px-3 py-1 rounded-r-lg mb-4">Overview</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {[
                         { title: "Total Equipment", value: dashStats.totalEquipment.toString(), sub: "Registered units", accent: "text-slate-800" },
                         { title: "Available", value: dashStats.available.toString(), sub: "Not allocated", accent: "text-emerald-500" },
                         { title: "Allocated", value: dashStats.allocated.toString(), sub: "Deployed to projects", accent: "text-blue-500" },
+                        { title: "Rented", value: dashStats.rented.toString(), sub: "Active rentals", accent: "text-violet-600" },
                         { title: "Maintenance Alerts", value: dashStats.maintenanceAlerts.toString(), sub: "Pending checks", accent: "text-amber-500" },
-                        { title: "Equipment Alerts", value: dashStats.equipmentAlerts.toString(), sub: "Critical issues", accent: "text-rose-500" },
+                        { title: "Damaged", value: dashStats.damaged.toString(), sub: "Damaged units", accent: "text-rose-500" },
                         { title: "Rental Cost", value: `₹${dashStats.rentalCost.toLocaleString()}`, sub: "Current period", accent: "text-purple-500" },
-                        { title: "Utilization Rate", value: `${Math.round((dashStats.utilizationRate || 0) * 100)}%`, sub: "Average usage", accent: "text-indigo-500" },
+                        { title: "Utilization Rate", value: `${Number(dashStats.utilizationRate || 0).toFixed(1).replace(/\.0$/, "")}%`, sub: "Average usage", accent: "text-indigo-500" },
                         { title: "Maintenance Cost", value: `₹${(dashStats.maintenanceCost || 0).toLocaleString()}`, sub: "Total spent", accent: "text-orange-500" }
                     ].map((stat) => (
                         <div key={stat.title} className="bg-slate-50 border border-slate-100 rounded-3xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-400 mb-3">{stat.title}</p>
+                            <p className="inline-block text-[11px] font-extrabold uppercase tracking-[0.14em] text-slate-900 bg-blue-50/80 border-l-4 border-primary px-2.5 py-0.5 rounded-r-md mb-3">{stat.title}</p>
                             <p className={`text-2xl font-bold ${stat.accent}`}>{stat.value}</p>
                             <p className="text-xs text-slate-500 mt-2">{stat.sub}</p>
                         </div>
@@ -1943,7 +2057,7 @@ const EquipmentRegistryPage = () => {
                                     </div>
                                     <span className="text-[10px] uppercase tracking-[0.22em] font-bold text-rose-600 bg-rose-100 rounded-full px-2 py-1">Alert</span>
                                 </div>
-                                <p className="mt-3 text-xs text-slate-600">{alert.issues.map((issue: any) => `${issue.type} (${issue.current_hours}/${issue.limit})`).join(' • ')}</p>
+                                <p className="mt-3 text-xs text-slate-600">{alert.issues.map((issue: any) => issue.current_hours != null && issue.limit != null ? `${issue.type} (${issue.current_hours}/${issue.limit})` : (issue.message || issue.type)).join(' • ')}</p>
                             </div>
                         )) : (
                             <div className="text-center py-10 text-slate-400">No current alerts.</div>
@@ -1965,7 +2079,7 @@ const EquipmentRegistryPage = () => {
                                         <span className="text-[10px] uppercase tracking-[0.22em] font-bold text-rose-600 bg-rose-100 rounded-full px-2 py-1">Alert</span>
                                     </div>
                                     {alert.issues && alert.issues.length > 0 && (
-                                        <p className="mt-2 text-xs text-slate-600">{alert.issues.map((issue: any) => `${issue.type} (${issue.current_hours ?? ''}/${issue.limit ?? ''})`).join(' • ')}</p>
+                                        <p className="mt-2 text-xs text-slate-600">{alert.issues.map((issue: any) => issue.current_hours != null && issue.limit != null ? `${issue.type} (${issue.current_hours}/${issue.limit})` : (issue.message || issue.type)).join(' • ')}</p>
                                     )}
                                 </div>
                             ))
@@ -2008,15 +2122,6 @@ const EquipmentRegistryPage = () => {
                 </div>
 
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex-1 flex flex-col min-h-0">
-                    <div className="p-4 border-b border-slate-50 flex items-center justify-between gap-4">
-                        <div className="flex-1" />
-                        {activeTab === "Machinery & Equipment List" && (
-                            <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-                                Total: {filteredEquipment.length}
-                            </div>
-                        )}
-                    </div>
-
                     <div className="flex-1 overflow-auto">
                         {activeTab === "Dashboard" && renderDashboard()}
                         {activeTab === "Machinery & Equipment List" && renderRegistry()}
@@ -2043,10 +2148,13 @@ const EquipmentRegistryPage = () => {
                 onClose={() => setIsEquipmentModalOpen(false)}
                 onSave={async (data) => {
                     try {
-                        if (data.id) {
-                            const { equipment_code, ...updatePayload } = data;
-                            await equipmentService.updateEquipment(data.id, updatePayload);
-                        } else await equipmentService.createEquipment(data);
+                        const { cost_unit, unit, billing_mode, ...cleanData } = data;
+                        if (cleanData.id) {
+                            const { equipment_code, ...updatePayload } = cleanData;
+                            await equipmentService.updateEquipment(cleanData.id, updatePayload);
+                        } else {
+                            await equipmentService.createEquipment(cleanData);
+                        }
                         toast.success("Registry updated");
                         setIsEquipmentModalOpen(false);
                         fetchData();
@@ -2122,30 +2230,27 @@ const EquipmentRegistryPage = () => {
 
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Equipment <span className="text-rose-500">*</span></label>
-                        <select value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => { setFormData({ ...formData, equipment_id: Number(e.target.value) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); if (usageError) setUsageError(null); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2.5 bg-white border ${(isUsageModalOpen ? usageFieldErrors.equipment_id : maintenanceFieldErrors.equipment_id) ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`}>
-                            <option value="">-- Choose equipment --</option>
-                            {activeEquipmentList.map(eq => (
-                                <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">BILLING MODE <span className="text-rose-500">*</span></label>
-                        <select
-                            disabled={isRentalViewOnly}
-                            value={normalizeEquipmentCostUnit(formData.billing_mode || (equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id || selectedEquipment?.id)) || selectedEquipment)?.cost_unit)}
-                            onChange={(e) => {
-                                const billingMode = normalizeEquipmentCostUnit(e.target.value);
-                                setFormData({ ...formData, billing_mode: billingMode, total_hours: billingMode === 'PER_HOUR' ? formData.total_hours : undefined });
+                        <CustomSelect
+                            value={formData.equipment_id || selectedEquipment?.id || ''}
+                            onChange={(val) => {
+                                setFormData({ ...formData, equipment_id: val ? Number(val) : '' });
+                                setUsageFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; });
+                                if (usageError) setUsageError(null);
                             }}
-                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
-                        >
-                            <option value="PER_DAY">Per Day</option>
-                            <option value="PER_WEEK">Per Week</option>
-                            <option value="PER_MONTH">Per Month</option>
-                            <option value="PER_HOUR">Per Hour</option>
-                            <option value="LUMP_SUM">Lump Sum</option>
-                        </select>
+                            options={[
+                                { id: '', label: '-- Choose equipment --' },
+                                ...activeEquipmentList.map(eq => ({
+                                    id: eq.id,
+                                    label: `${eq.equipment_name} (${eq.equipment_code})`
+                                }))
+                            ]}
+                            placeholder="-- Choose equipment --"
+                            searchable={false}
+                            maxHeight="max-h-56"
+                            portal
+                            error={Boolean(usageFieldErrors.equipment_id)}
+                        />
+                        {usageFieldErrors.equipment_id && <p className="text-[11px] font-semibold text-rose-500 mt-1">{usageFieldErrors.equipment_id}</p>}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -2157,6 +2262,31 @@ const EquipmentRegistryPage = () => {
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Fuel Used (L) <span className="text-rose-500">*</span></label>
                             <input type="number" min="0" value={formData.fuel_used ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, fuel_used: parseNonNegativeInput(e) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.fuel_used; return n; }); if (usageError) setUsageError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${usageFieldErrors.fuel_used ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
                             {usageFieldErrors.fuel_used && <p className="text-[11px] font-semibold text-rose-500 mt-1">{usageFieldErrors.fuel_used}</p>}
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Fuel Cost (₹) (Optional)</label>
+                            <input type="number" min="0" placeholder="0.00" value={formData.fuel_cost ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, fuel_cost: parseNonNegativeInput(e) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.fuel_cost; return n; }); if (usageError) setUsageError(null); }} className={`w-full px-4 py-2 bg-slate-50 border ${usageFieldErrors.fuel_cost ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary`} />
+                            {usageFieldErrors.fuel_cost && <p className="text-[11px] font-semibold text-rose-500 mt-1">{usageFieldErrors.fuel_cost}</p>}
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">BOQ Item (Optional)</label>
+                            <CustomSelect
+                                value={formData.boq_item_id || ''}
+                                onChange={(val) => setFormData({ ...formData, boq_item_id: val ? Number(val) : '' })}
+                                options={[
+                                    { id: '', label: '-- Choose BOQ Item --' },
+                                    ...boqItems.map((boq: any) => ({
+                                        id: boq.id,
+                                        label: boq.item_name || boq.name || `BOQ ${boq.id}`
+                                    }))
+                                ]}
+                                placeholder="-- Choose BOQ Item --"
+                                searchable={false}
+                                maxHeight="max-h-48"
+                                portal
+                            />
                         </div>
                     </div>
                     <div>
@@ -2194,15 +2324,32 @@ const EquipmentRegistryPage = () => {
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">EQUIPMENT <span className="text-rose-500">*</span></label>
-                        <select value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => { setFormData({ ...formData, equipment_id: Number(e.target.value) }); setUsageFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); if (usageError) setUsageError(null); if (maintenanceError) setMaintenanceError(null); }} className={`w-full px-4 py-2.5 bg-white border ${(isUsageModalOpen ? usageFieldErrors.equipment_id : maintenanceFieldErrors.equipment_id) ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`}>
-                            <option value="">-- Choose equipment --</option>
-                            {equipmentList.filter(eq => {
-                                if (formData.equipment_id && Number(eq.id) === Number(formData.equipment_id)) return true;
-                                const isUnderMaintenance = allMaintenanceLogs.some(m => Number(m.equipment_id) === Number(eq.id) && m.status !== 'COMPLETED');
-                                const isOnRent = allRentalLogs.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
-                                return !isUnderMaintenance && !isOnRent;
-                            }).map(eq => <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>)}
-                        </select>
+                        <CustomSelect
+                            value={formData.equipment_id || selectedEquipment?.id || ''}
+                            onChange={(val) => {
+                                setFormData({ ...formData, equipment_id: val ? Number(val) : '' });
+                                setMaintenanceFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; });
+                                if (maintenanceError) setMaintenanceError(null);
+                            }}
+                            options={[
+                                { id: '', label: '-- Choose equipment --' },
+                                ...equipmentList.filter(eq => {
+                                    if (formData.equipment_id && Number(eq.id) === Number(formData.equipment_id)) return true;
+                                    const isUnderMaintenance = allMaintenanceLogs.some(m => Number(m.equipment_id) === Number(eq.id) && m.status !== 'COMPLETED');
+                                    const isOnRent = allRentalLogs.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
+                                    return !isUnderMaintenance && !isOnRent;
+                                }).map(eq => ({
+                                    id: eq.id,
+                                    label: `${eq.equipment_name} (${eq.equipment_code})`
+                                }))
+                            ]}
+                            placeholder="-- Choose equipment --"
+                            searchable={false}
+                            maxHeight="max-h-56"
+                            portal
+                            error={Boolean(maintenanceFieldErrors.equipment_id)}
+                        />
+                        {maintenanceFieldErrors.equipment_id && <p className="text-[11px] font-semibold text-rose-500 mt-1">{maintenanceFieldErrors.equipment_id}</p>}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -2244,93 +2391,228 @@ const EquipmentRegistryPage = () => {
                 </form>
             </Modal>
 
-            <Modal isOpen={isRentalModalOpen} onClose={() => { setIsRentalModalOpen(false); setIsRentalViewOnly(false); }} title={isRentalViewOnly ? "View Rental" : (formData.id ? "Edit Rental" : "Add Rental Record")} maxWidth={isRentalViewOnly ? "max-w-xl" : "max-w-md"}>
+            <Modal isOpen={isRentalModalOpen} onClose={() => { setIsRentalModalOpen(false); setIsRentalViewOnly(false); setRentalError(null); setRentalFieldErrors({}); }} title={isRentalViewOnly ? "View Rental" : (formData.id ? "Edit Rental" : "Add Rental Record")} maxWidth="max-w-2xl">
                 {isRentalViewOnly ? (
-                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Equipment</p><p className="text-sm font-bold text-slate-800">{activeEquipmentList.find(eq => eq.id === formData.equipment_id)?.equipment_name || `EQ-${formData.equipment_id}`}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Start Date</p><p className="text-sm font-bold text-slate-800">{formData.start_date || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">End Date</p><p className="text-sm font-bold text-slate-800">{formData.end_date || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-slate-800">₹{formData.rental_cost?.toLocaleString() || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Client Name</p><p className="text-sm font-bold text-slate-800">{formData.client_name || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Project</p><p className="text-sm font-bold text-slate-800">{assignedProjects.find(p => p.id === formData.project_id)?.project_name || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">BOQ Item</p><p className="text-sm font-bold text-slate-800">{boqItems.find((b: any) => b.id === formData.boq_item_id)?.item_name || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Status</p><p className="text-sm font-bold text-slate-800"><span className={`px-2 py-1 text-[10px] rounded-lg ${formData.status === 'CANCELLED' ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>{formData.status || 'ACTIVE'}</span></p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Duration (Days)</p><p className="text-sm font-bold text-slate-800">{formData.duration || '-'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Mode</p><p className="text-sm font-bold text-slate-800">{formData.billing_mode || 'N/A'}</p></div>
-                            {formData.total_hours != null && <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Hours</p><p className="text-sm font-bold text-slate-800">{formData.total_hours} hrs</p></div>}
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Per Day Cost</p><p className="text-sm font-bold text-slate-800">₹{formData.per_day_cost?.toLocaleString() || '-'}</p></div>
-                            <div className="col-span-2"><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Notes</p><p className="text-sm font-bold text-slate-800">{formData.notes || '-'}</p></div>
+                    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Equipment</p><p className="text-sm font-medium text-slate-700">{activeEquipmentList.find(eq => eq.id === formData.equipment_id)?.equipment_name || equipmentList.find(eq => eq.id === formData.equipment_id)?.equipment_name || `EQ-${formData.equipment_id}`}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Status</p><p className="text-sm font-bold text-slate-800"><span className={`px-2 py-1 text-[10px] rounded-lg ${formData.status === 'CANCELLED' ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>{formData.status || 'ACTIVE'}</span></p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Start Date</p><p className="text-sm font-medium text-slate-700">{formData.start_date || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">End Date</p><p className="text-sm font-medium text-slate-700">{formData.end_date || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Expected End Date</p><p className="text-sm font-medium text-slate-700">{formData.expected_end_date || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Actual Return Date</p><p className="text-sm font-medium text-slate-700">{formData.actual_return_date || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-medium text-slate-700">{formData.rental_cost !== undefined && formData.rental_cost !== null ? `₹${Number(formData.rental_cost).toLocaleString()}` : '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Billing Mode</p><p className="text-sm font-medium text-slate-700">{formData.billing_mode || 'N/A'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Total Hours</p><p className="text-sm font-medium text-slate-700">{formData.total_hours != null ? `${formData.total_hours} hrs` : '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Duration (Days)</p><p className="text-sm font-medium text-slate-700">{formData.duration || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Per Day Cost</p><p className="text-sm font-medium text-slate-700">{formData.per_day_cost !== undefined && formData.per_day_cost !== null ? `₹${Number(formData.per_day_cost).toLocaleString()}` : '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Client ID</p><p className="text-sm font-medium text-slate-700">{formData.client_id ?? '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Client Name</p><p className="text-sm font-medium text-slate-700">{formData.client_name || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Project</p><p className="text-sm font-medium text-slate-700">{(projects.find(p => Number(p.id) === Number(formData.project_id)) || assignedProjects.find(p => Number(p.id) === Number(formData.project_id)))?.project_name || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">BOQ Item</p><p className="text-sm font-medium text-slate-700">{(rentalBoqItems.find((b: any) => Number(b.id) === Number(formData.boq_item_id)) || boqItems.find((b: any) => Number(b.id) === Number(formData.boq_item_id)))?.item_name || '-'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Is Received</p><p className="text-sm font-medium text-slate-700">{formData.is_received ? 'Yes' : 'No'}</p></div>
+                            <div><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Is Returned</p><p className="text-sm font-medium text-slate-700">{formData.is_returned ? 'Yes' : 'No'}</p></div>
+                            <div className="sm:col-span-2"><p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1">Notes</p><p className="text-sm font-medium text-slate-700 whitespace-pre-wrap">{formData.notes || '-'}</p></div>
                         </div>
                         <div className="flex justify-end pt-4">
                             <button type="button" onClick={() => { setIsRentalModalOpen(false); setIsRentalViewOnly(false); }} className="px-6 py-2.5 bg-blue-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-blue-500/20 hover:bg-blue-600 transition-all">Close</button>
                         </div>
                     </div>
                 ) : (
-                    <form onSubmit={handleRentalSave} className="p-6 font-inter space-y-4">
-                        {normalizeEquipmentCostUnit(formData.billing_mode || (equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id || selectedEquipment?.id)) || selectedEquipment)?.cost_unit) === 'PER_HOUR' && (
-                            <div>
-                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Hours <span className="text-rose-500">*</span></label>
-                                <input type="number" min="0.01" step="any" required value={formData.total_hours ?? ''} onChange={(e) => setFormData({ ...formData, total_hours: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all" />
+                    <form onSubmit={handleRentalSave} noValidate className="p-6 font-inter space-y-4 max-h-[75vh] overflow-y-auto">
+                        {rentalError && (
+                            <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                                {rentalError}
                             </div>
                         )}
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">EQUIPMENT <span className="text-rose-500">*</span></label>
-                            <select required disabled={isRentalViewOnly} value={formData.equipment_id || selectedEquipment?.id || ''} onChange={(e) => setFormData({ ...formData, equipment_id: Number(e.target.value), billing_mode: undefined, total_hours: undefined })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300">
-                                <option value="">-- Choose equipment --</option>
-                                {activeEquipmentList.filter(eq => {
-                                    if (Number(eq.id) === Number(formData.equipment_id)) return true;
-                                    const isRented = allRentalLogs.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
-                                    const isInMaintenance = allMaintenanceLogs.some(m => Number(m.equipment_id) === Number(eq.id) && m.status !== 'COMPLETED');
-                                    return !isRented && !isInMaintenance && (!eq.project_id);
-                                }).map(eq => <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>)}
-                            </select>
+                            <CustomSelect
+                                disabled={isRentalViewOnly || Boolean(formData.id)}
+                                value={formData.equipment_id || selectedEquipment?.id || ''}
+                                onChange={(val) => {
+                                    const eq = equipmentList.find(item => Number(item.id) === Number(val));
+                                    const eqBilling = (eq as any)?.billing_mode || eq?.cost_unit
+                                        ? normalizeEquipmentCostUnit((eq as any)?.billing_mode || eq?.cost_unit)
+                                        : 'PER_DAY';
+                                    setFormData({ ...formData, equipment_id: val ? Number(val) : '', billing_mode: eqBilling });
+                                    setRentalFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; });
+                                    if (rentalError) setRentalError(null);
+                                }}
+                                options={[
+                                    { id: '', label: '-- Choose equipment --' },
+                                    ...activeEquipmentList.filter(eq => {
+                                        if (Number(eq.id) === Number(formData.equipment_id)) return true;
+                                        const isRented = allRentalLogs.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
+                                        const isInMaintenance = allMaintenanceLogs.some(m => Number(m.equipment_id) === Number(eq.id) && m.status !== 'COMPLETED');
+                                        return !isRented && !isInMaintenance && (!eq.project_id);
+                                    }).map(eq => ({
+                                        id: eq.id,
+                                        label: `${eq.equipment_name} (${eq.equipment_code})`
+                                    }))
+                                ]}
+                                placeholder="-- Choose equipment --"
+                                searchable={false}
+                                maxHeight="max-h-56"
+                                portal
+                                error={Boolean(rentalFieldErrors.equipment_id)}
+                            />
+                            {rentalFieldErrors.equipment_id && <p className="text-[11px] font-semibold text-rose-500 mt-1">{rentalFieldErrors.equipment_id}</p>}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">START DATE <span className="text-rose-500">*</span></label>
-                                <input type="date" required disabled={isRentalViewOnly} value={formData.start_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, start_date: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                                <input type="date" required value={formData.start_date || ''} onChange={(e) => { setFormData({ ...formData, start_date: e.target.value }); setRentalFieldErrors(prev => { const n = { ...prev }; delete n.start_date; return n; }); if (rentalError) setRentalError(null); }} className={`w-full px-4 py-2.5 bg-white border ${rentalFieldErrors.start_date ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all`} />
+                                {rentalFieldErrors.start_date && <p className="text-[11px] font-semibold text-rose-500 mt-1">{rentalFieldErrors.start_date}</p>}
                             </div>
                             <div>
                                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">END DATE <span className="text-rose-500">*</span></label>
-                                <input type="date" required disabled={isRentalViewOnly} value={formData.end_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, end_date: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                                <input type="date" required value={formData.end_date || ''} onChange={(e) => { setFormData({ ...formData, end_date: e.target.value }); setRentalFieldErrors(prev => { const n = { ...prev }; delete n.end_date; return n; }); if (rentalError) setRentalError(null); }} className={`w-full px-4 py-2.5 bg-white border ${rentalFieldErrors.end_date ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all`} />
+                                {rentalFieldErrors.end_date && <p className="text-[11px] font-semibold text-rose-500 mt-1">{rentalFieldErrors.end_date}</p>}
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">EXPECTED END DATE</label>
+                                <input type="date" value={formData.expected_end_date || ''} onChange={(e) => setFormData({ ...formData, expected_end_date: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all" />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">ACTUAL RETURN DATE</label>
+                                <input type="date" value={formData.actual_return_date || ''} onChange={(e) => setFormData({ ...formData, actual_return_date: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all" />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">RENTAL COST (₹) <span className="text-rose-500">*</span></label>
+                                <input type="number" min="0" step="any" required placeholder="0" value={formData.rental_cost ?? ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, rental_cost: parseNonNegativeInput(e) }); setRentalFieldErrors(prev => { const n = { ...prev }; delete n.rental_cost; return n; }); if (rentalError) setRentalError(null); }} className={`w-full px-4 py-2.5 bg-white border ${rentalFieldErrors.rental_cost ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`} />
+                                {rentalFieldErrors.rental_cost && <p className="text-[11px] font-semibold text-rose-500 mt-1">{rentalFieldErrors.rental_cost}</p>}
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">BILLING MODE <span className="text-rose-500">*</span></label>
+                                <select
+                                    value={normalizeEquipmentCostUnit(formData.billing_mode || (equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id || selectedEquipment?.id)) || selectedEquipment)?.cost_unit || 'PER_DAY')}
+                                    onChange={(e) => {
+                                        const billingMode = normalizeEquipmentCostUnit(e.target.value);
+                                        setFormData({ ...formData, billing_mode: billingMode });
+                                        setRentalFieldErrors(prev => { const n = { ...prev }; delete n.total_hours; return n; });
+                                        if (rentalError) setRentalError(null);
+                                    }}
+                                    className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
+                                >
+                                    <option value="PER_DAY">Per Day</option>
+                                    <option value="PER_WEEK">Per Week</option>
+                                    <option value="PER_MONTH">Per Month</option>
+                                    <option value="PER_HOUR">Per Hour</option>
+                                    <option value="LUMP_SUM">Lump Sum</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                    TOTAL HOURS {normalizeEquipmentCostUnit(formData.billing_mode || 'PER_DAY') === 'PER_HOUR' ? <span className="text-rose-500">*</span> : '(OPTIONAL)'}
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    placeholder="0"
+                                    value={formData.total_hours ?? ''}
+                                    onWheel={(e) => e.currentTarget.blur()}
+                                    onChange={(e) => {
+                                        setFormData({ ...formData, total_hours: parseNonNegativeInput(e) });
+                                        setRentalFieldErrors(prev => { const n = { ...prev }; delete n.total_hours; return n; });
+                                        if (rentalError) setRentalError(null);
+                                    }}
+                                    className={`w-full px-4 py-2.5 bg-white border ${rentalFieldErrors.total_hours ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`}
+                                />
+                                {rentalFieldErrors.total_hours && <p className="text-[11px] font-semibold text-rose-500 mt-1">{rentalFieldErrors.total_hours}</p>}
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">CLIENT (OPTIONAL)</label>
+                                <select
+                                    value={formData.client_id ?? ''}
+                                    onChange={(e) => {
+                                        const cId = e.target.value ? Number(e.target.value) : '';
+                                        const matchedClient = clients.find((c: any) => Number(c.user_id || c.id) === Number(cId));
+                                        setFormData({
+                                            ...formData,
+                                            client_id: cId,
+                                            client_name: matchedClient ? (matchedClient.full_name || matchedClient.username || formData.client_name) : formData.client_name
+                                        });
+                                        if (matchedClient) {
+                                            setRentalFieldErrors(prev => { const n = { ...prev }; delete n.client_name; return n; });
+                                        }
+                                    }}
+                                    className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all"
+                                >
+                                    <option value="">-- Select Client (Optional) --</option>
+                                    {clients.map((c: any) => {
+                                        const cid = c.user_id || c.id;
+                                        return (
+                                            <option key={cid} value={cid}>
+                                                {c.full_name || c.username || `Client #${cid}`}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">CLIENT NAME <span className="text-rose-500">*</span></label>
+                                <input type="text" required placeholder="Enter client name" value={formData.client_name || ''} onChange={(e) => { setFormData({ ...formData, client_name: e.target.value }); setRentalFieldErrors(prev => { const n = { ...prev }; delete n.client_name; return n; }); if (rentalError) setRentalError(null); }} className={`w-full px-4 py-2.5 bg-white border ${rentalFieldErrors.client_name ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300`} />
+                                {rentalFieldErrors.client_name && <p className="text-[11px] font-semibold text-rose-500 mt-1">{rentalFieldErrors.client_name}</p>}
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">PROJECT (OPTIONAL)</label>
+                                <select value={formData.project_id || ''} onChange={(e) => setFormData({ ...formData, project_id: e.target.value ? Number(e.target.value) : '', boq_item_id: '' })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all">
+                                    <option value="">-- Select Project --</option>
+                                    {(projects.length > 0 ? projects : assignedProjects).map(project => (
+                                        <option key={project.id} value={project.id}>{project.project_name || project.name || `Project ${project.id}`}</option>
+                                    ))}
+                                </select>
                             </div>
                         </div>
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">RENTAL COST (₹) <span className="text-rose-500">*</span></label>
-                            <input type="number" min="0" required disabled={isRentalViewOnly} value={formData.rental_cost || ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => setFormData({ ...formData, rental_cost: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
-                        </div>
-                        <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">CLIENT NAME <span className="text-rose-500">*</span></label>
-                            <input type="text" required disabled={isRentalViewOnly} value={formData.client_name || ''} onChange={(e) => setFormData({ ...formData, client_name: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
-                        </div>
-                        <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">PROJECT (OPTIONAL)</label>
-                            <select disabled={isRentalViewOnly} value={formData.project_id || ''} onChange={(e) => setFormData({ ...formData, project_id: e.target.value ? Number(e.target.value) : '', boq_item_id: '' })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300">
-                                <option value="">-- Select Project --</option>
-                                {assignedProjects.map(project => (
-                                    <option key={project.id} value={project.id}>{project.project_name || `Project ${project.id}`}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">BOQ ITEM (OPTIONAL)</label>
-                            <select disabled={isRentalViewOnly} value={formData.boq_item_id || ''} onChange={(e) => setFormData({ ...formData, boq_item_id: e.target.value ? Number(e.target.value) : '' })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300">
+                            <select value={formData.boq_item_id || ''} onChange={(e) => setFormData({ ...formData, boq_item_id: e.target.value ? Number(e.target.value) : '' })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all">
                                 <option value="">-- Choose BOQ Item --</option>
-                                {boqItems
-                                    .filter((boq: any) => !formData.project_id || Number(boq.project_id) === Number(formData.project_id))
-                                    .map((boq: any) => (
+                                {(() => {
+                                    const scopedBoqs = rentalBoqItems.length > 0
+                                        ? rentalBoqItems
+                                        : boqItems.filter((boq: any) => !formData.project_id || Number(boq.project_id) === Number(formData.project_id));
+                                    return scopedBoqs.map((boq: any) => (
                                         <option key={boq.id} value={boq.id}>{boq.item_name || boq.name || `BOQ ${boq.id}`}</option>
-                                    ))}
+                                    ));
+                                })()}
                             </select>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-6 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(formData.is_received)}
+                                    onChange={(e) => setFormData({ ...formData, is_received: e.target.checked })}
+                                    className="w-4 h-4 rounded text-primary focus:ring-primary/20"
+                                />
+                                Is Received
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(formData.is_returned)}
+                                    onChange={(e) => setFormData({ ...formData, is_returned: e.target.checked })}
+                                    className="w-4 h-4 rounded text-primary focus:ring-primary/20"
+                                />
+                                Is Returned
+                            </label>
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">NOTES</label>
-                            <textarea rows={2} disabled={isRentalViewOnly} value={formData.notes || ''} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                            <textarea rows={2} placeholder="Enter notes..." value={formData.notes || ''} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
                         </div>
-                        <div className="flex justify-end gap-3 mt-6">
-                            <button type="button" onClick={() => { setIsRentalModalOpen(false); setIsRentalViewOnly(false); }} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
-                            <button type="submit" className="px-6 py-2.5 bg-purple-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-500/20">{formData.id ? 'Update Rental' : 'Save Rental'}</button>
+                        <div className="flex justify-end gap-3 pt-2">
+                            <button type="button" onClick={() => { setIsRentalModalOpen(false); setIsRentalViewOnly(false); setRentalError(null); setRentalFieldErrors({}); }} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
+                            <button type="submit" className="px-6 py-2.5 bg-purple-500 hover:bg-purple-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-500/20 transition-all">{formData.id ? 'Update Rental' : 'Save Rental'}</button>
                         </div>
                     </form>
                 )}
@@ -2346,10 +2628,26 @@ const EquipmentRegistryPage = () => {
 
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Equipment <span className="text-rose-500">*</span></label>
-                        <select value={transferForm.equipment_id || selectedEquipment?.id || ''} onChange={(e) => { setTransferForm({ ...transferForm, equipment_id: Number(e.target.value) }); setTransferFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; }); if (transferError) setTransferError(null); }} className={`w-full px-4 py-2.5 bg-white border ${transferFieldErrors.equipment_id ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'} rounded-xl text-sm outline-none focus:border-primary focus:ring-primary/20`}>
-                            <option value="">-- Choose equipment --</option>
-                            {activeEquipmentList.map(eq => <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>)}
-                        </select>
+                        <CustomSelect
+                            value={transferForm.equipment_id || selectedEquipment?.id || ''}
+                            onChange={(val) => {
+                                setTransferForm({ ...transferForm, equipment_id: val ? Number(val) : '' });
+                                setTransferFieldErrors(prev => { const n = { ...prev }; delete n.equipment_id; return n; });
+                                if (transferError) setTransferError(null);
+                            }}
+                            options={[
+                                { id: '', label: '-- Choose equipment --' },
+                                ...activeEquipmentList.map(eq => ({
+                                    id: eq.id,
+                                    label: `${eq.equipment_name} (${eq.equipment_code})`
+                                }))
+                            ]}
+                            placeholder="-- Choose equipment --"
+                            searchable={false}
+                            maxHeight="max-h-56"
+                            portal
+                            error={Boolean(transferFieldErrors.equipment_id)}
+                        />
                     </div>
                     <div>
                         {transferFieldErrors.equipment_id && <p className="text-[11px] font-semibold text-rose-500 mt-1">{transferFieldErrors.equipment_id}</p>}

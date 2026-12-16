@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { Paperclip, Trash2 } from "lucide-react";
 import Modal from "../common/Modal";
 import { CustomSelect } from "../common/CustomDropdown";
 import toast from "react-hot-toast";
 import { projectService } from "../../services/projectService";
-import { labourService, filterActiveAssignees } from "../../services/labourService";
+import { filterActiveAssignees, getMergedProjectLabours } from "../../services/labourService";
 
 interface TaskRequestModalProps {
     isOpen: boolean;
@@ -40,6 +41,7 @@ const TaskRequestModal = ({
     const [submitting, setSubmitting] = useState(false);
     const [projectMembersForSelectedProject, setProjectMembersForSelectedProject] = useState<any[]>([]);
     const [loadingMembers, setLoadingMembers] = useState(false);
+    const attachmentInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (editingRequest) {
@@ -68,6 +70,7 @@ const TaskRequestModal = ({
                 assigned_project: projectId ? String(projectId) : "",
             });
             setErrors({});
+            if (attachmentInputRef.current) attachmentInputRef.current.value = "";
         }
     }, [editingRequest, isOpen, projectId]);
 
@@ -77,13 +80,12 @@ const TaskRequestModal = ({
             const fetchMembers = async () => {
                 setLoadingMembers(true);
                 try {
-                    const [members, laboursRes] = await Promise.all([
+                    const [members, { mergedLabours }] = await Promise.all([
                         projectService.getProjectMembers(Number(formData.assigned_project)),
-                        labourService.getLabours(Number(formData.assigned_project), { limit: 200 }).catch(() => [])
+                        getMergedProjectLabours(Number(formData.assigned_project))
                     ]);
                     const membersList = Array.isArray(members) ? members : (members?.items || members?.data || []);
-                    const laboursList = Array.isArray(laboursRes) ? laboursRes : (laboursRes?.items || (laboursRes as any)?.data || []);
-                    setProjectMembersForSelectedProject(filterActiveAssignees(membersList, laboursList));
+                    setProjectMembersForSelectedProject(filterActiveAssignees(membersList, mergedLabours));
                     // Reset assigned_to when project changes
                     setFormData(prev => ({ ...prev, assigned_to: "" }));
                 } catch (error) {
@@ -328,6 +330,7 @@ const TaskRequestModal = ({
                 <div>
                     <label className="block text-sm font-bold text-slate-800 mb-2">Attachment</label>
                     <input
+                        ref={attachmentInputRef}
                         type="file"
                         onChange={(e) => {
                             const file = e.target.files?.[0];
@@ -337,6 +340,26 @@ const TaskRequestModal = ({
                         }}
                         className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none transition-all file:mr-4 file:py-1.5 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
                     />
+                    {formData.attachment_file && (
+                        <div className="mt-2 flex items-center justify-between gap-3 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
+                                <span className="text-xs font-semibold text-slate-700 truncate">{formData.attachment_file.name}</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFormData(prev => ({ ...prev, attachment_file: null }));
+                                    if (attachmentInputRef.current) attachmentInputRef.current.value = "";
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-colors shrink-0"
+                                title="Remove attachment"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Remove
+                            </button>
+                        </div>
+                    )}
                 </div>
             </form>
         </Modal>

@@ -4,6 +4,138 @@ import type {
     LabourResponse,
 } from "../types/labour";
 
+export const getAttendanceStatusBadgeClasses = (status?: string | null): string => {
+    const norm = String(status || "present").trim().toLowerCase();
+    if (norm === "absent") {
+        return "bg-rose-50 text-rose-700 border-rose-200";
+    }
+    if (norm === "late") {
+        return "bg-orange-50 text-orange-700 border-orange-200";
+    }
+    if (norm === "half-day" || norm === "half day" || norm === "half_day") {
+        return "bg-amber-50 text-amber-700 border-amber-200";
+    }
+    if (norm === "present" || norm === "completed" || norm === "on time" || norm === "on_time") {
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    }
+    return "bg-slate-100 text-slate-700 border-slate-200";
+};
+
+export const computeActiveAttendanceStats = (records: any[]) => {
+    const active = (records || []).filter((r: any) => !isInactiveLabour(r));
+    let present = 0;
+    let absent = 0;
+    let half_day = 0;
+    let late = 0;
+
+    active.forEach((r: any) => {
+        const s = String(r?.status || "").trim().toLowerCase();
+        if (s === "half-day" || s === "half day" || s === "half_day") {
+            half_day += 1;
+        } else if (s === "late") {
+            late += 1;
+        } else if (s === "present" || s === "completed" || s === "on time" || s === "on_time") {
+            present += 1;
+        } else if (s === "absent" || !r?.in_time || r.in_time === "--:--") {
+            absent += 1;
+        } else {
+            present += 1;
+        }
+    });
+
+    return {
+        total_labour: active.length,
+        present,
+        absent,
+        half_day,
+        late,
+    };
+};
+
+export const buildAbsentLabourLookup = (
+    attendanceList: any[],
+    activeLabours: any[],
+    targetDate: string,
+    todayStr: string
+) => {
+    const absentLabourIds = new Set<number>();
+    const absentUserIds = new Set<number>();
+    const absentNames = new Set<string>();
+
+    const activeLabourIds = new Set<number>();
+    const activeLabourUserIds = new Set<number>();
+    const activeLabourNames = new Set<string>();
+
+    (activeLabours || []).forEach((l: any) => {
+        if (isInactiveLabour(l)) return;
+        if (l.id != null) activeLabourIds.add(Number(l.id));
+        if (l.labour_id != null) activeLabourIds.add(Number(l.labour_id));
+        if (l.user_id != null) activeLabourUserIds.add(Number(l.user_id));
+        const n = String(l.labour_name || l.name || "").trim().toLowerCase();
+        if (n) activeLabourNames.add(n);
+    });
+
+    const attByLabourId = new Map<number, any>();
+    const attByUserId = new Map<number, any>();
+    (attendanceList || []).forEach((a: any) => {
+        if (a?.labour_id != null) attByLabourId.set(Number(a.labour_id), a);
+        if (a?.user_id != null) attByUserId.set(Number(a.user_id), a);
+    });
+
+    const markAbsent = (item: any) => {
+        if (item?.id != null) absentLabourIds.add(Number(item.id));
+        if (item?.labour_id != null) absentLabourIds.add(Number(item.labour_id));
+        if (item?.user_id != null) absentUserIds.add(Number(item.user_id));
+        const n = String(item?.labour_name || item?.full_name || item?.name || "").trim().toLowerCase();
+        if (n) absentNames.add(n);
+    };
+
+    const isCheckTodayOrPast = Boolean(targetDate && todayStr && targetDate <= todayStr);
+
+    (activeLabours || []).forEach((l: any) => {
+        if (isInactiveLabour(l)) return;
+        const att =
+            (l.id != null ? attByLabourId.get(Number(l.id)) : undefined) ||
+            (l.labour_id != null ? attByLabourId.get(Number(l.labour_id)) : undefined) ||
+            (l.user_id != null ? attByUserId.get(Number(l.user_id)) : undefined);
+        if (att) {
+            const st = String(att.status || "").trim().toLowerCase();
+            if (st === "absent" || (!att.in_time || att.in_time === "--:--")) {
+                markAbsent(l);
+            }
+        } else if (isCheckTodayOrPast) {
+            markAbsent(l);
+        }
+    });
+
+    (attendanceList || []).forEach((a: any) => {
+        const st = String(a?.status || "").trim().toLowerCase();
+        if (st === "absent") markAbsent(a);
+    });
+
+    const isItemAbsent = (item: any): boolean => {
+        if (!item) return false;
+        const rawUserId = item.user_id ?? item.user?.id;
+        const rawId = item.labour_id ?? item.id;
+        const normName = String(item.labour_name || item.full_name || item.name || "").trim().toLowerCase();
+        const isLabourRole = Boolean(
+            item.labour_id ||
+            item.worker_code ||
+            item.labour_name ||
+            String(item.role || "").toLowerCase() === "labour" ||
+            (rawUserId != null && activeLabourUserIds.has(Number(rawUserId))) ||
+            (rawId != null && (activeLabourIds.has(Number(rawId)) || activeLabourUserIds.has(Number(rawId))))
+        );
+        if (!isLabourRole) return false;
+        if (rawUserId != null && absentUserIds.has(Number(rawUserId))) return true;
+        if (rawId != null && (absentLabourIds.has(Number(rawId)) || absentUserIds.has(Number(rawId)))) return true;
+        if (normName && absentNames.has(normName)) return true;
+        return false;
+    };
+
+    return { isItemAbsent, absentLabourIds, absentUserIds, absentNames };
+};
+
 export const formatAttendanceBooleanStatus = (
     value: any,
     trueLabel: string = "Yes",
@@ -52,22 +184,44 @@ export const filterActiveAssignees = (items: any[], labours: any[] = []): any[] 
             if (l.labour_id != null) inactiveLabourIds.add(Number(l.labour_id));
             if (l.user_id != null) inactiveUserIds.add(Number(l.user_id));
             const n = String(l.labour_name || l.name || "").trim().toLowerCase();
-            if (n && !l.user_id) inactiveNames.add(n);
+            if (n) inactiveNames.add(n);
         }
     });
     return (items || []).filter((item: any) => {
         if (isInactiveLabour(item) || isInactiveLabour(item?.user)) return false;
+        const roleLower = String(item.role || "").trim().toLowerCase();
+        const isManagementRole = ["admin", "projectmanager", "siteengineer", "accountant", "client"].includes(roleLower);
         const userId = item.user_id != null ? Number(item.user_id) : (item.user?.id != null ? Number(item.user.id) : null);
         if (userId && inactiveUserIds.has(userId)) return false;
-        const isLabourRecord = Boolean(item.labour_id || item.worker_code || item.labour_name || String(item.role || "").toLowerCase() === "labour");
         const itemId = Number(item.labour_id ?? item.id ?? 0);
-        if (isLabourRecord && itemId > 0 && inactiveLabourIds.has(itemId)) return false;
-        if (!userId && !itemId) {
-            const n = String(item.labour_name || item.full_name || item.name || "").trim().toLowerCase();
-            if (n && inactiveNames.has(n)) return false;
+        const isLabourRecord = Boolean(item.labour_id || item.worker_code || item.labour_name || roleLower === "labour");
+        if (itemId > 0) {
+            if (isLabourRecord && (inactiveLabourIds.has(itemId) || inactiveUserIds.has(itemId))) return false;
+            if (!isManagementRole && inactiveUserIds.has(itemId)) return false;
         }
+        const n = String(item.labour_name || item.full_name || item.name || "").trim().toLowerCase();
+        if (n && inactiveNames.has(n) && !isManagementRole) return false;
         return true;
     });
+};
+
+export const getMergedProjectLabours = async (projectId?: number | string | null) => {
+    const [projRes, allRes] = await Promise.all([
+        projectId ? labourService.getLabours(projectId, { limit: 500 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+        labourService.getLabours(undefined, { limit: 500 }).catch(() => ({ items: [] }))
+    ]);
+    const projLabours = Array.isArray(projRes) ? projRes : (projRes?.items || (projRes as any)?.data || []);
+    const allLabours = Array.isArray(allRes) ? allRes : (allRes?.items || (allRes as any)?.data || []);
+    const mergedMap = new Map<number, any>();
+    [...allLabours, ...projLabours].forEach((l: any) => {
+        const lid = Number(l?.id ?? l?.labour_id ?? 0);
+        if (lid > 0) mergedMap.set(lid, l);
+    });
+    return {
+        projLabours,
+        allLabours,
+        mergedLabours: Array.from(mergedMap.values())
+    };
 };
 
 export const labourService = {

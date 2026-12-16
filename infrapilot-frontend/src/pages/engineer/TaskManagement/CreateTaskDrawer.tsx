@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from "react-dom";
-import { Calendar, UserCircle, Briefcase, FileText, Check, Mic, Square, Play, Pause, Trash2, ListTodo, Activity } from 'lucide-react';
+import { Calendar, UserCircle, Briefcase, FileText, Check, Mic, Square, Play, Pause, Trash2, ListTodo, Activity, AlertCircle } from 'lucide-react';
 import Modal from '../../../components/common/Modal';
 import { CustomSelect, CustomMultiSelect } from '../../../components/common/CustomDropdown';
 import { projectService } from '../../../services/projectService';
-import { labourService, filterActiveAssignees } from '../../../services/labourService';
+import { labourService, filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours } from '../../../services/labourService';
 import { boqService } from '../../../services/boqService';
 import { masterService } from '../../../services/masterService';
 import toast from 'react-hot-toast';
@@ -50,6 +50,9 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
     const targetProjectId = project !== 'None' ? Number(project) : projectId;
 
     const [employees, setEmployees] = useState<any[]>([]);
+    const [activeLabours, setActiveLabours] = useState<any[]>([]);
+    const [attendanceRecords, setAttendanceRecords] = useState<any[]>([]);
+    const [absentWarning, setAbsentWarning] = useState<string | null>(null);
 
     // Audio Recording State
     const [isRecording, setIsRecording] = useState(false);
@@ -112,6 +115,7 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
             setBoqId('None');
             setInstructionImage(null);
             setSelectedEmployees([]);
+            setAbsentWarning(null);
             deleteRecording();
 
             projectService.getProjects(100, 0)
@@ -135,19 +139,56 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
     const fetchMembers = async () => {
         if (!targetProjectId) return;
         try {
-            const [membersRes, laboursRes] = await Promise.all([
+            const [membersRes, { projLabours, mergedLabours }] = await Promise.all([
                 projectService.getProjectMembers(targetProjectId),
-                labourService.getLabours(targetProjectId, { limit: 200 }).catch(() => [])
+                getMergedProjectLabours(targetProjectId)
             ]);
             const rawMembers = Array.isArray(membersRes) ? membersRes : (membersRes?.items || membersRes?.data || membersRes?.members || []);
-            const rawLabours = Array.isArray(laboursRes) ? laboursRes : (laboursRes?.items || (laboursRes as any)?.data || []);
-            const activeMembers = filterActiveAssignees(rawMembers, rawLabours);
+            const activeMembers = filterActiveAssignees(rawMembers, mergedLabours);
+            setActiveLabours(filterActiveAssignees(projLabours, mergedLabours));
             setEmployees(activeMembers);
             setSelectedEmployees(prev => prev.filter(id => activeMembers.some((m: any) => Number(m.id || m.user_id) === Number(id))));
         } catch (error) {
             console.error("Failed to load project members", error);
         }
     };
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const effectiveStartDate = startDate || todayStr;
+
+    useEffect(() => {
+        if (!isOpen || !targetProjectId) {
+            setAttendanceRecords([]);
+            return;
+        }
+        labourService.getAttendanceList(targetProjectId, effectiveStartDate, effectiveStartDate)
+            .then((res: any) => {
+                const items = Array.isArray(res) ? res : (res?.items || res?.data || []);
+                setAttendanceRecords(items);
+            })
+            .catch(() => setAttendanceRecords([]));
+    }, [isOpen, targetProjectId, effectiveStartDate]);
+
+    const absentLookup = buildAbsentLabourLookup(attendanceRecords, activeLabours, effectiveStartDate, todayStr);
+
+    useEffect(() => {
+        if (!isOpen || employees.length === 0) return;
+        const removedNames: string[] = [];
+        const filtered = selectedEmployees.filter(id => {
+            const emp = employees.find((m: any) => Number(m.id || m.user_id) === Number(id));
+            if (emp && absentLookup.isItemAbsent(emp)) {
+                removedNames.push(emp.full_name || emp.name || emp.labour_name || `User ${id}`);
+                return false;
+            }
+            return true;
+        });
+        if (removedNames.length > 0) {
+            setSelectedEmployees(filtered);
+            const msg = `Selected labour (${removedNames.join(", ")}) is marked Absent ${effectiveStartDate === todayStr ? "today" : `on ${effectiveStartDate}`} and cannot be assigned.`;
+            setAbsentWarning(msg);
+            toast.error(msg);
+        }
+    }, [effectiveStartDate, attendanceRecords, activeLabours, isOpen]);
 
     const [selectedEmployees, setSelectedEmployees] = useState<number[]>([]);
 
@@ -239,6 +280,18 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
         
         const targetProjectIdVal = project !== 'None' ? Number(project) : null;
         if (!targetProjectIdVal) { newErrors.project = "Required"; missingFields.push("Project"); }
+
+        const selectedAbsent = selectedEmployees
+            .map(id => employees.find((m: any) => Number(m.id || m.user_id) === Number(id)))
+            .filter((emp: any) => emp && absentLookup.isItemAbsent(emp));
+        if (selectedAbsent.length > 0) {
+            const names = selectedAbsent.map((e: any) => e.full_name || e.name || e.labour_name).join(", ");
+            const msg = `Selected labour (${names}) is marked Absent ${effectiveStartDate === todayStr ? "today" : `on ${effectiveStartDate}`} and cannot be assigned.`;
+            setAbsentWarning(msg);
+            setFormNotification({ type: 'error', message: msg });
+            toast.error(msg);
+            return;
+        }
 
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
@@ -605,17 +658,48 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
                                 label="Assigned User"
                                 icon={UserCircle}
                                 values={selectedEmployees}
-                                onChange={(vals: any[]) => setSelectedEmployees(vals as number[])}
-                                options={employees.map((emp: any) => ({
-                                    id: emp.id || emp.user_id, 
-                                    label: emp.full_name || emp.name || emp.labour_name || `User ${emp.id || emp.user_id}`, 
-                                    badge: emp.skill_type || emp.role || 'GENERAL',
-                                    searchKey: `${emp.worker_code || ''} ${emp.id || ''} ${emp.role || ''} ${emp.full_name || emp.name || ''}`
-                                }))}
+                                onChange={(vals: any[]) => {
+                                    const nextIds = (vals as number[]).filter(id => {
+                                        const emp = employees.find((m: any) => Number(m.id || m.user_id) === Number(id));
+                                        if (emp && absentLookup.isItemAbsent(emp)) {
+                                            const name = emp.full_name || emp.name || emp.labour_name || "Labour";
+                                            const msg = `Selected labour (${name}) is marked Absent ${effectiveStartDate === todayStr ? "today" : `on ${effectiveStartDate}`} and cannot be assigned.`;
+                                            setAbsentWarning(msg);
+                                            toast.error(msg);
+                                            return false;
+                                        }
+                                        return true;
+                                    });
+                                    if (nextIds.length === (vals as number[]).length) {
+                                        setAbsentWarning(null);
+                                    }
+                                    setSelectedEmployees(nextIds);
+                                }}
+                                onDisabledClick={(opt) => {
+                                    const msg = `Selected labour (${opt.label}) is marked Absent ${effectiveStartDate === todayStr ? "today" : `on ${effectiveStartDate}`} and cannot be assigned.`;
+                                    setAbsentWarning(msg);
+                                    toast.error(msg);
+                                }}
+                                options={employees.map((emp: any) => {
+                                    const isAbsent = absentLookup.isItemAbsent(emp);
+                                    return {
+                                        id: emp.id || emp.user_id,
+                                        label: emp.full_name || emp.name || emp.labour_name || `User ${emp.id || emp.user_id}`,
+                                        badge: isAbsent ? (effectiveStartDate === todayStr ? 'ABSENT TODAY' : 'ABSENT') : (emp.skill_type || emp.role || 'GENERAL'),
+                                        disabled: isAbsent,
+                                        searchKey: `${emp.worker_code || ''} ${emp.id || ''} ${emp.role || ''} ${emp.full_name || emp.name || ''}`
+                                    };
+                                })}
                                 placeholder="Select users..."
                                 placement="top"
                                 searchable={false}
                             />
+                            {absentWarning && (
+                                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{absentWarning}</span>
+                                </p>
+                            )}
                         </div>
 
                         <div>

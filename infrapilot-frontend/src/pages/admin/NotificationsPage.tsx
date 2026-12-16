@@ -250,27 +250,27 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
           const cardDefs = [
             {
               f: "All" as const,
-              label: "Total",
+              label: "Total Alerts",
               sub: activeTab === "alerts" ? "All alerts received" : "All system notifications",
               count: projectScopedNotifs.length,
               accent: "text-primary",
               ring: "ring-primary",
             },
             {
-              f: "Unread" as const,
-              label: "Unread",
-              sub: "Require attention",
-              count: projectScopedNotifs.filter(n => !n.read).length,
-              accent: "text-rose-500",
-              ring: "ring-rose-500",
-            },
-            {
               f: "Read" as const,
-              label: "Read",
+              label: "Read Messages",
               sub: "Processed messages",
               count: projectScopedNotifs.filter(n => n.read).length,
               accent: "text-emerald-500",
               ring: "ring-emerald-500",
+            },
+            {
+              f: "Unread" as const,
+              label: "Unread Messages",
+              sub: "Require attention",
+              count: projectScopedNotifs.filter(n => !n.read).length,
+              accent: "text-rose-500",
+              ring: "ring-rose-500",
             },
             activeTab === "alerts"
               ? {

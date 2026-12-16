@@ -33,7 +33,8 @@ export default function GeneratePayrollModal({ isOpen, onClose, onSuccess, proje
             onClose();
         } catch (error: any) {
             console.error(error);
-            toast.error(error.response?.data?.message || 'Failed to generate payroll');
+            const detail = error?.response?.data?.detail || error?.response?.data?.message;
+            toast.error(typeof detail === 'string' ? detail : 'Failed to generate payroll');
         } finally {
             setIsSubmitting(false);
         }

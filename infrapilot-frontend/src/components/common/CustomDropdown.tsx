@@ -25,6 +25,7 @@ interface CustomSelectProps {
     maxHeight?: string;
     portal?: boolean;
     triggerClassName?: string;
+    onDisabledClick?: (option: Option) => void;
 }
 
 export const CustomSelect: React.FC<CustomSelectProps> = ({
@@ -41,7 +42,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     error,
     maxHeight,
     portal = false,
-    triggerClassName = ""
+    triggerClassName = "",
+    onDisabledClick
 }) => {
     const [open, setOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
@@ -190,7 +192,10 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                         <div
                             key={o.id}
                             onClick={() => {
-                                if (o.disabled) return;
+                                if (o.disabled) {
+                                    onDisabledClick?.(o);
+                                    return;
+                                }
                                 onChange(o.id);
                                 setOpen(false);
                                 setSearchTerm("");
@@ -217,7 +222,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     return (
         <div className={`relative font-inter ${open ? "z-[90]" : ""}`} ref={ref}>
             {label && (
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5 ml-1 flex items-center gap-1.5">
+                <label className="block text-sm font-bold text-slate-900 mb-1.5 ml-1 flex items-center gap-1.5">
                     {Icon && <Icon className={`w-4 h-4 ${error ? 'text-rose-500' : 'text-primary'}`} />}
                     {label} {required && <span className="text-rose-500">*</span>}
                 </label>
@@ -247,6 +252,7 @@ interface CustomMultiSelectProps {
     placeholder?: string;
     searchable?: boolean;
     placement?: 'top' | 'bottom';
+    onDisabledClick?: (option: Option) => void;
 }
 
 export const CustomMultiSelect: React.FC<CustomMultiSelectProps> = ({
@@ -258,7 +264,8 @@ export const CustomMultiSelect: React.FC<CustomMultiSelectProps> = ({
     options,
     placeholder = "Select...",
     searchable = false,
-    placement = "bottom"
+    placement = "bottom",
+    onDisabledClick
 }) => {
     const [open, setOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
@@ -304,7 +311,7 @@ export const CustomMultiSelect: React.FC<CustomMultiSelectProps> = ({
     return (
         <div className={`relative font-inter ${open ? "z-[90]" : ""}`} ref={ref}>
             {label && (
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5 ml-1 flex items-center gap-1.5">
+                <label className="block text-sm font-bold text-slate-900 mb-1.5 ml-1 flex items-center gap-1.5">
                     {Icon && <Icon className="w-4 h-4 text-primary" />}
                     {label} {required && <span className="text-rose-500">*</span>}
                 </label>
@@ -356,9 +363,15 @@ export const CustomMultiSelect: React.FC<CustomMultiSelectProps> = ({
                             return (
                                 <div
                                     key={o.id}
-                                    onClick={() => { if (!o.disabled) toggleOption(o.id); }}
+                                    onClick={() => {
+                                        if (o.disabled) {
+                                            onDisabledClick?.(o);
+                                            return;
+                                        }
+                                        toggleOption(o.id);
+                                    }}
                                     aria-disabled={o.disabled ? "true" : undefined}
-                                    className={`px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${o.disabled ? 'opacity-50 cursor-not-allowed bg-slate-50 text-slate-400' : isSelected ? 'cursor-pointer bg-primary/5 text-primary' : 'cursor-pointer text-slate-700 hover:bg-slate-50'}`}
+                                    className={`px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${o.disabled ? 'opacity-65 cursor-not-allowed bg-rose-50/40 text-slate-500 hover:bg-rose-50/70' : isSelected ? 'cursor-pointer bg-primary/5 text-primary' : 'cursor-pointer text-slate-700 hover:bg-slate-50'}`}
                                 >
                                     <div className="flex flex-col">
                                         <span className={`truncate ${isSelected ? 'font-bold' : ''}`}>{o.label}</span>

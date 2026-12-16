@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Modal from '../../../components/common/Modal';
 import toast from 'react-hot-toast';
 import { projectService } from '../../../services/projectService';
-import { labourService, filterActiveAssignees } from '../../../services/labourService';
+import { filterActiveAssignees, getMergedProjectLabours } from '../../../services/labourService';
 import { CustomSelect } from '../../../components/common/CustomDropdown'; // force TS server update
-import { UserCircle, Briefcase, Check, Activity } from 'lucide-react';
+import { UserCircle, Briefcase, Check, Activity, Trash2, Paperclip } from 'lucide-react';
 
 interface EditTaskRequestModalProps {
     isOpen: boolean;
@@ -15,6 +15,7 @@ interface EditTaskRequestModalProps {
 
 const EditTaskRequestModal: React.FC<EditTaskRequestModalProps> = ({ isOpen, onClose, onSuccess, request }) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const attachmentInputRef = useRef<HTMLInputElement>(null);
     const [formData, setFormData] = useState({
         title: "",
         category: "",
@@ -43,12 +44,11 @@ const EditTaskRequestModal: React.FC<EditTaskRequestModalProps> = ({ isOpen, onC
             if (request.project_id) {
                 Promise.all([
                     projectService.getProjectMembers(request.project_id),
-                    labourService.getLabours(request.project_id, { limit: 200 }).catch(() => [])
+                    getMergedProjectLabours(request.project_id)
                 ])
-                    .then(([res, laboursRes]: any) => {
+                    .then(([res, { mergedLabours }]: any) => {
                         const membersList = Array.isArray(res) ? res : (res?.items || res?.data || []);
-                        const laboursList = Array.isArray(laboursRes) ? laboursRes : (laboursRes?.items || laboursRes?.data || []);
-                        setProjectMembers(filterActiveAssignees(membersList, laboursList));
+                        setProjectMembers(filterActiveAssignees(membersList, mergedLabours));
                     })
                     .catch((err: any) => console.error("Failed to fetch project members:", err));
             }
@@ -125,7 +125,7 @@ const EditTaskRequestModal: React.FC<EditTaskRequestModalProps> = ({ isOpen, onC
                 className="px-8 py-2.5 text-sm font-bold text-white bg-primary rounded-xl hover:bg-blue-600 shadow-lg shadow-primary/20 transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2"
             >
                 {isSubmitting && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-                Edit Task Request
+                Save Changes
             </button>
         </div>
     );
@@ -260,11 +260,32 @@ const EditTaskRequestModal: React.FC<EditTaskRequestModalProps> = ({ isOpen, onC
                                     Attachment
                                 </label>
                                 <input
+                                    ref={attachmentInputRef}
                                     type="file"
                                     name="attachment"
                                     onChange={handleFileChange}
                                     className={`${inputClasses} cursor-pointer file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20`}
                                 />
+                                {attachmentFile && (
+                                    <div className="mt-2 flex items-center justify-between gap-3 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
+                                            <span className="text-xs font-semibold text-slate-700 truncate">{attachmentFile.name}</span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setAttachmentFile(null);
+                                                if (attachmentInputRef.current) attachmentInputRef.current.value = "";
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-colors shrink-0"
+                                            title="Remove attachment"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                            Remove
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
 

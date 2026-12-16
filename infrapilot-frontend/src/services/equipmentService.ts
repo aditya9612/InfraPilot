@@ -68,6 +68,8 @@ export interface RentalItem {
     equipment_id: number;
     start_date: string;
     end_date: string;
+    expected_end_date?: string | null;
+    actual_return_date?: string | null;
     rental_cost: number;
     client_name: string;
     notes: string;
@@ -75,7 +77,9 @@ export interface RentalItem {
     duration: number;
     per_day_cost: number;
     billing_mode?: EquipmentBillingMode | null;
-    total_hours?: number;
+    total_hours?: number | null;
+    is_received?: boolean;
+    is_returned?: boolean;
     created_at: string;
     client_id?: number | null;
     invoice_id?: number | null;
@@ -91,8 +95,8 @@ export interface CreateRentalRequest {
     client_id?: number | null;
     client_name: string;
     notes?: string;
-    expected_end_date?: string;
-    actual_return_date?: string;
+    expected_end_date?: string | null;
+    actual_return_date?: string | null;
     is_received?: boolean;
     is_returned?: boolean;
     project_id?: number | null;
@@ -105,10 +109,15 @@ export interface UpdateRentalRequest {
     start_date: string;
     end_date: string;
     rental_cost: number;
+    client_id?: number | null;
     client_name: string;
     notes?: string;
-    project_id?: number;
-    boq_item_id?: number;
+    expected_end_date?: string | null;
+    actual_return_date?: string | null;
+    is_received?: boolean;
+    is_returned?: boolean;
+    project_id?: number | null;
+    boq_item_id?: number | null;
     billing_mode?: EquipmentBillingMode | null;
     total_hours?: number | null;
 }
@@ -306,20 +315,23 @@ export const equipmentService = {
     // ==========================================
     // 3. Usage
     // ==========================================
-    async createUsage(equipment_id: number, data: { working_hours: number, fuel_used: number, usage_date: string, notes?: string, boq_item_id?: number | null }): Promise<UsageItem> {
-        const payload = {
+    async createUsage(equipment_id: number, data: { working_hours: number, fuel_used: number, fuel_cost?: number, usage_date: string, notes?: string, boq_item_id?: number | null }): Promise<UsageItem> {
+        const payload: any = {
             working_hours: data.working_hours,
             fuel_used: data.fuel_used,
             usage_date: data.usage_date,
             notes: data.notes,
             boq_item_id: data.boq_item_id
         };
+        if (data.fuel_cost !== undefined && data.fuel_cost !== null && !isNaN(Number(data.fuel_cost))) {
+            payload.fuel_cost = Number(data.fuel_cost);
+        }
         const response = await api.post<UsageItem>(`/equipment/${equipment_id}/usage`, payload);
         return response.data;
     },
 
-    async updateUsage(usage_id: number, data: { equipment_id: number, working_hours: number, fuel_used: number, usage_date: string, notes?: string, boq_item_id?: number | null }): Promise<UsageItem> {
-        const payload = {
+    async updateUsage(usage_id: number, data: { equipment_id: number, working_hours: number, fuel_used: number, fuel_cost?: number, usage_date: string, notes?: string, boq_item_id?: number | null }): Promise<UsageItem> {
+        const payload: any = {
             equipment_id: data.equipment_id,
             working_hours: data.working_hours,
             fuel_used: data.fuel_used,
@@ -327,6 +339,9 @@ export const equipmentService = {
             notes: data.notes,
             boq_item_id: data.boq_item_id
         };
+        if (data.fuel_cost !== undefined && data.fuel_cost !== null && !isNaN(Number(data.fuel_cost))) {
+            payload.fuel_cost = Number(data.fuel_cost);
+        }
         const response = await api.put<UsageItem>(`/equipment/usage/${usage_id}`, payload);
         return response.data;
     },
@@ -446,7 +461,23 @@ export const equipmentService = {
     // 5. Rental
     // ==========================================
     async createRental(equipment_id: number, data: CreateRentalRequest): Promise<RentalItem> {
-        const response = await api.post<RentalItem>(`/equipment/${equipment_id}/rental`, data);
+        const payload: Record<string, any> = {
+            start_date: data.start_date,
+            end_date: data.end_date,
+            rental_cost: data.rental_cost,
+            client_name: data.client_name,
+            notes: data.notes ?? '',
+        };
+        if (data.client_id !== undefined) payload.client_id = data.client_id || null;
+        if (data.billing_mode) payload.billing_mode = data.billing_mode;
+        if (data.total_hours !== undefined) payload.total_hours = data.total_hours !== null ? data.total_hours : null;
+        if (data.expected_end_date !== undefined) payload.expected_end_date = data.expected_end_date || null;
+        if (data.actual_return_date !== undefined) payload.actual_return_date = data.actual_return_date || null;
+        if (data.is_received !== undefined) payload.is_received = Boolean(data.is_received);
+        if (data.is_returned !== undefined) payload.is_returned = Boolean(data.is_returned);
+        if (data.project_id !== undefined) payload.project_id = data.project_id || null;
+        if (data.boq_item_id !== undefined) payload.boq_item_id = data.boq_item_id || null;
+        const response = await api.post<RentalItem>(`/equipment/${equipment_id}/rental`, payload);
         return response.data;
     },
 
@@ -493,19 +524,32 @@ export const equipmentService = {
     },
 
     async updateRental(equipment_id: number, rental_id: number, data: UpdateRentalRequest): Promise<RentalItem> {
-        const payload = {
+        const payload: Record<string, any> = {
             start_date: data.start_date,
             end_date: data.end_date,
             rental_cost: data.rental_cost,
             client_name: data.client_name,
-            notes: data.notes,
-            project_id: data.project_id || undefined,
+            notes: data.notes ?? '',
+            project_id: data.project_id || null,
             boq_item_id: data.boq_item_id || null,
             billing_mode: data.billing_mode || undefined,
-            total_hours: data.total_hours
+            total_hours: data.total_hours !== undefined ? data.total_hours : null,
         };
-        const response = await api.put<RentalItem>(`/equipment/${equipment_id}/rental/${rental_id}`, payload);
-        return response.data;
+        if (data.client_id !== undefined) payload.client_id = data.client_id || null;
+        if (data.expected_end_date !== undefined) payload.expected_end_date = data.expected_end_date || null;
+        if (data.actual_return_date !== undefined) payload.actual_return_date = data.actual_return_date || null;
+        if (data.is_received !== undefined) payload.is_received = Boolean(data.is_received);
+        if (data.is_returned !== undefined) payload.is_returned = Boolean(data.is_returned);
+        try {
+            const response = await api.put<RentalItem>(`/equipment/rental/${rental_id}`, payload);
+            return response.data;
+        } catch (err: any) {
+            if (err?.response?.status === 404 || err?.response?.status === 405) {
+                const fallbackRes = await api.put<RentalItem>(`/equipment/${equipment_id}/rental/${rental_id}`, payload);
+                return fallbackRes.data;
+            }
+            throw err;
+        }
     },
 
     async completeRental(rental_id: number): Promise<any> {

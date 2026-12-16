@@ -487,11 +487,11 @@ const MaterialRequestPage = () => {
         fulfillment: Math.round((baseFilteredRequests.filter(r => (r.status || "").toLowerCase() === "approved").length / (baseFilteredRequests.length || 1)) * 100) || 0
     };
 
-    const labelClasses = "block text-[10px] font-bold text-slate-700 uppercase tracking-widest mb-1.5 ml-1 font-inter";
+    const labelClasses = "block text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 ml-1 font-inter";
     const inputClasses = (error?: string) => `
         w-full px-4 py-2.5 bg-slate-50 border 
         ${error ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-primary/20 focus:border-primary'} 
-        rounded-xl text-sm font-bold outline-none transition-all placeholder:text-slate-400 font-inter
+        rounded-xl text-sm font-normal text-slate-700 outline-none transition-all placeholder:text-slate-400 font-inter
     `;
 
     const getStatusStyle = (status: string) => {
@@ -668,12 +668,12 @@ const MaterialRequestPage = () => {
                     <div className="flex-1 overflow-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                         <table className="w-full text-left font-inter min-w-[820px]">
                             <thead>
-                                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
-                                    <th className="px-6 py-4 font-inter min-w-[140px]">Type</th>
-                                    <th className="px-6 py-4 font-inter min-w-[240px]">Description</th>
-                                    <th className="px-6 py-4 font-inter">Operational Status</th>
-                                    <th className="px-6 py-4 font-inter">Volume / Quantity</th>
-                                    <th className="px-6 py-4 text-right font-inter">Actions</th>
+                                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
+                                    <th className="px-6 py-4 font-extrabold font-inter min-w-[140px]">Type</th>
+                                    <th className="px-6 py-4 font-extrabold font-inter min-w-[240px]">Description</th>
+                                    <th className="px-6 py-4 font-extrabold font-inter">Operational Status</th>
+                                    <th className="px-6 py-4 font-extrabold font-inter">Volume / Quantity</th>
+                                    <th className="px-6 py-4 text-right font-extrabold font-inter">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50 font-inter">
@@ -823,26 +823,26 @@ const MaterialRequestPage = () => {
                         <div className="space-y-8 px-2 mb-10 font-inter">
                             <div className="font-inter">
                                 <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-3')}>Requirement Narrative</p>
-                                <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 text-[13px] font-bold text-slate-600 leading-relaxed font-inter uppercase tracking-tight shadow-inner">
+                                <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 text-[13px] font-normal text-slate-700 leading-relaxed font-inter tracking-tight shadow-inner">
                                     "{selectedRequest.description}"
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Fulfillment Mode</p>
-                                    <p className="font-bold text-slate-800 mt-0.5">{selectedRequest.fulfillment_mode || "PURCHASE"}</p>
+                                    <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Fulfillment Mode</p>
+                                    <p className="font-normal text-slate-700 mt-1">{selectedRequest.fulfillment_mode || "PURCHASE"}</p>
                                 </div>
                                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Required Date</p>
-                                    <p className="font-bold text-slate-800 mt-0.5">{selectedRequest.required_date || "—"}</p>
+                                    <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Required Date</p>
+                                    <p className="font-normal text-slate-700 mt-1">{selectedRequest.required_date || "—"}</p>
                                 </div>
                                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Unit</p>
-                                    <p className="font-bold text-slate-800 mt-0.5">{selectedRequest.unit || "Units"}</p>
+                                    <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Unit</p>
+                                    <p className="font-normal text-slate-700 mt-1">{selectedRequest.unit || "Units"}</p>
                                 </div>
                                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Work Order</p>
-                                    <p className="font-bold text-slate-800 mt-0.5">{selectedRequest.work_order_id ? `WO #${selectedRequest.work_order_id}` : "—"}</p>
+                                    <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Work Order</p>
+                                    <p className="font-normal text-slate-700 mt-1">{selectedRequest.work_order_id ? `WO #${selectedRequest.work_order_id}` : "—"}</p>
                                 </div>
                             </div>
                             {Array.isArray(selectedRequest.items) && selectedRequest.items.length > 0 && (
@@ -852,8 +852,8 @@ const MaterialRequestPage = () => {
                                         {selectedRequest.items.map((it, idx) => (
                                             <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
                                                 <div>
-                                                    <p className="font-bold text-slate-800">{it.description}</p>
-                                                    <p className="text-[10px] text-slate-400">Qty: {it.quantity} {it.unit || ""} {it.fulfilled_quantity !== undefined ? `| Fulfilled: ${it.fulfilled_quantity}` : ""}</p>
+                                                    <p className="font-normal text-slate-700">{it.description}</p>
+                                                    <p className="text-[10px] text-slate-500">Qty: {it.quantity} {it.unit || ""} {it.fulfilled_quantity !== undefined ? `| Fulfilled: ${it.fulfilled_quantity}` : ""}</p>
                                                 </div>
                                                 {it.status && <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold uppercase">{it.status}</span>}
                                             </div>
@@ -864,11 +864,11 @@ const MaterialRequestPage = () => {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 font-inter">
                                 <div className="font-inter">
                                     <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Originating Engineer</p>
-                                    <p className="text-sm font-bold text-slate-800 font-inter uppercase tracking-widest">{resolveUserName(selectedRequest.requested_by) || "SYST"}</p>
+                                    <p className="text-sm font-normal text-slate-700 font-inter uppercase tracking-wider">{resolveUserName(selectedRequest.requested_by) || "SYST"}</p>
                                 </div>
                                 <div className="font-inter">
                                     <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Approving Authority</p>
-                                    <p className="text-sm font-bold text-blue-600 font-inter uppercase tracking-widest">{resolveUserName(selectedRequest.approved_by) || "Pending Review"}</p>
+                                    <p className="text-sm font-normal text-blue-700 font-inter uppercase tracking-wider">{resolveUserName(selectedRequest.approved_by) || "Pending Review"}</p>
                                 </div>
                             </div>
                         </div>
@@ -1144,7 +1144,7 @@ const MaterialRequestPage = () => {
                                 {draftItems.map((row, idx) => (
                                     <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-white p-3 rounded-xl border border-slate-100">
                                         <div className="md:col-span-3">
-                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Material Master</label>
+                                            <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">Material Master</label>
                                             <select
                                                 value={row.material_master_id || ""}
                                                 onChange={(e) => {
@@ -1157,7 +1157,7 @@ const MaterialRequestPage = () => {
                                                         description: it.description || mat?.name || mat?.material_name || ""
                                                     } : it));
                                                 }}
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold"
+                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
                                             >
                                                 <option value="">-- Material --</option>
                                                 {masterMaterials.map((m: any) => (
@@ -1166,11 +1166,11 @@ const MaterialRequestPage = () => {
                                             </select>
                                         </div>
                                         <div className="md:col-span-2">
-                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">BOQ Item</label>
+                                            <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">BOQ Item</label>
                                             <select
                                                 value={row.boq_item_id || ""}
                                                 onChange={(e) => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, boq_item_id: e.target.value ? Number(e.target.value) : null } : it))}
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold"
+                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
                                             >
                                                 <option value="">-- BOQ --</option>
                                                 {boqItems.map((b: any) => (
@@ -1179,34 +1179,34 @@ const MaterialRequestPage = () => {
                                             </select>
                                         </div>
                                         <div className="md:col-span-3">
-                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Description <span className="text-rose-500">*</span></label>
+                                            <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">Description <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="text"
                                                 value={row.description}
                                                 onChange={(e) => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))}
                                                 placeholder="Item description"
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold"
+                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
                                             />
                                         </div>
                                         <div className="md:col-span-2">
-                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Quantity <span className="text-rose-500">*</span></label>
+                                            <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">Quantity <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="number"
                                                 min="0.01"
                                                 step="any"
                                                 value={row.quantity}
                                                 onChange={(e) => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: Number(e.target.value) } : it))}
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold"
+                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
                                             />
                                         </div>
                                         <div className="md:col-span-1">
-                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Unit</label>
+                                            <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">Unit</label>
                                             <input
                                                 type="text"
                                                 value={row.unit || ""}
                                                 onChange={(e) => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, unit: e.target.value } : it))}
                                                 placeholder="Unit"
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold"
+                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
                                             />
                                         </div>
                                         <div className="md:col-span-1 flex justify-end">
@@ -1343,12 +1343,12 @@ const MaterialRequestPage = () => {
                                 <label className={labelClasses}>Items ({convertItems.length})</label>
                                 <div className="border border-slate-200 rounded-xl overflow-x-auto">
                                     <table className="w-full text-left text-xs">
-                                        <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200">
+                                        <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase border-b border-slate-200">
                                             <tr>
-                                                <th className="px-3 py-2">Site Request Item</th>
-                                                <th className="px-3 py-2">Material Master</th>
-                                                <th className="px-3 py-2 w-28">Rate (₹)</th>
-                                                <th className="px-3 py-2 w-28">Quantity</th>
+                                                <th className="px-3 py-2 font-extrabold">Site Request Item</th>
+                                                <th className="px-3 py-2 font-extrabold">Material Master</th>
+                                                <th className="px-3 py-2 w-28 font-extrabold">Rate (₹)</th>
+                                                <th className="px-3 py-2 w-28 font-extrabold">Quantity</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">

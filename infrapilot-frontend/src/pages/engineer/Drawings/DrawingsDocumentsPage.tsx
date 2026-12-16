@@ -20,7 +20,8 @@ import {
     History,
     ChevronLeft,
     ChevronRight,
-    Folder
+    Folder,
+    Clock
 } from "lucide-react";
 import { drawingService } from "../../../services/drawingService";
 import { projectService } from "../../../services/projectService";
@@ -869,10 +870,11 @@ const DrawingsDocumentsPage = () => {
                         <button
                             onClick={fetchDrawings}
                             disabled={isLoading}
-                            className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all active:rotate-180 duration-500 disabled:opacity-50 font-inter"
+                            className="flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:text-primary hover:border-primary/30 hover:bg-slate-50 rounded-xl text-sm font-bold shadow-sm transition-all active:scale-95 disabled:opacity-50 font-inter cursor-pointer"
                             title="Refresh Vault"
                         >
-                            <RefreshCcw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
+                            <RefreshCcw className={`w-4 h-4 ${isLoading ? 'animate-spin text-primary' : ''}`} />
+                            <span>Refresh</span>
                         </button>
                         {typeFilter === "Documents" ? (
                             <>
@@ -1356,7 +1358,7 @@ const DrawingsDocumentsPage = () => {
                                     <span>Saving...</span>
                                 </>
                             ) : (
-                                isEditMode ? "Edit Drawing" : "Save Drawing"
+                                isEditMode ? "Save Changes" : "Save Drawing"
                             )}
                         </button>
                     </div>
@@ -1525,42 +1527,96 @@ const DrawingsDocumentsPage = () => {
 
             {/* ── History Modal ────────────────────────────────────────────────────────── */}
             <Modal isOpen={isHistoryModalOpen} onClose={() => { setIsHistoryModalOpen(false); setSelectedDrawing(null); }} title="Approval History" maxWidth="max-w-2xl">
-                <div className="bg-slate-50 rounded-xl border border-slate-100 overflow-hidden font-inter">
-                    <div className="p-4 bg-white border-b border-slate-100 flex items-center justify-between font-inter">
-                        <div>
-                            <h4 className="text-sm font-bold text-slate-800 font-inter">{selectedDrawing?.drawing_name}</h4>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider font-inter">Version: {selectedDrawing?.version}</p>
+                <div className="bg-slate-50/70 rounded-2xl border border-slate-200/80 overflow-hidden font-inter">
+                    <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex items-center justify-between gap-4 font-inter">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                                <FileText className="w-5 h-5 text-primary" />
+                            </div>
+                            <div className="min-w-0">
+                                <h4 className="text-sm font-bold text-slate-900 font-inter truncate">
+                                    {selectedDrawing?.drawing_name || (selectedDrawing as any)?.title || "Document"}
+                                </h4>
+                                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider font-inter mt-0.5">
+                                    Version: {selectedDrawing?.version || "V1"}
+                                </p>
+                            </div>
                         </div>
+                        {selectedDrawing && (() => {
+                            const currentSt = resolveApprovalStatus(selectedDrawing);
+                            const currentBadge = currentSt === "APPROVED"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : currentSt === "REJECTED"
+                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                    : currentSt === "UNDER_REVIEW"
+                                        ? "bg-blue-50 text-blue-700 border-blue-200"
+                                        : "bg-amber-50 text-amber-700 border-amber-200";
+                            return (
+                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border shrink-0 ${currentBadge}`}>
+                                    {currentSt.replace(/_/g, " ")}
+                                </span>
+                            );
+                        })()}
                     </div>
-                    <div className="p-4 max-h-[60vh] overflow-y-auto font-inter">
+                    <div className="p-5 sm:p-6 max-h-[60vh] overflow-y-auto font-inter">
                         {approvalHistory.length > 0 ? (
-                            <div className="space-y-4 font-inter relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 before:to-transparent">
-                                {approvalHistory.map((historyItem: any, index: number) => (
-                                    <div key={index} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active font-inter">
-                                        <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white bg-slate-100 group-[.is-active]:bg-primary text-slate-500 group-[.is-active]:text-emerald-50 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 font-inter z-10">
-                                            <CheckCircle className="w-4 h-4" />
-                                        </div>
-                                        <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-slate-100 bg-white shadow-sm font-inter">
-                                            <div className="flex items-center justify-between mb-1 font-inter">
-                                                <div className="font-bold text-slate-800 text-sm font-inter">{historyItem.status || "Status Updated"}</div>
-                                                <div className="text-[10px] font-bold text-slate-400 font-inter">
-                                                    {new Date(historyItem.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                                </div>
+                            <div className="space-y-4 font-inter relative before:absolute before:left-[15px] before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
+                                {approvalHistory.map((historyItem: any, index: number) => {
+                                    const rawStatus = String(historyItem.status || "Updated").trim();
+                                    const normStatus = rawStatus.toUpperCase().replace(/\s+/g, "_");
+                                    const isApproved = normStatus === "APPROVED";
+                                    const isRejected = normStatus === "REJECTED";
+                                    const isPending = normStatus === "PENDING" || normStatus === "UNDER_REVIEW" || normStatus === "REVISION_REQUESTED";
+
+                                    const iconCircleCls = isApproved
+                                        ? "bg-emerald-500 text-white"
+                                        : isRejected
+                                            ? "bg-rose-500 text-white"
+                                            : isPending
+                                                ? "bg-amber-500 text-white"
+                                                : "bg-blue-500 text-white";
+
+                                    const statusBadgeCls = isApproved
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : isRejected
+                                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                                            : isPending
+                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                : "bg-blue-50 text-blue-700 border-blue-200";
+
+                                    const actorName = historyItem.approver_name || historyItem.requester_name || historyItem.user_name || usersMap[String(historyItem.approved_by || historyItem.requested_by)] || (historyItem.approved_by || historyItem.requested_by ? `User ID ${historyItem.approved_by || historyItem.requested_by}` : null);
+
+                                    return (
+                                        <div key={historyItem.id || index} className="relative pl-11 font-inter">
+                                            <div className={`absolute left-0 top-3 w-8 h-8 rounded-full border-2 border-white shadow-sm flex items-center justify-center z-10 ${iconCircleCls}`}>
+                                                {isRejected ? <XIcon className="w-4 h-4" /> : isPending ? <Clock className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
                                             </div>
-                                            <div className="text-xs text-slate-600 font-inter">
-                                                {historyItem.remarks || "No remarks provided."}
-                                            </div>
-                                            {(historyItem.requested_by || historyItem.approved_by) && (
-                                                <div className="mt-2 text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">
-                                                    By: {historyItem.approver_name || historyItem.requester_name || historyItem.user_name || usersMap[String(historyItem.approved_by || historyItem.requested_by)] || `User ID ${historyItem.approved_by || historyItem.requested_by}`}
+                                            <div className="p-4 rounded-xl border border-slate-200/80 bg-white shadow-sm hover:shadow-md transition-shadow font-inter">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2 font-inter">
+                                                    <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border ${statusBadgeCls}`}>
+                                                        {normStatus.replace(/_/g, " ")}
+                                                    </span>
+                                                    <div className="text-[11px] font-semibold text-slate-400 font-inter">
+                                                        {historyItem.created_at
+                                                            ? new Date(historyItem.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                                            : '—'}
+                                                    </div>
                                                 </div>
-                                            )}
+                                                <div className="text-sm font-medium text-slate-700 font-inter leading-relaxed">
+                                                    {historyItem.remarks || "No remarks provided."}
+                                                </div>
+                                                {actorName && (
+                                                    <div className="mt-2.5 pt-2 border-t border-slate-100 text-[10px] text-slate-500 font-bold uppercase tracking-widest font-inter">
+                                                        By: {actorName}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         ) : (
-                            <div className="text-center py-8 font-inter">
+                            <div className="bg-white rounded-xl border border-slate-200/80 text-center py-10 px-4 font-inter">
                                 <p className="text-sm font-bold text-slate-500 font-inter">No approval history found for this document.</p>
                             </div>
                         )}
@@ -1675,7 +1731,7 @@ const DrawingsDocumentsPage = () => {
                     <div className="flex items-center justify-end gap-3 font-inter">
                         <button type="button" onClick={() => setIsDocEditModalOpen(false)} disabled={isSubmitting} className="h-10 px-6 bg-white text-slate-600 border border-slate-200 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap flex items-center justify-center disabled:opacity-50">Cancel</button>
                         <button type="submit" form="doc-edit-form" disabled={isSubmitting || !docEditFormData.title} className="h-10 px-6 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap flex items-center justify-center gap-2">
-                            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Edit Document"}
+                            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Changes"}
                         </button>
                     </div>
                 }

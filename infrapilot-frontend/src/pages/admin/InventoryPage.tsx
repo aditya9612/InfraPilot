@@ -497,6 +497,7 @@ const InventoryPage = () => {
   useEffect(() => {
     const qTab = searchParams.get("tab") as AdminTab | null;
     const qSearch = searchParams.get("search");
+    const qMaterialId = searchParams.get("materialId");
     if (qTab && VALID_ADMIN_TABS.includes(qTab)) {
       setActiveTab(qTab);
     } else if (isMaster) {
@@ -508,10 +509,29 @@ const InventoryPage = () => {
     } else {
       setActiveTab("overview");
     }
-    if (qSearch) {
+    if (qSearch !== null) {
       setSearchTerm(qSearch);
+      setMaterialPage(0);
+    }
+    if ((qTab === "inventory" || qMaterialId) && (qSearch || qMaterialId)) {
+      // Ensure cross-site alert targets aren't hidden by a single-project filter
+      setInventoryProjectId("all");
     }
   }, [isMaster, location.pathname, searchParams]);
+
+  useEffect(() => {
+    const qMaterialId = searchParams.get("materialId");
+    if (!qMaterialId || inventory.length === 0) return;
+    const matchedMat = inventory.find(
+      (m) => Number(m.id) === Number(qMaterialId) || Number(m.material_master_id) === Number(qMaterialId)
+    );
+    if (matchedMat) {
+      if (!searchParams.get("search") && matchedMat.material_name) {
+        setSearchTerm(matchedMat.material_name);
+      }
+      setMaterialPage(0);
+    }
+  }, [inventory, searchParams]);
 
   useEffect(() => {
     if (!perms.canViewPrices) {
@@ -575,14 +595,17 @@ const InventoryPage = () => {
   // Filters & Derived Sets
   const filteredInventory = inventory.filter((i) => {
     const q = searchTerm.trim().toLowerCase();
+    const qMaterialId = searchParams.get("materialId");
     return (
       (inventoryProjectId === "all" || Number(i.project_id) === Number(inventoryProjectId)) &&
-      (!q ||
-        (i.material_name || "").toLowerCase().includes(q) ||
-        (i.material_code || "").toLowerCase().includes(q) ||
-        (i.category || "").toLowerCase().includes(q) ||
-        (i.supplier_name || "").toLowerCase().includes(q) ||
-        (projectMap[i.project_id] || "").toLowerCase().includes(q))
+      ((!q && (!qMaterialId || Number(i.id) === Number(qMaterialId) || Number(i.material_master_id) === Number(qMaterialId))) ||
+        (Boolean(q) && (
+          (i.material_name || "").toLowerCase().includes(q) ||
+          (i.material_code || "").toLowerCase().includes(q) ||
+          (i.category || "").toLowerCase().includes(q) ||
+          (i.supplier_name || "").toLowerCase().includes(q) ||
+          (projectMap[i.project_id] || "").toLowerCase().includes(q)
+        )))
     );
   });
 
