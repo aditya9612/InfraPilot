@@ -201,6 +201,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                                 setSearchTerm("");
                             }}
                             aria-disabled={o.disabled ? "true" : undefined}
+                            title={o.label}
                             className={`px-3.5 py-2.5 min-h-[38px] text-xs font-medium transition-colors flex items-center justify-between ${o.disabled ? 'opacity-50 cursor-not-allowed bg-slate-50 text-slate-400' : isSelected ? 'cursor-pointer bg-primary/10 text-primary font-bold' : 'cursor-pointer text-slate-700 hover:bg-slate-50'}`}
                         >
                             <div className="flex flex-col min-w-0">

@@ -23,7 +23,7 @@ import labourService, { filterActiveAssignees, buildAbsentLabourLookup, getMerge
 import { useProject } from '../../../context/ProjectContext';
 import type { Task, ProjectMember, ProjectStatus } from '../../../types/project';
 import { formatDisplayDate, formatDateTimeToIST } from '../../../utils/dateUtils';
-import { formatApiDetail } from '../../../utils/apiError';
+import { formatApiDetail, formatApiError } from '../../../utils/apiError';
 
 interface FrontendTask extends Omit<Task, 'priority'> {
     priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
@@ -427,7 +427,7 @@ const TaskManagementPage = () => {
                 boqService.getBoqItems(projectId).catch(() => []),
                 workProgressService.listActivities(projectId).catch(() => []),
                 projectService.getProjects(100, 0).catch(() => []),
-                labourService.getLabours(projectId, { limit: 500 }).catch(() => [])
+                labourService.getLabours(projectId, { limit: 100 }).catch(() => [])
             ]);
 
             const membersList: ProjectMember[] = Array.isArray(fetchedMembers) ? fetchedMembers : (fetchedMembers.items || fetchedMembers.data || fetchedMembers.members || []);
@@ -815,7 +815,7 @@ const TaskManagementPage = () => {
             setIsEditModalOpen(false);
             fetchData();
         } catch (error) {
-            toast.error("Failed to update task");
+            toast.error(formatApiError(error, "Failed to update task"));
         }
     };
 
@@ -976,11 +976,7 @@ const TaskManagementPage = () => {
             setIsPassModalOpen(false);
             fetchData();
         } catch (error: any) {
-            if (error?.response?.status === 422) {
-                toast.error(error.response?.data?.detail || error.response?.data?.message || "Validation failed.");
-            } else {
-                toast.error("Failed to pass task.");
-            }
+            toast.error(formatApiError(error, error?.response?.status === 422 ? "Validation failed." : "Failed to pass task."));
         }
     };
 

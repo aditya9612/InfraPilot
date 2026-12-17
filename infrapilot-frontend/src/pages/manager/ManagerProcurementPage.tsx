@@ -1261,62 +1261,107 @@ const ManagerProcurementPage = () => {
                 )}
             </Modal>
 
-            <Modal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} title="Create Site Request" maxWidth="max-w-lg">
-                <div className="p-6 space-y-6">
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Assigned Project <span className="text-rose-500">*</span></p>
-                        <p className="text-sm font-bold text-slate-900 mt-1">{selectedProject?.project_name || "No project selected"}</p>
-                    </div>
-
-                    <div className="grid gap-4">
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">Request Type <span className="text-rose-500">*</span></label>
-                            <select value={requestType} onChange={e => setRequestType(e.target.value)}
-                                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
-                                <option value="Material">Material</option>
-                                <option value="Labour">Labour</option>
-                                <option value="Equipment">Equipment</option>
-                                <option value="Work">Work</option>
-                            </select>
+            <Modal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} title="Create Site Request" maxWidth="max-w-3xl">
+                <div className="p-6 space-y-5 max-h-[78vh] overflow-y-auto font-inter">
+                    {/* Project & Overview Section */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div>
+                                <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">Request Details</h3>
+                                <p className="text-xs text-slate-500 mt-0.5">Specify project, requisition type, fulfillment mode, and summary.</p>
+                            </div>
+                            <div className="rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2 shrink-0">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 block">Assigned Project <span className="text-rose-500">*</span></span>
+                                <span className="text-sm font-bold text-slate-900">{selectedProject?.project_name || "No project selected"}</span>
+                            </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">Fulfillment Mode</label>
-                                <select value={requestFulfillmentMode} onChange={e => setRequestFulfillmentMode(e.target.value as any)}
-                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">
+                                    Request Type <span className="text-rose-500">*</span>
+                                </label>
+                                <select
+                                    value={requestType}
+                                    onChange={e => setRequestType(e.target.value)}
+                                    className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                >
+                                    <option value="Material">Material</option>
+                                    <option value="Labour">Labour</option>
+                                    <option value="Equipment">Equipment</option>
+                                    <option value="Work">Work</option>
+                                </select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">
+                                    Fulfillment Mode
+                                </label>
+                                <select
+                                    value={requestFulfillmentMode}
+                                    onChange={e => setRequestFulfillmentMode(e.target.value as any)}
+                                    className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                >
                                     <option value="PURCHASE">PURCHASE (PO)</option>
                                     <option value="STORE_ISSUE">STORE ISSUE</option>
                                     <option value="MIXED">MIXED</option>
                                 </select>
                             </div>
-                            <div className="space-y-1">
-                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">Work Order (Optional)</label>
-                                <select value={requestWorkOrderId} onChange={e => setRequestWorkOrderId(e.target.value ? Number(e.target.value) : "")}
-                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">
+                                    Work Order <span className="text-slate-400 font-semibold normal-case text-[11px]">(Optional)</span>
+                                </label>
+                                <select
+                                    value={requestWorkOrderId}
+                                    onChange={e => setRequestWorkOrderId(e.target.value ? Number(e.target.value) : "")}
+                                    className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                >
                                     <option value="">-- None --</option>
-                                    {workOrders.map((wo: any) => <option key={wo.id} value={wo.id}>{wo.work_order_number || `WO-${wo.id}`}</option>)}
+                                    {workOrders.map((wo: any) => (
+                                        <option key={wo.id} value={wo.id}>{wo.work_order_number || `WO-${wo.id}`}</option>
+                                    ))}
                                 </select>
                             </div>
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">Description <span className="text-rose-500">*</span></label>
-                            <textarea required value={requestDescription} onChange={e => setRequestDescription(e.target.value)} rows={2}
-                                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" placeholder="Describe the request" />
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">
+                                Description <span className="text-rose-500">*</span>
+                            </label>
+                            <textarea
+                                required
+                                value={requestDescription}
+                                onChange={e => setRequestDescription(e.target.value)}
+                                rows={2}
+                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-slate-400"
+                                placeholder="Describe the request requirements in detail..."
+                            />
                         </div>
+                    </div>
 
-                        <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold uppercase text-slate-500">Indent Entry Mode</span>
-                            <button type="button" onClick={() => setMultiItemMode(prev => !prev)} className="text-xs font-bold text-primary hover:underline">
-                                {multiItemMode ? "Single Item" : "+ Multi-Item Mode"}
+                    {/* Indent Items Section */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div>
+                                <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">Indent Specifications</h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    {multiItemMode ? "Add one or more material line items to this requisition." : "Select material, BOQ link, quantity, and unit."}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setMultiItemMode(prev => !prev)}
+                                className="px-3.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-primary hover:bg-blue-100 transition-colors cursor-pointer"
+                            >
+                                {multiItemMode ? "Switch to Single Item" : "+ Multi-Item Mode"}
                             </button>
                         </div>
 
                         {!multiItemMode ? (
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">Material Master</label>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">Material</label>
                                     <CustomSelect
                                         value={requestMaterialMasterId ? String(requestMaterialMasterId) : ""}
                                         onChange={(val) => {
@@ -1334,69 +1379,176 @@ const ManagerProcurementPage = () => {
                                         ]}
                                         placeholder="-- Select Material --"
                                         searchable
+                                        portal
                                         placement="bottom"
-                                        maxHeight="max-h-44"
+                                        maxHeight="max-h-48"
                                     />
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">BOQ Item</label>
-                                    <select value={requestBoqItemId} onChange={e => setRequestBoqItemId(e.target.value ? Number(e.target.value) : "")}
-                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">BOQ Item <span className="text-slate-400 font-semibold normal-case text-[11px]">(Optional)</span></label>
+                                    <select
+                                        value={requestBoqItemId}
+                                        onChange={e => setRequestBoqItemId(e.target.value ? Number(e.target.value) : "")}
+                                        className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                    >
                                         <option value="">-- Select BOQ --</option>
-                                        {boqItems.map((b: any) => <option key={b.id} value={b.id}>{b.item_name || b.name}</option>)}
+                                        {boqItems.map((b: any) => (
+                                            <option key={b.id} value={b.id}>{b.item_name || b.name}</option>
+                                        ))}
                                     </select>
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">Quantity <span className="text-rose-500">*</span></label>
-                                    <input type="number" min={0.01} step="any" value={requestQuantity} onChange={e => setRequestQuantity(e.target.value === "" ? "" : Number(e.target.value))}
-                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">Quantity <span className="text-rose-500">*</span></label>
+                                    <input
+                                        type="number"
+                                        min={0.01}
+                                        step="any"
+                                        placeholder="Enter quantity"
+                                        value={requestQuantity}
+                                        onChange={e => setRequestQuantity(e.target.value === "" ? "" : Number(e.target.value))}
+                                        className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                    />
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-bold uppercase text-slate-600 block">Unit</label>
-                                    <input type="text" value={requestUnit} onChange={e => setRequestUnit(e.target.value)} placeholder="Auto from Master"
-                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">Unit</label>
+                                    <input
+                                        type="text"
+                                        value={requestUnit}
+                                        onChange={e => setRequestUnit(e.target.value)}
+                                        placeholder="Auto from Material"
+                                        className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                    />
                                 </div>
                             </div>
                         ) : (
-                            <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-52 overflow-y-auto">
+                            <div className="space-y-3 bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
                                 {draftItems.map((row, idx) => (
-                                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-slate-100">
-                                        <select className="col-span-4 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.material_master_id || ""} onChange={e => {
-                                            const mid = e.target.value ? Number(e.target.value) : null;
-                                            const mat = masterMaterials.find((m: any) => m.id === mid);
-                                            setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, material_master_id: mid, unit: mat?.unit || mat?.unit_name || it.unit, description: it.description || mat?.name || mat?.material_name || "" } : it));
-                                        }}>
-                                            <option value="">Material</option>
-                                            {masterMaterials.map((m: any) => <option key={m.id} value={m.id}>{m.name || m.material_name}</option>)}
-                                        </select>
-                                        <input type="text" placeholder="Desc" className="col-span-4 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.description} onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))} />
-                                        <input type="number" min="0.01" step="any" className="col-span-2 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.quantity} onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: Number(e.target.value) } : it))} />
-                                        <input type="text" placeholder="Unit" className="col-span-2 px-2 py-1.5 border border-slate-200 rounded text-xs" value={row.unit || ""} onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, unit: e.target.value } : it))} />
+                                    <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-2xs">
+                                        <div className="md:col-span-4 space-y-1">
+                                            <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 block">Material</label>
+                                            <CustomSelect
+                                                value={row.material_master_id ? String(row.material_master_id) : ""}
+                                                onChange={(val) => {
+                                                    const mid = val ? Number(val) : null;
+                                                    const mat = masterMaterials.find((m: any) => m.id === mid);
+                                                    setDraftItems(prev => prev.map((it, i) => i === idx ? {
+                                                        ...it,
+                                                        material_master_id: mid,
+                                                        unit: mat?.unit || mat?.unit_name || it.unit,
+                                                        description: it.description || mat?.name || mat?.material_name || ""
+                                                    } : it));
+                                                }}
+                                                options={[
+                                                    { id: "", label: "-- Select Material --" },
+                                                    ...masterMaterials.map((m: any) => ({
+                                                        id: String(m.id),
+                                                        label: m.name || m.material_name,
+                                                    })),
+                                                ]}
+                                                placeholder="-- Select Material --"
+                                                searchable
+                                                portal
+                                                placement="bottom"
+                                                maxHeight="max-h-48"
+                                            />
+                                        </div>
+                                        <div className="md:col-span-4 space-y-1">
+                                            <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 block">Item Description <span className="text-rose-500">*</span></label>
+                                            <input
+                                                type="text"
+                                                placeholder="Enter description"
+                                                className="w-full h-11 px-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                                value={row.description}
+                                                onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))}
+                                            />
+                                        </div>
+                                        <div className="md:col-span-2 space-y-1">
+                                            <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 block">Qty <span className="text-rose-500">*</span></label>
+                                            <input
+                                                type="number"
+                                                min="0.01"
+                                                step="any"
+                                                placeholder="0"
+                                                className="w-full h-11 px-3 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                                value={row.quantity}
+                                                onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: Number(e.target.value) } : it))}
+                                            />
+                                        </div>
+                                        <div className="md:col-span-2 flex items-end gap-1.5">
+                                            <div className="flex-1 space-y-1">
+                                                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 block">Unit</label>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Unit"
+                                                    className="w-full h-11 px-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                                    value={row.unit || ""}
+                                                    onChange={e => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, unit: e.target.value } : it))}
+                                                />
+                                            </div>
+                                            {draftItems.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDraftItems(prev => prev.filter((_, i) => i !== idx))}
+                                                    className="h-11 px-2.5 text-rose-500 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors"
+                                                    title="Remove item"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 ))}
-                                <button type="button" onClick={() => setDraftItems(prev => [...prev, { material_master_id: null, boq_item_id: null, description: "", quantity: 1, unit: "" }])} className="text-xs font-bold text-primary">+ Add Item</button>
+                                <button
+                                    type="button"
+                                    onClick={() => setDraftItems(prev => [...prev, { material_master_id: null, boq_item_id: null, description: "", quantity: 1, unit: "" }])}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-primary hover:bg-blue-50 transition-colors cursor-pointer"
+                                >
+                                    + Add Item
+                                </button>
                             </div>
                         )}
+                    </div>
 
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="text-[10px] font-bold uppercase text-slate-600 block">Required Date</label>
-                                <input type="date" value={requestRequiredDate} onChange={e => setRequestRequiredDate(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                    {/* Schedule & Remarks Section */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+                        <h3 className="text-sm font-extrabold text-slate-900 tracking-tight border-b border-slate-100 pb-3 mb-4">Schedule & Additional Notes</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">Required Date</label>
+                                <input
+                                    type="date"
+                                    value={requestRequiredDate}
+                                    onChange={e => setRequestRequiredDate(e.target.value)}
+                                    className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                                />
                             </div>
-                            <div>
-                                <label className="text-[10px] font-bold uppercase text-slate-600 block">Remarks</label>
-                                <input type="text" value={requestRemarks} onChange={e => setRequestRemarks(e.target.value)} placeholder="Optional remarks" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold" />
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 block">Remarks</label>
+                                <input
+                                    type="text"
+                                    value={requestRemarks}
+                                    onChange={e => setRequestRemarks(e.target.value)}
+                                    placeholder="Optional remarks or instructions"
+                                    className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-slate-400"
+                                />
                             </div>
                         </div>
                     </div>
 
-                    <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                        <button type="button" onClick={() => setIsCreateModalOpen(false)}
-                            className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all">
+                    <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            onClick={() => setIsCreateModalOpen(false)}
+                            className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer"
+                        >
                             Cancel
                         </button>
-                        <button type="button" onClick={handleCreateRequest} disabled={isCreatingRequest}
-                            className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all disabled:opacity-50">
+                        <button
+                            type="button"
+                            onClick={handleCreateRequest}
+                            disabled={isCreatingRequest}
+                            className="rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all disabled:opacity-50 cursor-pointer"
+                        >
                             {isCreatingRequest ? "Saving..." : "Save Request"}
                         </button>
                     </div>

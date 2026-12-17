@@ -259,8 +259,8 @@ const LabourAttendancePage: React.FC = () => {
             let companyLabours: any[] = [];
             try {
                 const [labRes, allLabRes] = await Promise.all([
-                    labourService.getLabours(activeProjectId || undefined, { limit: 500 }),
-                    labourService.getLabours(undefined, { limit: 500 }).catch(() => ({ items: [] }))
+                    labourService.getLabours(activeProjectId || undefined, { limit: 100 }),
+                    labourService.getLabours(undefined, { limit: 100 }).catch(() => ({ items: [] }))
                 ]);
                 allLabourers = labRes.items || (labRes as any).data || [];
                 companyLabours = allLabRes?.items || (allLabRes as any)?.data || (Array.isArray(allLabRes) ? allLabRes : []);

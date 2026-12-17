@@ -415,16 +415,9 @@ const ManagerQualityPage = () => {
                             <ShieldCheck className="w-7 h-7" />
                         </div>
                         <div>
-                            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">QC Inspection Ledger</h1>
+                            <h1 className="inline-block text-2xl font-extrabold text-slate-900 tracking-tight bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg mb-1">QC Inspection Ledger</h1>
                             <p className="text-slate-500 text-sm">Historical record of site inspections and material quality audits.</p>
                         </div>
-                        <Pagination
-                            currentPage={breakdownPage}
-                            totalItems={breakdown.length}
-                            pageSize={itemsPerPage}
-                            onPageChange={setBreakdownPage}
-                            label="Protocols"
-                        />
                     </div>
                     <div className="flex flex-col md:flex-row items-end gap-4">
                         <ProjectSelector variant="page" />
@@ -512,16 +505,16 @@ const ManagerQualityPage = () => {
                             ) : (
                                 <table className="w-full text-left min-w-[900px]">
                                     <thead className="bg-slate-100 border-b border-slate-200">
-                                        <tr className="bg-slate-100/80 text-slate-700 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Inspection Type</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Project</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Test Type</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Remarks</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Status</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Result</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Standard Value</th>
-                                            <th className="px-6 py-4 font-bold text-slate-700 font-inter">Auditor</th>
-                                            <th className="px-6 py-4 text-right font-bold text-slate-700 font-inter whitespace-nowrap">Actions</th>
+                                        <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Inspection Type</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Project</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Test Type</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Remarks</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Status</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Result</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Standard Value</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Auditor</th>
+                                            <th className="px-6 py-4 text-right font-extrabold text-slate-900 font-inter whitespace-nowrap">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-50">
@@ -608,18 +601,18 @@ const ManagerQualityPage = () => {
                 {/* ── Test Reports Tab ── */}
                 {activeTab === "reports" && (
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-                        <div className="p-4 border-b border-slate-50">
-                            <h3 className="text-sm font-bold text-slate-800 uppercase tracking-widest">Test Protocol Breakdown</h3>
+                        <div className="p-4 bg-slate-50/80 border-b border-slate-200">
+                            <h3 className="inline-block text-sm font-extrabold text-slate-900 uppercase tracking-wider bg-blue-50/80 border-l-4 border-primary px-2.5 py-0.5 rounded-r">Test Protocol Breakdown</h3>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left">
-                                <thead>
-                                    <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
-                                        <th className="px-6 py-4">Test Protocol</th>
-                                        <th className="px-6 py-4 text-center">Sample Count</th>
-                                        <th className="px-6 py-4 text-center">Compliant</th>
-                                        <th className="px-6 py-4 text-center">Non-Compliant</th>
-                                        <th className="px-6 py-4 text-right">Pass Rate</th>
+                                <thead className="bg-slate-100 border-b border-slate-200">
+                                    <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
+                                        <th className="px-6 py-4 font-extrabold text-slate-900">Test Protocol</th>
+                                        <th className="px-6 py-4 text-center font-extrabold text-slate-900">Sample Count</th>
+                                        <th className="px-6 py-4 text-center font-extrabold text-slate-900">Compliant</th>
+                                        <th className="px-6 py-4 text-center font-extrabold text-slate-900">Non-Compliant</th>
+                                        <th className="px-6 py-4 text-right font-extrabold text-slate-900">Pass Rate</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">

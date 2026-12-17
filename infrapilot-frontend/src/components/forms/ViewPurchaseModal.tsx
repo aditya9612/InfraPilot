@@ -238,7 +238,18 @@ const ViewPurchaseModal: React.FC<ViewPurchaseModalProps> = ({
                                         </p>
                                     </div>
 
-                                    {/* 6. Created At (IST) */}
+                                    {/* 6. Invoice Number */}
+                                    <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/60 flex flex-col justify-between">
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <FileText className="w-4 h-4 text-slate-400" />
+                                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Invoice Number</p>
+                                        </div>
+                                        <p className="text-sm font-bold text-slate-800 font-mono truncate" title={purchase.invoice_number || "N/A"}>
+                                            {purchase.invoice_number || "N/A"}
+                                        </p>
+                                    </div>
+
+                                    {/* 7. Created At (IST) */}
                                     <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/60 flex flex-col justify-between">
                                         <div className="flex items-center gap-2 mb-2">
                                             <Clock className="w-4 h-4 text-slate-400" />
@@ -249,7 +260,7 @@ const ViewPurchaseModal: React.FC<ViewPurchaseModalProps> = ({
                                         </p>
                                     </div>
 
-                                    {/* 7. Purchase Date */}
+                                    {/* 8. Purchase Date */}
                                     <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/60 flex flex-col justify-between">
                                         <div className="flex items-center gap-2 mb-2">
                                             <Calendar className="w-4 h-4 text-slate-400" />
@@ -260,7 +271,7 @@ const ViewPurchaseModal: React.FC<ViewPurchaseModalProps> = ({
                                         </p>
                                     </div>
 
-                                    {/* 8. Warranty End Date */}
+                                    {/* 9. Warranty End Date */}
                                     <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/60 flex flex-col justify-between">
                                         <div className="flex items-center gap-2 mb-2">
                                             <ShieldCheck className="w-4 h-4 text-slate-400" />
@@ -271,7 +282,7 @@ const ViewPurchaseModal: React.FC<ViewPurchaseModalProps> = ({
                                         </p>
                                     </div>
 
-                                    {/* 9. Quantity & Unit Price */}
+                                    {/* 10. Quantity & Unit Price */}
                                     <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/60 flex flex-col justify-between">
                                         <div className="flex items-center gap-2 mb-2">
                                             <IndianRupee className="w-4 h-4 text-slate-400" />
@@ -282,8 +293,8 @@ const ViewPurchaseModal: React.FC<ViewPurchaseModalProps> = ({
                                         </p>
                                     </div>
 
-                                    {/* 10. Total Amount */}
-                                    <div className="p-4 rounded-2xl border border-primary/20 bg-primary/5 flex flex-col justify-between">
+                                    {/* 11. Total Amount */}
+                                    <div className="p-4 rounded-2xl border border-primary/20 bg-primary/5 flex flex-col justify-between sm:col-span-2">
                                         <div className="flex items-center gap-2 mb-2">
                                             <IndianRupee className="w-4 h-4 text-primary" />
                                             <p className="text-[10px] font-black uppercase tracking-widest text-primary">Total Amount</p>

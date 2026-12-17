@@ -103,7 +103,7 @@ const LaborDetailsPage = () => {
     const isSiteEngineer = user?.role === "SiteEngineer" || user?.role === "Engineer";
     const [assignedProjects, setAssignedProjects] = useState<any[]>([]);
     const [projectMembersMap, setProjectMembersMap] = useState<Map<number, { userIds: Set<number>; names: Set<string> }>>(new Map());
-    const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Active" | "Skilled">("All");
+    const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Active" | "Inactive" | "Skilled" | "Semiskilled">("All");
     const [projects, setProjects] = useState<any[]>([]);
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(10);
@@ -876,17 +876,28 @@ const LaborDetailsPage = () => {
         }
     });
 
+    const getNormalizedSkill = (l: any) =>
+        String(l.skill_type || l.skill_category || "").toLowerCase().replace(/[\s_-]/g, "");
+
     const stats = {
         total: scopedLaborers.length,
         active: scopedLaborers.filter(l => l.status === "Active").length,
-        skilled: scopedLaborers.filter(l => (l.skill_type || (l as any).skill_category || "").toLowerCase() === "skilled").length ||
-                 (skillSummary.find((s: any) => (s.skill_category || s.skill_type || s.skill || "").toLowerCase() === "skilled")?.count || 0),
+        inactive: scopedLaborers.filter(l => l.status !== "Active").length,
+        skilled: scopedLaborers.length > 0
+            ? scopedLaborers.filter(l => getNormalizedSkill(l) === "skilled").length
+            : (skillSummary.find((s: any) => String(s.skill_category || s.skill_type || s.skill || "").toLowerCase().replace(/[\s_-]/g, "") === "skilled")?.count || 0),
+        semiskilled: scopedLaborers.length > 0
+            ? scopedLaborers.filter(l => getNormalizedSkill(l) === "semiskilled").length
+            : (skillSummary.find((s: any) => String(s.skill_category || s.skill_type || s.skill || "").toLowerCase().replace(/[\s_-]/g, "") === "semiskilled")?.count || 0),
     };
 
     const filteredLaborers = sortedLaborers.filter(l => {
         // Apply Stat Cards filter
+        const skillNorm = getNormalizedSkill(l);
         if (activeStatFilter === "Active" && l.status !== "Active") return false;
-        if (activeStatFilter === "Skilled" && (l.skill_type || (l as any).skill_category || "").toLowerCase() !== "skilled") return false;
+        if (activeStatFilter === "Inactive" && l.status === "Active") return false;
+        if (activeStatFilter === "Skilled" && skillNorm !== "skilled") return false;
+        if (activeStatFilter === "Semiskilled" && skillNorm !== "semiskilled") return false;
         return true;
     });
 
@@ -931,10 +942,10 @@ const LaborDetailsPage = () => {
                 </div>
 
                 {/* ─── Summary Stats ─────────────────────────────────────────────────── */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
                     {[
                         {
-                            title: "Personnel Database",
+                            title: "Total Labour",
                             value: stats.total.toString(),
                             sub: "Total Records",
                             accent: "text-slate-800",
@@ -948,11 +959,25 @@ const LaborDetailsPage = () => {
                             status: "Active",
                         },
                         {
-                            title: "Technical Skill",
+                            title: "Inactive",
+                            value: stats.inactive.toString(),
+                            sub: "Inactive / Off-Site",
+                            accent: "text-rose-500",
+                            status: "Inactive",
+                        },
+                        {
+                            title: "Skilled",
                             value: stats.skilled.toString(),
                             sub: "Skilled Labourers",
                             accent: "text-emerald-500",
                             status: "Skilled",
+                        },
+                        {
+                            title: "Semiskilled",
+                            value: stats.semiskilled.toString(),
+                            sub: "Semiskilled Labourers",
+                            accent: "text-amber-500",
+                            status: "Semiskilled",
                         },
                     ].map((s) => (
                         <div

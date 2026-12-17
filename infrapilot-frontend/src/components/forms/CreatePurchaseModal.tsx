@@ -6,6 +6,7 @@ import { CustomSelect } from "../common/CustomDropdown";
 import { equipmentService } from "../../services/equipmentService";
 import { boqService } from "../../services/boqService";
 import { projectService } from "../../services/projectService";
+import { materialService } from "../../services/materialService";
 import { useProject } from "../../context/ProjectContext";
 import { parseNonNegativeInput } from "../../utils/numberInput";
 
@@ -34,11 +35,13 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | null>(null);
     const [assets, setAssets] = useState<any[]>([]);
+    const [suppliers, setSuppliers] = useState<any[]>([]);
     const [boqItems, setBoqItems] = useState<any[]>([]);
     const [formData, setFormData] = useState({
         purchase_type: defaultPurchaseType || "",
         asset_id: 0,
         purchase_date: new Date().toISOString().split('T')[0],
+        supplier_id: 0,
         vendor_name: "",
         invoice_number: "",
         quantity: "" as any,
@@ -61,6 +64,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             purchase_type: initType,
             asset_id: 0,
             purchase_date: today,
+            supplier_id: 0,
             vendor_name: "",
             invoice_number: "",
             quantity: "" as any,
@@ -112,11 +116,15 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             resetForm();
 
             // Load equipment with clean single-batch fetch
-            const fetchAssets = async () => {
-                const res = await equipmentService.listEquipment({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+            const fetchAssetsAndSuppliers = async () => {
+                const [res, supRes] = await Promise.all([
+                    equipmentService.listEquipment({ limit: 100, offset: 0 }).catch(() => ({ items: [] })),
+                    materialService.getSuppliers().catch(() => [])
+                ]);
                 setAssets(res.items || []);
+                setSuppliers(Array.isArray(supRes) ? supRes : []);
             };
-            fetchAssets();
+            fetchAssetsAndSuppliers();
         }
     }, [isOpen, projectId, defaultPurchaseType]);
 
@@ -192,6 +200,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             await equipmentService.createPurchase({
                 ...formData,
                 asset_id: formData.asset_id && formData.asset_id > 0 ? formData.asset_id : null,
+                supplier_id: formData.supplier_id && Number(formData.supplier_id) > 0 ? Number(formData.supplier_id) : undefined,
                 invoice_number: formData.invoice_number || ("INV-" + Date.now()),
                 project_id: formData.project_id && formData.project_id > 0 ? formData.project_id : 0,
                 boq_item_id: formData.boq_item_id && formData.boq_item_id > 0 ? formData.boq_item_id : null,
@@ -323,7 +332,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                                 }))
                             ]}
                             placeholder={formData.purchase_type === "RENT" ? "None (Create on Receive)" : "Select Asset..."}
-                            searchable={assets.length > 5}
+                            searchable={false}
                             maxHeight="max-h-52"
                             error={!!fieldErrors.asset_id}
                         />
@@ -347,6 +356,45 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                         />
                         {fieldErrors.purchase_date && (
                             <p className="text-rose-500 text-[10px] font-bold ml-1 mt-1">{fieldErrors.purchase_date}</p>
+                        )}
+                    </div>
+
+                    {/* Supplier */}
+                    <div>
+                        <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
+                            Supplier <span className="text-slate-400 font-semibold normal-case text-[11px]">(Optional)</span>
+                        </label>
+                        <CustomSelect
+                            value={formData.supplier_id || 0}
+                            onChange={(val) => {
+                                const sid = val ? Number(val) : 0;
+                                const matched = suppliers.find((s: any) => Number(s.id) === sid);
+                                setFormData(prev => ({
+                                    ...prev,
+                                    supplier_id: sid,
+                                    vendor_name: matched ? (matched.name || matched.supplier_name || prev.vendor_name) : prev.vendor_name
+                                }));
+                                if (matched && fieldErrors.vendor_name) {
+                                    setFieldErrors(prev => ({ ...prev, vendor_name: "" }));
+                                }
+                                if (fieldErrors.supplier_id) {
+                                    setFieldErrors(prev => ({ ...prev, supplier_id: "" }));
+                                }
+                            }}
+                            options={[
+                                { id: 0, label: "Select Supplier..." },
+                                ...suppliers.map((s: any) => ({
+                                    id: s.id,
+                                    label: s.name || s.supplier_name || `Supplier #${s.id}`
+                                }))
+                            ]}
+                            placeholder="Select Supplier..."
+                            searchable={suppliers.length > 5}
+                            maxHeight="max-h-52"
+                            error={!!fieldErrors.supplier_id}
+                        />
+                        {fieldErrors.supplier_id && (
+                            <p className="text-rose-500 text-[10px] font-bold ml-1 mt-1">{fieldErrors.supplier_id}</p>
                         )}
                     </div>
 
@@ -439,6 +487,25 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                         {fieldErrors.unit_price && (
                             <p className="text-rose-500 text-[10px] font-bold ml-1 mt-1">{fieldErrors.unit_price}</p>
                         )}
+                    </div>
+
+                    {/* Total Amount */}
+                    <div>
+                        <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">
+                            Total Amount (₹)
+                        </label>
+                        <input
+                            type="number"
+                            name="total_amount"
+                            value={
+                                Number(formData.quantity) > 0 && Number(formData.unit_price) > 0
+                                    ? Number((Number(formData.quantity) * Number(formData.unit_price)).toFixed(2))
+                                    : ""
+                            }
+                            readOnly
+                            placeholder="0.00"
+                            className="w-full px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 outline-none cursor-not-allowed"
+                        />
                     </div>
 
                     {formData.purchase_type === "RENT" && (
@@ -537,7 +604,7 @@ const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                                 }))
                             ]}
                             placeholder={!formData.project_id ? "Select a project first" : "None"}
-                            searchable={boqItems.length > 5}
+                            searchable={false}
                             disabled={!formData.project_id || boqItems.length === 0}
                             maxHeight="max-h-52"
                         />

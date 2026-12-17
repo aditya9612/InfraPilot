@@ -207,8 +207,8 @@ export const filterActiveAssignees = (items: any[], labours: any[] = []): any[] 
 
 export const getMergedProjectLabours = async (projectId?: number | string | null) => {
     const [projRes, allRes] = await Promise.all([
-        projectId ? labourService.getLabours(projectId, { limit: 500 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-        labourService.getLabours(undefined, { limit: 500 }).catch(() => ({ items: [] }))
+        projectId ? labourService.getLabours(projectId, { limit: 100 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+        labourService.getLabours(undefined, { limit: 100 }).catch(() => ({ items: [] }))
     ]);
     const projLabours = Array.isArray(projRes) ? projRes : (projRes?.items || (projRes as any)?.data || []);
     const allLabours = Array.isArray(allRes) ? allRes : (allRes?.items || (allRes as any)?.data || []);
@@ -374,8 +374,10 @@ export const labourService = {
         projectId?: number | string | null,
         params?: { limit?: number; offset?: number; search?: string; status?: string }
     ): Promise<LabourResponse> {
+        const requestedLimit = Number(params?.limit || 50);
+        const safeLimit = Math.min(Math.max(1, requestedLimit), 100);
         const queryParams: any = {
-            limit: params?.limit || 50,
+            limit: safeLimit,
             offset: params?.offset || 0
         };
         if (projectId !== undefined && projectId !== null && projectId !== "") {
@@ -406,6 +408,26 @@ export const labourService = {
                     limit: data.limit || queryParams.limit,
                     offset: data.offset || queryParams.offset
                 };
+            }
+
+            // If caller asked for >100 records without explicit offset and first page is full, paginate cleanly with limit=100
+            if (requestedLimit > 100 && params?.offset === undefined && rawItems.length === safeLimit) {
+                const accumulated = [...rawItems];
+                let nextOffset = safeLimit;
+                while (accumulated.length < requestedLimit) {
+                    const nextRes = await api.get<any>("labour", {
+                        params: { ...queryParams, limit: 100, offset: nextOffset },
+                    });
+                    const nextData = nextRes.data;
+                    const pageItems = Array.isArray(nextData)
+                        ? nextData
+                        : (nextData?.items || nextData?.data || []);
+                    if (!Array.isArray(pageItems) || pageItems.length === 0) break;
+                    accumulated.push(...pageItems);
+                    if (pageItems.length < 100) break;
+                    nextOffset += 100;
+                }
+                rawItems = accumulated.slice(0, requestedLimit);
             }
 
             // Map field aliases to ensure UI compatibility

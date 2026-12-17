@@ -495,7 +495,7 @@ const EquipmentRegistryPage = () => {
         activeTab === "Usage" ? filteredUsage :
             activeTab === "Transfer Equipment" ? filteredEquipment :
                 activeTab === "Maintenance" ? filteredMaintenanceLogs :
-                    activeTab === "Rental" ? filteredRental :
+                    activeTab === "Rental" ? allRentalLogs :
                         activeTab === "Reports & Alerts" ? filteredAlerts : [];
 
     const pagedData = currentListData.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
@@ -1763,7 +1763,7 @@ const EquipmentRegistryPage = () => {
 
     const renderRental = () => {
         const totalCost = filteredRental.reduce((s, r) => s + (r.total_cost || 0), 0);
-        const rentalCount = filteredRental.reduce((s, r) => s + (r.rental_count || 0), 0);
+        const rentalCount = allRentalLogs.length > 0 ? allRentalLogs.length : filteredRental.reduce((s, r) => s + (r.rental_count || 0), 0);
         const totalDays = filteredRental.reduce((s, r) => s + (r.total_days || 0), 0);
         const avgRevPerDay = totalDays ? Math.round(totalCost / totalDays) : 0;
 
@@ -1829,7 +1829,7 @@ const EquipmentRegistryPage = () => {
                                 {isLoading ? (
                                     <tr><td colSpan={11} className="p-8 text-center text-slate-400">Loading rental records...</td></tr>
                                 ) : (() => {
-                                    const displayedLogs = allRentalLogs;
+                                    const displayedLogs = pagedData;
 
                                     if (displayedLogs.length === 0) {
                                         return <tr><td colSpan={11} className="p-10 text-center text-slate-400">No rental records found</td></tr>;
@@ -2612,7 +2612,7 @@ const EquipmentRegistryPage = () => {
                         </div>
                         <div className="flex justify-end gap-3 pt-2">
                             <button type="button" onClick={() => { setIsRentalModalOpen(false); setIsRentalViewOnly(false); setRentalError(null); setRentalFieldErrors({}); }} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
-                            <button type="submit" className="px-6 py-2.5 bg-purple-500 hover:bg-purple-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-500/20 transition-all">{formData.id ? 'Update Rental' : 'Save Rental'}</button>
+                            <button type="submit" className={`px-6 py-2.5 text-white rounded-xl text-sm font-bold shadow-lg transition-all ${formData.id ? 'bg-primary hover:bg-blue-600 shadow-primary/20' : 'bg-purple-500 hover:bg-purple-600 shadow-purple-500/20'}`}>{formData.id ? 'Save Changes' : 'Save Rental'}</button>
                         </div>
                     </form>
                 )}

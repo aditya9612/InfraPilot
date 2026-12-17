@@ -6,6 +6,7 @@ import { boqService } from '../../../services/boqService';
 import { masterService } from '../../../services/masterService';
 import { userService } from '../../../services/userService';
 import { useProject } from '../../../context/ProjectContext';
+import { formatApiError } from '../../../utils/apiError';
 import toast from 'react-hot-toast';
 
 interface CreateTaskModalProps {
@@ -342,7 +343,8 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
             onSuccess();
             onClose();
         } catch (error) {
-            toast.error("Failed to create task");
+            const errMsg = formatApiError(error, "Failed to create task");
+            toast.error(errMsg);
             console.error(error);
         }
     };

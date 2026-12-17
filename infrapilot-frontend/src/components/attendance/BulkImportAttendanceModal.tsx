@@ -38,7 +38,7 @@ const BulkImportAttendanceModal: React.FC<BulkImportAttendanceModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !projectId) return;
-    labourService.getLabours(Number(projectId), { limit: 200 }).then((res: any) => {
+    labourService.getLabours(Number(projectId), { limit: 100 }).then((res: any) => {
       const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
       const ids = new Set<number>();
       list.forEach((l: any) => {

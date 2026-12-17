@@ -409,15 +409,17 @@ const MachineryPage = () => {
     // ─── Form Notification State & Helpers ──────────────────────────────
     const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success', message?: string, fields?: string[] } | null>(null);
 
-    // Auto-hide form notification after 3 seconds
-    useEffect(() => {
-        if (formNotification) {
-            const timer = setTimeout(() => {
-                setFormNotification(null);
-            }, 2000);
-            return () => clearTimeout(timer);
-        }
-    }, [formNotification]);
+    const clearFormErrorField = (fieldNames: string | string[], isValid = true) => {
+        if (!isValid) return;
+        const targets = (Array.isArray(fieldNames) ? fieldNames : [fieldNames]).map(s => s.toUpperCase());
+        setFormNotification(prev => {
+            if (!prev || prev.type !== 'error') return prev;
+            if (!prev.fields || prev.fields.length === 0) return null;
+            const remaining = prev.fields.filter(f => !targets.includes(f.toUpperCase()));
+            if (remaining.length === 0) return null;
+            return { ...prev, fields: remaining };
+        });
+    };
 
 
     const toTitleCase = (str: string) => {
@@ -1306,6 +1308,9 @@ const MachineryPage = () => {
 
         const form = e.target as HTMLFormElement;
         const missing: string[] = [];
+        if (!formData.equipment_id) {
+            missing.push("EQUIPMENT");
+        }
         if (!formData.client_name || !String(formData.client_name).trim()) {
             missing.push("CLIENT NAME");
         }
@@ -1674,22 +1679,24 @@ const MachineryPage = () => {
                             <RotateCcw className={`w-4 h-4 ${isRefreshingEq ? 'animate-spin text-primary' : ''}`} />
                             {isRefreshingEq ? "Refreshing..." : "Refresh"}
                         </button>
-                        <button onClick={() => { setFormData({}); setIsEquipmentModalOpen(true); }} className="px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-600 transition-all shadow-lg shadow-primary/20 whitespace-nowrap shrink-0">
+                        <button onClick={() => { setFormNotification(null); setFormData({}); setIsEquipmentModalOpen(true); }} className="px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-600 transition-all shadow-lg shadow-primary/20 whitespace-nowrap shrink-0">
                             Add Equipment
                         </button>
                     </div>
                 </div>
 
                 <div className="flex-1 overflow-auto">
-                    <table className="w-full text-left min-w-[1000px]">
+                    <table className="w-full text-left min-w-[1150px]">
                         <thead className="bg-slate-100 sticky top-0 z-10 text-[11px] uppercase font-bold tracking-wider text-slate-800 border-b border-slate-200 shadow-sm">
                             <tr>
                                 <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Equipment</th>
                                 <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap min-w-[170px]">Project Name</th>
-                                <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Ownership</th>
+                                <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Status</th>
                                 <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Operator</th>
-                                <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Usage</th>
+                                <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Working Hours</th>
+                                <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Fuel Used</th>
                                 <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Condition</th>
+                                <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Rental Cost</th>
                                 <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">Maintenance</th>
                                 <th className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap text-right">Actions</th>
                             </tr>
@@ -1699,6 +1706,9 @@ const MachineryPage = () => {
                                 <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                                     <td className="px-6 py-3">
                                         <p className="font-bold text-sm text-slate-800 truncate max-w-[260px]" title={item.equipment_name}>{item.equipment_name}</p>
+                                        {item.equipment_code && (
+                                            <p className="text-[11px] font-semibold text-slate-500 mt-0.5">{item.equipment_code}</p>
+                                        )}
                                     </td>
                                     <td className="px-6 py-3 min-w-[170px] whitespace-nowrap">
                                         {(() => {
@@ -1716,41 +1726,63 @@ const MachineryPage = () => {
                                     </td>
                                     <td className="px-6 py-3 whitespace-nowrap">
                                         {(() => {
-                                            const rawOwnership = (item as any).ownership || (item as any).ownership_type || (item.rental_cost && Number(item.rental_cost) > 0 ? 'RENTED' : 'OWNED');
-                                            const isRented = String(rawOwnership).toUpperCase().includes('RENT');
+                                            const rawStatus = String((item as any).status || (item.project_id ? 'IN_PROJECT' : 'AVAILABLE')).toUpperCase();
+                                            const badgeClass =
+                                                rawStatus.includes('MAINT') || rawStatus.includes('REPAIR') || rawStatus.includes('DAMAG')
+                                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                    : rawStatus.includes('IN_PROJECT') || rawStatus.includes('ACTIVE') || rawStatus.includes('ALLOCATED')
+                                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                                        : rawStatus.includes('RENT')
+                                                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200';
                                             return (
-                                                <span className={`inline-flex items-center px-2.5 py-1 text-[10px] font-bold rounded-lg uppercase tracking-wider border ${
-                                                    isRented ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-blue-50 text-blue-700 border-blue-200'
-                                                }`}>
-                                                    {isRented ? 'RENTED' : 'OWNED'}
+                                                <span className={`inline-flex items-center px-2.5 py-1 text-[10px] font-bold rounded-lg uppercase tracking-wider border ${badgeClass}`}>
+                                                    {rawStatus}
                                                 </span>
                                             );
                                         })()}
                                     </td>
-                                    <td className="px-6 py-3 text-sm text-slate-900">{item.operator_name}</td>
-                                    <td className="px-6 py-3 text-sm font-semibold text-slate-800">
+                                    <td className="px-6 py-3 text-sm text-slate-900 whitespace-nowrap">{item.operator_name || '—'}</td>
+                                    <td className="px-6 py-3 text-sm font-semibold text-slate-800 whitespace-nowrap">
                                         {(() => {
                                             const directUsage = (item as any).working_hours ?? (item as any).total_hours ?? (item as any).usage;
                                             if (directUsage !== undefined && directUsage !== null && directUsage !== '' && directUsage !== 'N/A') {
-                                                const formatted = typeof directUsage === 'number' ? `${directUsage} hrs` : (String(directUsage).includes('hr') ? directUsage : `${directUsage} hrs`);
-                                                return formatted;
+                                                return typeof directUsage === 'number' ? `${directUsage} hrs` : (String(directUsage).includes('hr') ? directUsage : `${directUsage} hrs`);
                                             }
                                             const mapped = usageMap[item.id];
                                             if (mapped) {
-                                                const hrs = mapped.latestHours || mapped.totalHours;
-                                                if (hrs !== undefined && hrs !== null && hrs > 0) {
+                                                const hrs = mapped.latestHours ?? mapped.totalHours;
+                                                if (hrs !== undefined && hrs !== null) {
                                                     return `${hrs} hrs`;
                                                 }
                                             }
                                             return '—';
                                         })()}
                                     </td>
-                                    <td className="px-6 py-3">
+                                    <td className="px-6 py-3 text-sm font-semibold text-slate-800 whitespace-nowrap">
+                                        {(() => {
+                                            const directFuel = (item as any).fuel_used;
+                                            if (directFuel !== undefined && directFuel !== null && directFuel !== '') {
+                                                return `${directFuel} L`;
+                                            }
+                                            const mapped = usageMap[item.id];
+                                            if (mapped && mapped.fuelUsed !== undefined && mapped.fuelUsed !== null) {
+                                                return `${mapped.fuelUsed} L`;
+                                            }
+                                            return '—';
+                                        })()}
+                                    </td>
+                                    <td className="px-6 py-3 whitespace-nowrap">
                                         <span className={`px-2 py-1 text-[10px] font-bold rounded-lg ${conditionColors[item.condition] || 'bg-slate-100 text-slate-600'}`}>
                                             {conditionDisplay[item.condition] || item.condition}
                                         </span>
                                     </td>
-                                    <td className="px-6 py-3 text-sm text-slate-900">{item.maintenance_date}</td>
+                                    <td className="px-6 py-3 text-sm font-bold text-slate-800 whitespace-nowrap">
+                                        {item.rental_cost !== undefined && item.rental_cost !== null && item.rental_cost !== ('' as any)
+                                            ? `₹${Number(item.rental_cost).toLocaleString()}`
+                                            : '—'}
+                                    </td>
+                                    <td className="px-6 py-3 text-sm text-slate-900 whitespace-nowrap">{item.maintenance_date || '—'}</td>
                                     <td className="px-6 py-3 text-right">
                                         <div className="flex justify-end gap-1">
                                             {item.is_deleted ? (
@@ -1760,11 +1792,11 @@ const MachineryPage = () => {
                                             ) : (
                                                 <>
                                                     <button onClick={() => openViewModal(item)} className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary/10 rounded" title="View"><Eye className="w-4 h-4" /></button>
-                                                    <button onClick={() => { setFormData(item); setIsEquipmentModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded" title="Edit"><Edit2 className="w-4 h-4" /></button>
-                                                    <button onClick={() => openAllocateModal(item)} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded" title="Allocate"><Link2 className="w-4 h-4" /></button>
-                                                    <button onClick={() => { setSelectedEquipment(item); setFormData({ equipment_id: item.id }); setIsUsageModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded" title="Log Usage"><Activity className="w-4 h-4" /></button>
-                                                    <button onClick={() => { setSelectedEquipment(item); setFormData({ equipment_id: item.id }); setIsMaintenanceModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded" title="Maintenance"><Wrench className="w-4 h-4" /></button>
-                                                    <button onClick={() => { setSelectedEquipment(item); setFormData({ equipment_id: item.id }); setIsRentalModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-purple-500 hover:bg-purple-50 rounded" title="Rental"><FileText className="w-4 h-4" /></button>
+                                                    <button onClick={() => { setFormNotification(null); setFormData(item); setIsEquipmentModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded" title="Edit"><Edit2 className="w-4 h-4" /></button>
+                                                    <button onClick={() => { setFormNotification(null); openAllocateModal(item); }} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded" title="Allocate"><Link2 className="w-4 h-4" /></button>
+                                                    <button onClick={() => { setFormNotification(null); setSelectedEquipment(item); setFormData({ equipment_id: item.id }); setIsUsageModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded" title="Log Usage"><Activity className="w-4 h-4" /></button>
+                                                    <button onClick={() => { setFormNotification(null); setSelectedEquipment(item); setFormData({ equipment_id: item.id }); setIsMaintenanceModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded" title="Maintenance"><Wrench className="w-4 h-4" /></button>
+                                                    <button onClick={() => { setFormNotification(null); setSelectedEquipment(item); setFormData({ equipment_id: item.id }); setIsRentalModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-purple-500 hover:bg-purple-50 rounded" title="Rental"><FileText className="w-4 h-4" /></button>
                                                     <button onClick={() => { setSelectedEquipment(item); setIsLogsModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-200 rounded" title="Audit Logs"><History className="w-4 h-4" /></button>
                                                     <button onClick={() => handleGenerateQR(item.id, item.equipment_code)} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded" title="Download QR"><QrCode className="w-4 h-4" /></button>
                                                     <button onClick={() => {
@@ -1781,7 +1813,7 @@ const MachineryPage = () => {
                                     </td>
                                 </tr>
                             )) : (
-                                <tr><td colSpan={6} className="px-6 py-20 text-center text-slate-400">🚜 No equipment found</td></tr>
+                                <tr><td colSpan={10} className="px-6 py-20 text-center text-slate-400">🚜 No equipment found</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -2825,7 +2857,10 @@ const MachineryPage = () => {
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">TARGET PROJECT <span className="text-red-600">*</span></label>
                             <CustomSelect
                                 value={formData.project_id ? String(formData.project_id) : ""}
-                                onChange={(val) => setFormData({ ...formData, project_id: val ? Number(val) : undefined })}
+                                onChange={(val) => {
+                                    setFormData({ ...formData, project_id: val ? Number(val) : undefined });
+                                    clearFormErrorField('TARGET PROJECT', !!val);
+                                }}
                                 options={projects.map(p => ({
                                     id: String(p.id),
                                     label: p.project_name || p.name || `Project #${p.id}`
@@ -2860,7 +2895,7 @@ const MachineryPage = () => {
                     {renderFormNotification()}
                     <div>
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">EQUIPMENT <span className="text-red-600">*</span></label>
-                        <select required value={formData.equipment_id || ''} onChange={(e) => setFormData({ ...formData, equipment_id: Number(e.target.value) })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT') ? "!border-rose-500 !bg-rose-50" : ""}`}>
+                        <select required value={formData.equipment_id || ''} onChange={(e) => { setFormData({ ...formData, equipment_id: Number(e.target.value) }); clearFormErrorField('EQUIPMENT', !!e.target.value); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT') ? "!border-rose-500 !bg-rose-50" : ""}`}>
                             <option value="">-- Choose equipment --</option>
                             {modalEquipmentList.map(eq => <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>)}
                         </select>
@@ -2869,18 +2904,18 @@ const MachineryPage = () => {
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Working Hours <span className="text-red-600">*</span></label>
-                            <input type="number" min="0" required value={formData.working_hours || ''} onChange={(e) => setFormData({ ...formData, working_hours: Number(e.target.value) })} className={`w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${formNotification?.fields?.some(f => f.toUpperCase() === 'WORKING HOURS') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            <input type="number" min="0" required value={formData.working_hours || ''} onChange={(e) => { setFormData({ ...formData, working_hours: Number(e.target.value) }); clearFormErrorField('WORKING HOURS', e.target.value !== '' && Number(e.target.value) >= 0); }} className={`w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${formNotification?.fields?.some(f => f.toUpperCase() === 'WORKING HOURS') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'WORKING HOURS') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Fuel Used (L) <span className="text-red-600">*</span></label>
-                            <input type="number" min="0" required value={formData.fuel_used || ''} onChange={(e) => setFormData({ ...formData, fuel_used: Number(e.target.value) })} className={`w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${formNotification?.fields?.some(f => f.toUpperCase() === 'FUEL USED (L)') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            <input type="number" min="0" required value={formData.fuel_used || ''} onChange={(e) => { setFormData({ ...formData, fuel_used: Number(e.target.value) }); clearFormErrorField('FUEL USED (L)', e.target.value !== '' && Number(e.target.value) >= 0); }} className={`w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${formNotification?.fields?.some(f => f.toUpperCase() === 'FUEL USED (L)') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'FUEL USED (L)') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">Usage Date <span className="text-red-600">*</span></label>
-                        <input type="date" required max={new Date().toISOString().split('T')[0]} value={formData.usage_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, usage_date: e.target.value })} className={`w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${formNotification?.fields?.some(f => f.toUpperCase() === 'USAGE DATE') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                        <input type="date" required max={new Date().toISOString().split('T')[0]} value={formData.usage_date || new Date().toISOString().split('T')[0]} onChange={(e) => { const todayStr = new Date().toISOString().split('T')[0]; setFormData({ ...formData, usage_date: e.target.value }); clearFormErrorField('USAGE DATE', !!e.target.value && e.target.value <= todayStr); }} className={`w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-primary ${formNotification?.fields?.some(f => f.toUpperCase() === 'USAGE DATE') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                         {formNotification?.fields?.some(f => f.toUpperCase() === 'USAGE DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                     </div>
                     <div className="relative z-30">
@@ -2908,7 +2943,7 @@ const MachineryPage = () => {
                     </div>
                     <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => setIsUsageModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20">{formData.usage_id ? "Edit Usage" : "Save Usage"}</button>
+                        <button type="submit" className="px-6 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20">{formData.usage_id ? "Save Changes" : "Save Usage"}</button>
                     </div>
                 </form>
             </Modal>
@@ -2919,7 +2954,7 @@ const MachineryPage = () => {
                     {renderFormNotification()}
                     <div>
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">EQUIPMENT <span className="text-red-600">*</span></label>
-                        <select required value={formData.equipment_id || ''} onChange={(e) => setFormData({ ...formData, equipment_id: Number(e.target.value) })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT') ? "!border-rose-500 !bg-rose-50" : ""}`}>
+                        <select required value={formData.equipment_id || ''} onChange={(e) => { setFormData({ ...formData, equipment_id: Number(e.target.value) }); clearFormErrorField('EQUIPMENT', !!e.target.value); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'EQUIPMENT') ? "!border-rose-500 !bg-rose-50" : ""}`}>
                             <option value="">-- Choose equipment --</option>
                             {modalEquipmentList.filter(eq => eq.project_id).map(eq => <option key={eq.id} value={eq.id}>{eq.equipment_name} ({eq.equipment_code})</option>)}
                         </select>
@@ -2932,7 +2967,11 @@ const MachineryPage = () => {
                             required
                             minLength={3}
                             value={formData.description || ''}
-                            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setFormData({ ...formData, description: val });
+                                clearFormErrorField('DESCRIPTION', val.trim().length >= 3);
+                            }}
                             className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${(formNotification?.fields?.some(f => f.toUpperCase() === 'DESCRIPTION') || (formData.description !== undefined && formData.description !== '' && formData.description.trim().length < 3)) ? "!border-rose-500 !bg-rose-50" : ""}`}
                             placeholder="Enter maintenance description..."
                         />
@@ -2961,6 +3000,7 @@ const MachineryPage = () => {
                                             ? minNext
                                             : prev.next_maintenance_date
                                     }));
+                                    clearFormErrorField('MAINTENANCE DATE', !!newDate);
                                 }}
                                 onFocus={(e) => {
                                     if (!formData.maintenance_date) {
@@ -2984,14 +3024,19 @@ const MachineryPage = () => {
                             required
                             min={getMinNextMaintenanceDate(formData.maintenance_date || new Date().toISOString().split('T')[0])}
                             value={formData.next_maintenance_date || ''}
-                            onChange={(e) => setFormData({ ...formData, next_maintenance_date: e.target.value })}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setFormData({ ...formData, next_maintenance_date: val });
+                                const baseMaint = formData.maintenance_date || new Date().toISOString().split('T')[0];
+                                clearFormErrorField('NEXT MAINTENANCE DATE', !!val && val > baseMaint);
+                            }}
                             className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'NEXT MAINTENANCE DATE') ? "!border-rose-500 !bg-rose-50" : ""}`}
                         />
                         {formNotification?.fields?.some(f => f.toUpperCase() === 'NEXT MAINTENANCE DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">PROJECT <span className="text-red-600">*</span></label>
-                        <select required value={formData.project_id || ''} onChange={(e) => setFormData({ ...formData, project_id: Number(e.target.value) || undefined })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'PROJECT') ? "!border-rose-500 !bg-rose-50" : ""}`}>
+                        <select required value={formData.project_id || ''} onChange={(e) => { setFormData({ ...formData, project_id: Number(e.target.value) || undefined }); clearFormErrorField('PROJECT', !!e.target.value); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'PROJECT') ? "!border-rose-500 !bg-rose-50" : ""}`}>
                             <option value="">-- Select Project --</option>
                             {projects.map(p => <option key={p.id} value={p.id}>{p.project_name || p.name}</option>)}
                         </select>
@@ -3007,7 +3052,7 @@ const MachineryPage = () => {
 
                     <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => setIsMaintenanceModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-amber-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-amber-500/20">{formData.id ? "Edit Schedule" : "Save Schedule"}</button>
+                        <button type="submit" className="px-6 py-2.5 bg-amber-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-amber-500/20">{formData.id ? "Save Changes" : "Save Schedule"}</button>
                     </div>
                 </form>
             </Modal>
@@ -3020,7 +3065,10 @@ const MachineryPage = () => {
                         <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">EQUIPMENT <span className="text-red-600">*</span></label>
                         <CustomSelect
                             value={formData.equipment_id ? String(formData.equipment_id) : ""}
-                            onChange={(val) => setFormData({ ...formData, equipment_id: val ? Number(val) : undefined, billing_mode: undefined, total_hours: undefined })}
+                            onChange={(val) => {
+                                setFormData({ ...formData, equipment_id: val ? Number(val) : undefined, billing_mode: undefined, total_hours: undefined });
+                                clearFormErrorField('EQUIPMENT', !!val);
+                            }}
                             options={modalEquipmentList.filter(eq => {
                                 if (Number(eq.id) === Number(formData.equipment_id)) return true;
                                 const isRented = allRentals.some(r => Number(r.equipment_id) === Number(eq.id) && r.status !== 'CANCELLED' && r.status !== 'COMPLETED');
@@ -3057,24 +3105,25 @@ const MachineryPage = () => {
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">RENTAL COST (₹) <span className="text-red-600">*</span></label>
-                            <input type="number" min="0" required value={formData.rental_cost || ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => setFormData({ ...formData, rental_cost: Number(e.target.value) })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'RENTAL COST (₹)') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            <input type="number" min="0" required value={formData.rental_cost || ''} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => { setFormData({ ...formData, rental_cost: Number(e.target.value) }); clearFormErrorField('RENTAL COST (₹)', e.target.value !== '' && Number(e.target.value) >= 0); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'RENTAL COST (₹)') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'RENTAL COST (₹)') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">START DATE <span className="text-red-600">*</span></label>
-                            <input type="date" required value={formData.start_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, start_date: e.target.value })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'START DATE') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            <input type="date" required value={formData.start_date || new Date().toISOString().split('T')[0]} onChange={(e) => { setFormData({ ...formData, start_date: e.target.value }); clearFormErrorField('START DATE', !!e.target.value); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'START DATE') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'START DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">END DATE <span className="text-red-600">*</span></label>
-                            <input type="date" required value={formData.end_date || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, end_date: e.target.value })} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'END DATE') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            <input type="date" required value={formData.end_date || new Date().toISOString().split('T')[0]} onChange={(e) => { setFormData({ ...formData, end_date: e.target.value }); clearFormErrorField('END DATE', !!e.target.value); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'END DATE') ? "!border-rose-500 !bg-rose-50" : ""}`} />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'END DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                     </div>
                     {normalizeEquipmentCostUnit(formData.billing_mode || (equipmentList.find(eq => Number(eq.id) === Number(formData.equipment_id)) || selectedEquipment)?.cost_unit) === 'PER_HOUR' && (
                         <div>
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1">TOTAL HOURS <span className="text-red-600">*</span></label>
-                            <input type="number" min="0.01" step="any" required value={formData.total_hours ?? ''} onChange={(e) => setFormData({ ...formData, total_hours: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all" />
+                            <input type="number" min="0.01" step="any" required value={formData.total_hours ?? ''} onChange={(e) => { const raw = e.target.value; setFormData({ ...formData, total_hours: raw === '' ? '' : Number(raw) }); clearFormErrorField('TOTAL HOURS', raw !== '' && Number(raw) > 0); }} className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all ${formNotification?.fields?.some(f => f.toUpperCase() === 'TOTAL HOURS') ? "!border-rose-500 !bg-rose-50" : ""}`} />
+                            {formNotification?.fields?.some(f => f.toUpperCase() === 'TOTAL HOURS') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
                         </div>
                     )}
                     <div>
@@ -3083,7 +3132,11 @@ const MachineryPage = () => {
                             type="text"
                             required
                             value={formData.client_name || ''}
-                            onChange={(e) => setFormData({ ...formData, client_name: e.target.value })}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setFormData({ ...formData, client_name: val });
+                                clearFormErrorField('CLIENT NAME', val.trim().length > 0);
+                            }}
                             placeholder="Enter client name"
                             className={`w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${formNotification?.fields?.some(f => f.toUpperCase() === 'CLIENT NAME') ? "!border-rose-500 !bg-rose-50" : ""}`}
                         />
@@ -3116,7 +3169,7 @@ const MachineryPage = () => {
                     </div>
                     <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => setIsRentalModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-purple-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-500/20">{formData.id ? "Edit Rental" : "Save Rental"}</button>
+                        <button type="submit" className="px-6 py-2.5 bg-purple-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-500/20">{formData.id ? "Save Changes" : "Save Rental"}</button>
                     </div>
                 </form>
             </Modal>
@@ -3385,7 +3438,10 @@ const MachineryPage = () => {
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">SELECT EQUIPMENT <span className="text-red-600">*</span></label>
                             <CustomSelect
                                 value={formData.equipment_id ? String(formData.equipment_id) : ""}
-                                onChange={(val) => setFormData({ ...formData, equipment_id: val ? Number(val) : undefined })}
+                                onChange={(val) => {
+                                    setFormData({ ...formData, equipment_id: val ? Number(val) : undefined });
+                                    clearFormErrorField('SELECT EQUIPMENT', !!val);
+                                }}
                                 options={equipmentList.filter(eq => eq.project_id).map(eq => ({
                                     id: String(eq.id),
                                     label: `${eq.equipment_name} - ${eq.equipment_code}`
@@ -3402,7 +3458,10 @@ const MachineryPage = () => {
                             <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wider mb-1.5 ml-1">TARGET PROJECT <span className="text-red-600">*</span></label>
                             <CustomSelect
                                 value={formData.project_id ? String(formData.project_id) : ""}
-                                onChange={(val) => setFormData({ ...formData, project_id: val ? Number(val) : undefined })}
+                                onChange={(val) => {
+                                    setFormData({ ...formData, project_id: val ? Number(val) : undefined });
+                                    clearFormErrorField('TARGET PROJECT', !!val);
+                                }}
                                 options={projects
                                     .filter(p => !formData.equipment_id || Number(p.id) !== Number(equipmentList.find(eq => eq.id === formData.equipment_id)?.project_id))
                                     .map(p => ({
@@ -3484,7 +3543,7 @@ const MachineryPage = () => {
                             <select
                                 required
                                 value={createPurchaseForm.purchase_type || ""}
-                                onChange={e => setCreatePurchaseForm({ ...createPurchaseForm, purchase_type: e.target.value })}
+                                onChange={e => { setCreatePurchaseForm({ ...createPurchaseForm, purchase_type: e.target.value }); clearFormErrorField('PURCHASE TYPE', !!e.target.value); }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'PURCHASE TYPE') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             >
                                 <option value="">Select Type</option>
@@ -3515,6 +3574,7 @@ const MachineryPage = () => {
                                 onChange={(val) => {
                                     const numVal = Number(val) || undefined;
                                     setCreatePurchaseForm({ ...createPurchaseForm, project_id: numVal, boq_item_id: undefined });
+                                    clearFormErrorField('PROJECT', !!numVal);
                                 }}
                                 options={projects.map(p => ({
                                     id: String(p.id),
@@ -3569,7 +3629,7 @@ const MachineryPage = () => {
                                 required
                                 type="date"
                                 value={createPurchaseForm.warranty_end_date || ""}
-                                onChange={e => setCreatePurchaseForm({ ...createPurchaseForm, warranty_end_date: e.target.value })}
+                                onChange={e => { setCreatePurchaseForm({ ...createPurchaseForm, warranty_end_date: e.target.value }); clearFormErrorField('WARRANTY END DATE', !!e.target.value); }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'WARRANTY END DATE') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'WARRANTY END DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
@@ -3580,7 +3640,7 @@ const MachineryPage = () => {
                                 required
                                 type="date"
                                 value={createPurchaseForm.purchase_date || ""}
-                                onChange={e => setCreatePurchaseForm({ ...createPurchaseForm, purchase_date: e.target.value })}
+                                onChange={e => { setCreatePurchaseForm({ ...createPurchaseForm, purchase_date: e.target.value }); clearFormErrorField('PURCHASE DATE', !!e.target.value); }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'PURCHASE DATE') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'PURCHASE DATE') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
@@ -3592,7 +3652,7 @@ const MachineryPage = () => {
                                 type="text"
                                 placeholder="Enter vendor name (e.g. ABC Suppliers)"
                                 value={createPurchaseForm.vendor_name || ""}
-                                onChange={e => setCreatePurchaseForm({ ...createPurchaseForm, vendor_name: e.target.value })}
+                                onChange={e => { setCreatePurchaseForm({ ...createPurchaseForm, vendor_name: e.target.value }); clearFormErrorField('VENDOR NAME', e.target.value.trim().length > 0); }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'VENDOR NAME') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'VENDOR NAME') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
@@ -3604,7 +3664,7 @@ const MachineryPage = () => {
                                 type="text"
                                 placeholder="e.g. INV-0020"
                                 value={createPurchaseForm.invoice_number || ""}
-                                onChange={e => setCreatePurchaseForm({ ...createPurchaseForm, invoice_number: e.target.value })}
+                                onChange={e => { setCreatePurchaseForm({ ...createPurchaseForm, invoice_number: e.target.value }); clearFormErrorField('INVOICE NUMBER', e.target.value.trim().length > 0); }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'INVOICE NUMBER') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             />
                             {formNotification?.fields?.some(f => f.toUpperCase() === 'INVOICE NUMBER') && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
@@ -3629,6 +3689,7 @@ const MachineryPage = () => {
                                         quantity: qty,
                                         total_amount: Number.isFinite(total) ? Number(total.toFixed(2)) : 0
                                     });
+                                    clearFormErrorField('QUANTITY', raw !== "" && Number(qty) > 0);
                                 }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'QUANTITY') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             />
@@ -3659,6 +3720,7 @@ const MachineryPage = () => {
                                         unit_price: raw,
                                         total_amount: Number.isFinite(total) ? Number(total.toFixed(2)) : 0
                                     });
+                                    clearFormErrorField('UNIT PRICE', raw !== "" && raw !== "." && !isNaN(numUp) && numUp >= 0);
                                 }}
                                 className={`w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all font-medium text-slate-800 ${formNotification?.fields?.some(f => f.toUpperCase() === 'UNIT PRICE') ? "!border-rose-500 !bg-rose-50" : ""}`}
                             />
@@ -3686,7 +3748,7 @@ const MachineryPage = () => {
                     </div>
                     <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
                         <button type="button" onClick={() => setIsCreatePurchaseModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50">Cancel</button>
-                        <button type="submit" className="px-6 py-3 bg-primary text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20">{createPurchaseForm.id ? "Edit Purchase" : "Save Purchase"}</button>
+                        <button type="submit" className="px-6 py-3 bg-primary text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20">{createPurchaseForm.id ? "Save Changes" : "Save Purchase"}</button>
                     </div>
                 </form>
             </Modal>

@@ -27,6 +27,7 @@ import { checklistService } from "../../../services/checklistService";
 import type { ChecklistItem, ChecklistItemEntry, ChecklistItemStatus, ChecklistLog } from "../../../services/checklistService";
 import { projectService } from "../../../services/projectService";
 import { useProject } from "../../../context/ProjectContext";
+import { formatApiError } from "../../../utils/apiError";
 
 const typeColors: Record<string, string> = {
     "daily checklist": "bg-blue-50 text-blue-600 border-blue-100",
@@ -542,13 +543,9 @@ const ChecklistsPage = () => {
                     safeItems.map((it) => {
                         const existing = existingMap.get(it.item.toLowerCase());
                         const normalizedStatus =
-                            existing?.status === true
-                                ? "Pass"
-                                : existing?.status === false
-                                ? "Fail"
-                                : existing?.status
-                                ? String(existing.status)
-                                : "Pass";
+                            existing?.status === false || String(existing?.status || "").toLowerCase() === "fail"
+                                ? false
+                                : true;
                         return {
                             item: it.item,
                             status: normalizedStatus,
@@ -562,11 +559,9 @@ const ChecklistsPage = () => {
                     matchingLog.item_statuses.map((st) => ({
                         ...st,
                         status:
-                            st.status === true
-                                ? "Pass"
-                                : st.status === false
-                                ? "Fail"
-                                : String(st.status || "Pass"),
+                            st.status === false || String(st.status || "").toLowerCase() === "fail"
+                                ? false
+                                : true,
                     }))
                 );
             }
@@ -594,7 +589,7 @@ const ChecklistsPage = () => {
                 .filter((row) => row.item?.trim())
                 .map((row) => ({
                     item: row.item.trim(),
-                    status: row.status !== undefined && row.status !== "" ? row.status : "Pass",
+                    status: row.status === false || String(row.status || "").toLowerCase() === "fail" ? false : true,
                     remarks: row.remarks?.trim() || undefined,
                     source: row.source || selectedChecklist.name,
                 }));
@@ -613,7 +608,7 @@ const ChecklistsPage = () => {
             setIsExecuteModalOpen(false);
             setExecuteRemarks("");
         } catch (err) {
-            toast.error("Failed to execute checklist");
+            toast.error(formatApiError(err, "Failed to execute checklist"));
         } finally {
             setIsSubmitting(false);
         }
@@ -771,7 +766,7 @@ const ChecklistsPage = () => {
                 {/* ── Header ──────────────────────────────────────────────── */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+                        <h1 className="inline-block text-2xl font-extrabold text-slate-900 tracking-tight bg-blue-50/70 border-l-4 border-primary px-3 py-1 rounded-r-lg mb-1">
                             Checklist Intelligence Ledger
                         </h1>
                         <p className="text-slate-500 text-sm">
@@ -973,14 +968,14 @@ const ChecklistsPage = () => {
                         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
                             <table className="w-full text-left font-inter min-w-[1000px]">
                                 <thead>
-                                    <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
-                                        <th className="px-6 py-4 font-inter">Protocol Identity</th>
-                                        <th className="px-6 py-4 font-inter">Project Name</th>
-                                        <th className="px-6 py-4 font-inter">Status</th>
-                                        <th className="px-6 py-4 font-inter">Compliance Profile</th>
-                                        <th className="px-6 py-4 font-inter">Intelligence Remarks</th>
-                                        <th className="px-6 py-4 text-right font-inter">Audit Sequence</th>
-                                        <th className="px-6 py-4 text-center font-inter">Actions</th>
+                                    <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
+                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Protocol Identity</th>
+                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Project Name</th>
+                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Status</th>
+                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Compliance Profile</th>
+                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Intelligence Remarks</th>
+                                        <th className="px-6 py-4 text-right font-extrabold text-slate-900 font-inter">Audit Sequence</th>
+                                        <th className="px-6 py-4 text-center font-extrabold text-slate-900 font-inter">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50 font-inter">
@@ -1301,7 +1296,7 @@ const ChecklistsPage = () => {
                             disabled={isSubmitting}
                             className="h-10 px-6 bg-primary text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-md shadow-primary/25 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap flex items-center justify-center"
                         >
-                            {isSubmitting ? "Syncing..." : "Update Protocol"}
+                            {isSubmitting ? "Saving..." : "Save Changes"}
                         </button>
                     </div>
                 }
@@ -1478,7 +1473,7 @@ const ChecklistsPage = () => {
                     <button
                         type="button"
                         onClick={() => setIsViewItemsModalOpen(false)}
-                        className="px-6 py-2.5 bg-white text-slate-600 border border-slate-200 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all font-inter"
+                        className="px-6 py-2.5 bg-primary hover:bg-blue-600 text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 transition-all active:scale-95 font-inter cursor-pointer"
                     >
                         Close
                     </button>
@@ -1586,18 +1581,20 @@ const ChecklistsPage = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-inter">
                         <div>
                             <label className={labelClasses}>Checklist Item (Optional)</label>
-                            <select
+                            <CustomSelect
                                 value={executeItemId}
-                                onChange={(e) => setExecuteItemId(e.target.value)}
-                                className={inputClasses}
-                            >
-                                <option value="">Entire Checklist / Multi-Item Matrix</option>
-                                {executeItems.map((it) => (
-                                    <option key={it.id} value={it.id}>
-                                        {it.item}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => setExecuteItemId(String(val ?? ""))}
+                                options={[
+                                    { id: "", label: "Entire Checklist / Multi-Item Matrix" },
+                                    ...executeItems.map((it) => ({
+                                        id: String(it.id),
+                                        label: (it as any).item_name || it.item || (it as any).name || `Item #${it.id}`
+                                    }))
+                                ]}
+                                placeholder="Entire Checklist / Multi-Item Matrix"
+                                maxHeight="max-h-48"
+                                portal
+                            />
                         </div>
                         <div>
                             <label className={labelClasses}>Log Date</label>
@@ -1611,16 +1608,16 @@ const ChecklistsPage = () => {
                         </div>
                     </div>
 
-                    {/* 5. item_statuses: [{ item, status, remarks, source }] */}
+                    {/* 5. item_statuses */}
                     <div className="font-inter">
                         <div className="flex items-center justify-between mb-2">
-                            <label className={labelClasses}>Item Statuses (item, status, remarks, source)</label>
+                            <label className={labelClasses}>Item Statuses</label>
                             <button
                                 type="button"
                                 onClick={() =>
                                     setExecuteItemStatuses((prev) => [
                                         ...prev,
-                                        { item: "", status: "Pass", remarks: "", source: selectedChecklist?.name || "Checklist" },
+                                        { item: "", status: true, remarks: "", source: selectedChecklist?.name || "Checklist" },
                                     ])
                                 }
                                 className="text-[11px] font-bold text-primary hover:underline"
@@ -1654,17 +1651,15 @@ const ChecklistsPage = () => {
                                         <div className="md:col-span-2">
                                             <label className="block text-[9px] font-bold text-slate-400 uppercase mb-1">Status</label>
                                             <select
-                                                value={row.status === true ? "Pass" : row.status === false ? "Fail" : String(row.status || "Pass")}
+                                                value={row.status === false || String(row.status || "").toLowerCase() === "fail" ? "false" : "true"}
                                                 onChange={(e) => {
-                                                    const v = e.target.value;
+                                                    const v = e.target.value === "true";
                                                     setExecuteItemStatuses((prev) => prev.map((r, i) => (i === idx ? { ...r, status: v } : r)));
                                                 }}
                                                 className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-primary"
                                             >
-                                                <option value="Pass">Pass</option>
-                                                <option value="Fail">Fail</option>
-                                                <option value="Pending">Pending</option>
-                                                <option value="N/A">N/A</option>
+                                                <option value="true">Pass</option>
+                                                <option value="false">Fail</option>
                                             </select>
                                         </div>
                                         <div className="md:col-span-3">

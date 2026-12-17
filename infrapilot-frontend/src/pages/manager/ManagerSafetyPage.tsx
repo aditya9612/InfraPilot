@@ -433,13 +433,6 @@ const ManagerSafetyPage = () => {
                 {isActions ? "Verified logs of safety inspections and site compliance." : "Detailed archive of site accidents and response protocols."}
               </p>
             </div>
-            <Pagination
-              currentPage={breakdownPage}
-              totalItems={breakdown.length}
-              pageSize={itemsPerPage}
-              onPageChange={setBreakdownPage}
-              label="Profiles"
-            />
           </div>
           {!isActions && (
             <div className="flex flex-wrap gap-2">
@@ -532,36 +525,36 @@ const ManagerSafetyPage = () => {
                   <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Syncing vault...</p>
                 </div>
               ) : (
-                <table className="w-full text-left min-w-[1250px]">
+                <table className="w-full text-left">
                   <thead className="bg-slate-100 border-b border-slate-200">
-                    <tr className="bg-slate-100/80 text-slate-700 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[130px] font-bold text-slate-700 font-inter">Date</th>
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[150px] font-bold text-slate-700 font-inter">Project Name</th>
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[140px] font-bold text-slate-700 font-inter">Task</th>
-                      <th className="px-6 py-4 min-w-[220px] font-bold text-slate-700 font-inter">Incident Summary</th>
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[180px] font-bold text-slate-700 font-inter">Violation Type</th>
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[130px] font-bold text-slate-700 font-inter">Status</th>
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[160px] font-bold text-slate-700 font-inter">Resources</th>
-                      <th className="px-6 py-4 whitespace-nowrap min-w-[150px] font-bold text-slate-700 font-inter">Action Taken</th>
-                      <th className="px-6 py-4 text-right whitespace-nowrap min-w-[120px] font-bold text-slate-700 font-inter">Actions</th>
+                    <tr className="bg-slate-100/80 text-slate-800 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Date</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Project Name</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Task</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Incident Summary</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Violation Type</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Status</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Resources</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap font-bold text-slate-800 font-inter">Action Taken</th>
+                      <th className="px-4 py-3.5 text-right whitespace-nowrap font-bold text-slate-800 font-inter">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
                     {paginatedList.length > 0 ? paginatedList.map(item => (
                       <tr key={item.id} className="hover:bg-slate-50/50 transition-colors group">
-                        <td className="px-6 py-4 whitespace-nowrap">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <span className="text-sm font-bold text-slate-800 whitespace-nowrap">{item.date}</span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">{getProjectName(item.project_id)}</span>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <span className="text-xs font-semibold text-slate-700 truncate block max-w-[140px]" title={getProjectName(item.project_id)}>{getProjectName(item.project_id)}</span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg truncate inline-block max-w-[150px]" title={item.task_id ? getTaskNameFromCache(item.project_id, item.task_id) : "—"}>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg truncate inline-block max-w-[130px]" title={item.task_id ? getTaskNameFromCache(item.project_id, item.task_id) : "—"}>
                             {item.task_id ? getTaskNameFromCache(item.project_id, item.task_id) : "—"}
                           </span>
                         </td>
-                        <td className="px-6 py-4">
-                          <div className="flex flex-col max-w-[240px]">
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-col max-w-[180px]">
                             <span className="text-xs font-bold text-slate-700 truncate" title={item.description}>{item.description}</span>
                             <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-0.5">
                               <HeartPulse className="w-3 h-3 text-rose-500 flex-shrink-0" />
@@ -569,12 +562,12 @@ const ManagerSafetyPage = () => {
                             </div>
                           </div>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap inline-flex items-center ${violationTypeColors[item.violation_type] || "bg-slate-100 text-slate-500"}`}>
                             {item.violation_type}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap inline-flex items-center ${(item.safety_checklist_status || "pending") === "completed"
                             ? "bg-emerald-100 text-emerald-600"
                             : (item.safety_checklist_status || "pending") === "failed"
@@ -584,16 +577,16 @@ const ManagerSafetyPage = () => {
                             {item.safety_checklist_status || "pending"}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <p className="text-xs font-bold text-slate-800 uppercase tracking-wider whitespace-nowrap">{item.responsible_person || (item as any).supervised_person || "Unassigned"}</p>
+                        <td className="px-4 py-3.5">
+                          <p className="text-xs font-bold text-slate-800 uppercase tracking-wider truncate max-w-[150px]" title={item.responsible_person || (item as any).supervised_person || "Unassigned"}>{item.responsible_person || (item as any).supervised_person || "Unassigned"}</p>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        <td className="px-4 py-3.5">
+                          <span className="text-xs font-semibold text-slate-700 truncate block max-w-[140px]" title={item.action_taken || "—"}>
                             {item.action_taken || "—"}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1">
                             <button onClick={() => handleViewClick(item.id)} className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all" title="View Details">
                               <Eye className="w-4 h-4" />
                             </button>
@@ -763,18 +756,11 @@ const ManagerSafetyPage = () => {
               <label className={labelCls}>Injury Details</label>
               <input name="injury_details" type="text" value={formData.injury_details || ""} onChange={handleInputChange} placeholder="e.g. No injury / Minor abrasion" className={getFieldCls(Boolean(formData.injury_details && formData.injury_details.trim() !== ""))} />
             </div>
-            <div className="flex items-center gap-3">
+            <div className="md:col-span-2 flex items-center gap-3">
               <input type="checkbox" name="ppe_compliance" id="ppe_compliance" checked={formData.ppe_compliance ?? true}
                 onChange={handleInputChange} className="w-4 h-4 accent-primary" />
               <label htmlFor="ppe_compliance" className="text-sm font-bold text-slate-700">PPE Compliant <span className="text-xs font-medium text-slate-400">(Optional)</span></label>
             </div>
-            <Pagination
-              currentPage={breakdownPage}
-              totalItems={breakdown.length}
-              pageSize={itemsPerPage}
-              onPageChange={setBreakdownPage}
-              label="Profiles"
-            />
           </div>
         </form>
       </Modal>

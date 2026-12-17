@@ -7,6 +7,7 @@ import { projectService } from '../../../services/projectService';
 import { labourService, filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours } from '../../../services/labourService';
 import { boqService } from '../../../services/boqService';
 import { masterService } from '../../../services/masterService';
+import { formatApiError } from '../../../utils/apiError';
 import toast from 'react-hot-toast';
 
 interface CreateTaskModalProps {
@@ -343,7 +344,9 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
             onSuccess();
             onClose();
         } catch (error) {
-            toast.error("Failed to create task");
+            const errMsg = formatApiError(error, "Failed to create task");
+            setFormNotification({ type: 'error', message: errMsg });
+            toast.error(errMsg);
             console.error(error);
         }
     };
@@ -407,7 +410,9 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
                         </div>
                         <p className="text-sm font-semibold text-slate-800 flex-1 leading-snug">
                             {formNotification.type === 'error'
-                                ? `Mandatory fields required: ${(formNotification.fields || []).join(', ')}`
+                                ? (formNotification.fields && formNotification.fields.length > 0
+                                    ? `Mandatory fields required: ${formNotification.fields.join(', ')}`
+                                    : (formNotification.message || 'Validation error'))
                                 : formNotification.message}
                         </p>
                         <button type="button" onClick={() => setFormNotification(null)} className="text-slate-300 hover:text-slate-500 text-base leading-none ml-1 mt-0.5">×</button>
@@ -422,8 +427,14 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                         </svg>
                         <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-red-600">Validation Error</p>
-                            <p className="text-xs font-medium text-red-500 mt-0.5">Mandatory fields required: {formNotification.fields?.join(', ')}</p>
+                            <p className="text-sm font-bold text-red-600">
+                                {formNotification.fields && formNotification.fields.length > 0 ? 'Validation Error' : 'Error'}
+                            </p>
+                            <p className="text-xs font-medium text-red-500 mt-0.5">
+                                {formNotification.fields && formNotification.fields.length > 0
+                                    ? `Mandatory fields required: ${formNotification.fields.join(', ')}`
+                                    : formNotification.message}
+                            </p>
                         </div>
                         <button type="button" onClick={() => setFormNotification(null)} className="text-red-400 hover:text-red-600">
                             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>

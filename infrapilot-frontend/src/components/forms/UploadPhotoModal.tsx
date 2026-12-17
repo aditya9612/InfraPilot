@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Modal from '../common/Modal';
 import { CustomSelect } from '../common/CustomDropdown';
-import { Upload, CheckCircle2 } from 'lucide-react';
+import { Upload, CheckCircle2, Trash2, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import { ACTIVITY_TAGS, LOCATION_TAGS } from '../../pages/engineer/SitePhotosPage';
@@ -271,14 +271,16 @@ const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({ isOpen, onClose, on
                 <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
                     <h3 className="text-sm font-bold text-slate-800 mb-4 border-b border-slate-50 pb-2">Visual Artifact <span className="text-rose-500">*</span></h3>
                     <div
-                        onClick={() => fileInputRef.current?.click()}
-                        className={`w-full h-40 rounded-[2rem] border-2 border-dashed flex flex-col items-center justify-center cursor-pointer transition-all ${selectedFile ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-primary/40'}`}
+                        onClick={() => {
+                            if (!selectedFile) fileInputRef.current?.click();
+                        }}
+                        className={`w-full h-40 rounded-[2rem] border-2 border-dashed flex flex-col items-center justify-center transition-all ${selectedFile ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-primary/40 cursor-pointer'}`}
                     >
                         <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
                         {selectedFile ? (
-                            <div className="text-center">
+                            <div className="text-center px-4">
                                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-                                <p className="text-xs font-bold text-slate-700">{selectedFile.name}</p>
+                                <p className="text-xs font-bold text-slate-700 break-all">{selectedFile.name}</p>
                             </div>
                         ) : (
                             <div className="text-center">
@@ -287,6 +289,32 @@ const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({ isOpen, onClose, on
                             </div>
                         )}
                     </div>
+                    {selectedFile && (
+                        <div className="flex items-center justify-center gap-3 mt-3">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (fileInputRef.current) fileInputRef.current.value = "";
+                                    fileInputRef.current?.click();
+                                }}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:border-primary/40 hover:bg-primary/5 text-slate-700 hover:text-primary rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                            >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                Replace File
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedFile(null);
+                                    if (fileInputRef.current) fileInputRef.current.value = "";
+                                }}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Remove
+                            </button>
+                        </div>
+                    )}
                     {errors.photo && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-2 ml-0.5">Required</p>}
                 </div>
 
