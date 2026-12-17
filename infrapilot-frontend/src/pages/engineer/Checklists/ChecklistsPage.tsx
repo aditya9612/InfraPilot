@@ -18,8 +18,7 @@ import {
     Edit3,
     Save,
     X,
-    Eye,
-    AlertTriangle
+    Eye
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
 
@@ -96,17 +95,6 @@ const ChecklistsPage = () => {
     const [editingItemId, setEditingItemId] = useState<number | null>(null);
     const [editItemText, setEditItemText] = useState("");
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [formNotification, setFormNotification] = useState<{ type: 'success' | 'error', message: string | React.ReactNode } | null>(null);
-
-    // Auto-hide form notification after 3 seconds
-    useEffect(() => {
-        if (formNotification) {
-            const timer = setTimeout(() => {
-                setFormNotification(null);
-            }, 2000);
-            return () => clearTimeout(timer);
-        }
-    }, [formNotification]);
 
 
     // Resolve Project ID and fetch assigned projects list
@@ -172,7 +160,6 @@ const ChecklistsPage = () => {
         setNewChecklistItems([]);
         setTempItemText("");
         setErrors({});
-        setFormNotification(null);
         setCreatedChecklistId(null);
     };
 
@@ -205,18 +192,8 @@ const ChecklistsPage = () => {
         setErrors(newErrors);
 
         if (Object.keys(newErrors).length > 0) {
-            const missingFields = [];
-            if (newErrors.project_id) missingFields.push("Project Context");
-            if (newErrors.name) missingFields.push("Descriptive Title");
-            if (newErrors.type) missingFields.push("Domain Category");
-            if (newErrors.items) missingFields.push("Verification Points");
-            
-            const errorMsg = `Mandatory fields required: ${missingFields.join(", ")}`;
-            setFormNotification({ type: 'error', message: errorMsg });
-            toast.error(errorMsg, { id: 'validation' });
             return;
         }
-        setFormNotification(null);
 
         if (isSubmitting) return;
         setIsSubmitting(true);
@@ -332,7 +309,6 @@ const ChecklistsPage = () => {
                 errorMsg = err.message;
             }
             toast.error(errorMsg);
-            setFormNotification({ type: 'error', message: errorMsg });
         } finally {
             setIsSubmitting(false);
         }
@@ -344,17 +320,22 @@ const ChecklistsPage = () => {
         setEditChecklistDescription(cl.description || "");
         setEditChecklistProjectId(cl.project_id?.toString() || projectId.toString());
         setEditChecklistIsActive(cl.is_active !== undefined ? cl.is_active : true);
+        setErrors({});
         setIsEditChecklistModalOpen(true);
     };
 
     const handleUpdateChecklist = async (e: React.FormEvent) => {
         e.preventDefault();
-        setFormNotification(null);
         if (!selectedChecklist) return;
+        const editErrors: Record<string, string> = {};
+        if (!editChecklistProjectId || !editChecklistProjectId.toString().trim()) {
+            editErrors.edit_project_id = "Project Context is required";
+        }
         if (!editChecklistName.trim()) {
-            const errorMsg = `Mandatory fields required: Descriptive Title`;
-            setFormNotification({ type: 'error', message: errorMsg });
-            toast.error(errorMsg, { id: 'validation' });
+            editErrors.edit_name = "Descriptive Title is required";
+        }
+        if (Object.keys(editErrors).length > 0) {
+            setErrors(prev => ({ ...prev, ...editErrors }));
             return;
         }
 
@@ -392,7 +373,7 @@ const ChecklistsPage = () => {
             await fetchData();
             setIsEditChecklistModalOpen(false);
             setSelectedChecklist(null);
-            setFormNotification(null);
+            setErrors({});
         } catch (err) {
             toast.error("Failed to update checklist");
         } finally {
@@ -740,7 +721,7 @@ const ChecklistsPage = () => {
     const addTempItem = () => {
         if (!tempItemText.trim()) return;
         if (tempItemText.trim().length > 255) {
-            toast.error("Checklist item text cannot exceed 255 characters");
+            setErrors(prev => ({ ...prev, items: "Checklist item text cannot exceed 255 characters" }));
             return;
         }
         setNewChecklistItems(prev => [...prev, tempItemText.trim()]);
@@ -750,9 +731,6 @@ const ChecklistsPage = () => {
             delete copy.items;
             return copy;
         });
-        if (typeof formNotification?.message === "string" && formNotification.message.includes("Verification Point")) {
-            setFormNotification(null);
-        }
     };
 
     const labelClasses = "block text-[10px] font-bold text-slate-700 uppercase tracking-widest mb-1.5 ml-1 font-inter";
@@ -1109,22 +1087,6 @@ const ChecklistsPage = () => {
                 }
             >
                 <div className="p-6 space-y-8 font-inter">
-                    {/* Inline Notification Banner */}
-                    {formNotification && (
-                        <div className={`p-4 rounded-xl border ${formNotification.type === 'error' ? 'bg-rose-50 border-rose-100 text-rose-700' : 'bg-emerald-50 border-emerald-100 text-emerald-700'} flex items-start gap-3 font-inter`}>
-                            <div className="mt-0.5">
-                                {formNotification.type === 'error' ? (
-                                    <AlertTriangle className="w-5 h-5" />
-                                ) : (
-                                    <CheckCircle2 className="w-5 h-5" />
-                                )}
-                            </div>
-                            <div>
-                                <h4 className="text-sm font-bold">{formNotification.type === 'error' ? 'Validation Error' : 'Success'}</h4>
-                                <p className="text-xs mt-1">{formNotification.message}</p>
-                            </div>
-                        </div>
-                    )}
                     <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm font-inter">
                         <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-50 pb-3 flex items-center gap-2 font-inter">
                             <Activity className="w-4 h-4 text-primary" />
@@ -1138,7 +1100,7 @@ const ChecklistsPage = () => {
                                     value={newChecklistProjectId?.toString() || ""}
                                     onChange={(val) => {
                                         setNewChecklistProjectId(val);
-                                        if (errors.project_id) {
+                                        if (val && String(val).trim() && errors.project_id) {
                                             setErrors(prev => { const next = { ...prev }; delete next.project_id; return next; });
                                         }
                                     }}
@@ -1158,13 +1120,14 @@ const ChecklistsPage = () => {
                                     type="text"
                                     value={newChecklistName}
                                     onChange={(e) => {
-                                        setNewChecklistName(e.target.value);
-                                        if (errors.name) {
+                                        const val = e.target.value;
+                                        setNewChecklistName(val);
+                                        if (val.trim().length > 0 && errors.name) {
                                             setErrors(prev => { const next = { ...prev }; delete next.name; return next; });
                                         }
                                     }}
                                     placeholder="Enter descriptive title..."
-                                    className={inputClasses}
+                                    className={`${inputClasses} ${errors.name ? '!border-rose-500 ring-2 ring-rose-500/20' : ''}`}
                                 />
                                 {errors.name && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.name}</p>}
                             </div>
@@ -1174,7 +1137,7 @@ const ChecklistsPage = () => {
                                     value={newChecklistType}
                                     onChange={(val) => {
                                         setNewChecklistType(val);
-                                        if (errors.type) {
+                                        if (val && val !== "Select Category" && errors.type) {
                                             setErrors(prev => { const next = { ...prev }; delete next.type; return next; });
                                         }
                                     }}
@@ -1191,24 +1154,13 @@ const ChecklistsPage = () => {
                         </div>
                     </div>
 
-                    <div className={`bg-white p-6 rounded-2xl border ${errors.items ? 'border-rose-200 ring-2 ring-rose-500/10' : 'border-slate-100'} shadow-sm font-inter transition-all`}>
+                    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm font-inter transition-all">
                         <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-50 pb-3 flex items-center justify-between font-inter">
                             <span className="flex items-center gap-2">
                                 <CheckCircle2 className="w-4 h-4 text-primary" />
                                 Verification Points Matrix <span className="text-rose-500 font-bold">*</span>
                             </span>
-                            {errors.items && (
-                                <span className="text-rose-500 text-[10px] font-bold normal-case">
-                                    {errors.items}
-                                </span>
-                            )}
                         </h3>
-                        {errors.items && (
-                            <div className="mb-4 p-3 bg-rose-50 border border-rose-100 rounded-xl flex items-center gap-2 text-rose-600 text-xs font-semibold">
-                                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
-                                <span>At least one verification point is required before saving.</span>
-                            </div>
-                        )}
                         <div className="flex flex-col gap-1.5 mb-6 font-inter">
                             <div className="flex gap-3">
                                 <input
@@ -1217,7 +1169,7 @@ const ChecklistsPage = () => {
                                     maxLength={255}
                                     onChange={(e) => setTempItemText(e.target.value)}
                                     placeholder="Enter verification point..."
-                                    className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 transition-all font-inter"
+                                    className={`flex-1 px-4 py-2.5 bg-slate-50 border ${errors.items ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200'} rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 transition-all font-inter`}
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             e.preventDefault();
@@ -1239,6 +1191,11 @@ const ChecklistsPage = () => {
                                     {tempItemText.length}/255
                                 </span>
                             </div>
+                            {errors.items && (
+                                <p className="text-[10px] text-rose-500 font-bold ml-1 font-inter">
+                                    {errors.items}
+                                </p>
+                            )}
                         </div>
 
                         <div className="space-y-3 max-h-60 overflow-y-auto pr-2 custom-scrollbar font-inter">
@@ -1259,15 +1216,10 @@ const ChecklistsPage = () => {
                                 </div>
                             ))}
                             {newChecklistItems.length === 0 && (
-                                <div className={`py-12 text-center border-2 border-dashed ${errors.items ? 'border-rose-300 bg-rose-50/20' : 'border-slate-100'} rounded-2xl font-inter transition-all`}>
-                                    <p className={`text-[10px] font-bold uppercase tracking-widest ${errors.items ? 'text-rose-600 font-black' : 'text-slate-400'} font-inter`}>
-                                        {errors.items ? "At least one verification point is required" : "No verification points added."}
+                                <div className="py-12 text-center border-2 border-dashed border-slate-100 rounded-2xl font-inter transition-all">
+                                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-inter">
+                                        No verification points added.
                                     </p>
-                                    {errors.items && (
-                                        <p className="text-[11px] text-rose-500 mt-1 font-medium font-inter">
-                                            Type an item above and click "ADD ITEM" to include it in the checklist.
-                                        </p>
-                                    )}
                                 </div>
                             )}
                         </div>
@@ -1302,22 +1254,6 @@ const ChecklistsPage = () => {
                 }
             >
                 <div className="p-6 space-y-8 font-inter">
-                    {/* Inline Notification Banner */}
-                    {formNotification && (
-                        <div className={`p-4 rounded-xl border ${formNotification.type === 'error' ? 'bg-rose-50 border-rose-100 text-rose-700' : 'bg-emerald-50 border-emerald-100 text-emerald-700'} flex items-start gap-3 font-inter`}>
-                            <div className="mt-0.5">
-                                {formNotification.type === 'error' ? (
-                                    <AlertTriangle className="w-5 h-5" />
-                                ) : (
-                                    <CheckCircle2 className="w-5 h-5" />
-                                )}
-                            </div>
-                            <div>
-                                <h4 className="text-sm font-bold">{formNotification.type === 'error' ? 'Validation Error' : 'Success'}</h4>
-                                <p className="text-xs mt-1">{formNotification.message}</p>
-                            </div>
-                        </div>
-                    )}
                     <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm font-inter">
                         <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-50 pb-3 flex items-center gap-2 font-inter">
                             <Edit3 className="w-4 h-4 text-primary" />
@@ -1329,23 +1265,37 @@ const ChecklistsPage = () => {
                                     label="Project Context"
                                     required
                                     value={editChecklistProjectId?.toString() || ""}
-                                    onChange={(val) => setEditChecklistProjectId(val)}
+                                    onChange={(val) => {
+                                        setEditChecklistProjectId(val);
+                                        if (val && String(val).trim() && errors.edit_project_id) {
+                                            setErrors(prev => { const next = { ...prev }; delete next.edit_project_id; return next; });
+                                        }
+                                    }}
                                     options={projects.map(p => ({
                                         id: (p.id || p.project_id).toString(),
                                         label: p.name || p.project_name || `Project #${p.id || p.project_id}`
                                     }))}
                                     placeholder="Select Project"
+                                    error={!!errors.edit_project_id}
                                 />
+                                {errors.edit_project_id && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.edit_project_id}</p>}
                             </div>
                             <div className="font-inter md:col-span-2">
                                 <label className={labelClasses}>Descriptive Title <span className="text-rose-500">*</span></label>
                                 <input
                                     type="text"
                                     value={editChecklistName}
-                                    onChange={(e) => setEditChecklistName(e.target.value)}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setEditChecklistName(val);
+                                        if (val.trim().length > 0 && errors.edit_name) {
+                                            setErrors(prev => { const next = { ...prev }; delete next.edit_name; return next; });
+                                        }
+                                    }}
                                     placeholder="Enter descriptive title..."
-                                    className={inputClasses}
+                                    className={`${inputClasses} ${errors.edit_name ? '!border-rose-500 ring-2 ring-rose-500/20' : ''}`}
                                 />
+                                {errors.edit_name && <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1 font-inter">{errors.edit_name}</p>}
                             </div>
                             <div className="font-inter md:col-span-2">
                                 <label className={labelClasses}>Description</label>

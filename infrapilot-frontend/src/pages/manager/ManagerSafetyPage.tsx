@@ -44,7 +44,7 @@ const ManagerSafetyPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Compliance" | "HighRisk" | "Critical" | "Month">("All");
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(20);
+  const [itemsPerPage] = useState(10);
   const [breakdownPage, setBreakdownPage] = useState(0);
   const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
   const [filterViolationType, setFilterViolationType] = useState("");
@@ -274,6 +274,11 @@ const ManagerSafetyPage = () => {
     const start = (currentPage - 1) * itemsPerPage;
     return filteredList.slice(start, start + itemsPerPage);
   }, [filteredList, currentPage, itemsPerPage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setBreakdownPage(0);
+  }, [searchTerm, filterProjectId, filterViolationType, filterChecklistStatus, activeStatFilter, sortOrder]);
 
   // ── HANDLERS ──────────────────────────────────────────────────
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
