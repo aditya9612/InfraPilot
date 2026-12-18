@@ -1488,7 +1488,7 @@ const ChecklistsPage = () => {
                                 <p className="text-lg font-bold tracking-tight font-inter">{selectedChecklist?.name}</p>
                             </div>
                             <span className="text-[10px] font-bold bg-white/15 px-3 py-1 rounded-lg uppercase tracking-wider">
-                                Project #{projectId} · Checklist #{selectedChecklist?.id}
+                                {getProjectName(selectedChecklist?.project_id || projectId)}{selectedChecklist?.name ? ` · ${selectedChecklist.name}` : ""}
                             </span>
                         </div>
                     </div>

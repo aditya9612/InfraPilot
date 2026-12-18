@@ -23,6 +23,8 @@ import {
   RotateCcw,
   Users,
   Lock,
+  Image as ImageIcon,
+  ExternalLink,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -62,6 +64,13 @@ const DSRApprovalPage = () => {
   const [actionModal, setActionModal] = useState<{ type: ApprovalActionType; dsr: DsrItem } | null>(null);
   const [actionRemarks, setActionRemarks] = useState("");
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+
+  // Site Media Preview Modal state
+  const [mediaPreview, setMediaPreview] = useState<{
+    reportDate: string;
+    projectName: string;
+    photos: { url: string; caption?: string }[];
+  } | null>(null);
 
   const loadDsrs = useCallback(async (projList: any[], projId: string) => {
     setLoading(true);
@@ -284,7 +293,6 @@ const DSRApprovalPage = () => {
         const projName = getProjectName(d.project_id).toLowerCase();
         const matches =
           (d.work_done || "").toLowerCase().includes(q) ||
-          (d.business_id || "").toLowerCase().includes(q) ||
           (d.site_location || "").toLowerCase().includes(q) ||
           (d.created_by_name || "").toLowerCase().includes(q) ||
           (d.contractor_name || "").toLowerCase().includes(q) ||
@@ -380,7 +388,7 @@ const DSRApprovalPage = () => {
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search by work summary, DPR ID, site, engineer..."
+                  placeholder="Search by work summary, project, site, engineer..."
                   className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:border-primary transition-all"
                 />
               </div>
@@ -457,15 +465,18 @@ const DSRApprovalPage = () => {
                   </p>
                 </div>
               ) : (
-                <table className="w-full text-left font-inter min-w-[1100px]">
+                <table className="w-full text-left font-inter min-w-[1320px]">
                   <thead>
                     <tr className="bg-slate-100/90 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
-                      <th className="px-6 py-4 whitespace-nowrap">Report Details</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Report Date</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Project Name</th>
                       <th className="px-6 py-4 whitespace-nowrap">Work Summary</th>
                       <th className="px-6 py-4 whitespace-nowrap">Location</th>
                       <th className="px-6 py-4 whitespace-nowrap">Personnel</th>
                       <th className="px-6 py-4 whitespace-nowrap">Status</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Checked / Approved</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Checked</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Approved</th>
+                      <th className="px-6 py-4 whitespace-nowrap">Site Media</th>
                       <th className="px-6 py-4 text-right whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
@@ -478,19 +489,30 @@ const DSRApprovalPage = () => {
                         const isChecked = statusLower === "checked";
                         const isApproved = statusLower === "approved" || statusLower === "verified";
                         const projName = getProjectName(dsr.project_id);
+                        const rawPhotos: any[] = Array.isArray((dsr as any).photos) ? (dsr as any).photos : [];
+                        const resolvedMedia: { url: string; caption?: string }[] = rawPhotos
+                          .map((p) => {
+                            const rawUrl = typeof p === "string" ? p : (p?.file_url || p?.url || p?.photo_url || "");
+                            const resolved = sitePhotoService.resolveUrl(rawUrl);
+                            return resolved ? { url: resolved, caption: typeof p === "object" ? p?.caption : undefined } : null;
+                          })
+                          .filter(Boolean) as { url: string; caption?: string }[];
+                        if (dsr.dsr_image) {
+                          const mainUrl = sitePhotoService.resolveUrl(dsr.dsr_image);
+                          if (mainUrl && !resolvedMedia.some((m) => m.url === mainUrl)) {
+                            resolvedMedia.unshift({ url: mainUrl, caption: "DSR Site Photo" });
+                          }
+                        }
 
                         return (
                           <tr key={dsr.id} className="hover:bg-slate-50/60 transition-colors group">
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <span className="text-sm font-bold text-slate-800">{dsr.report_date}</span>
+                            </td>
                             <td className="px-6 py-4">
-                              <div className="flex flex-col">
-                                <span className="text-sm font-bold text-slate-800">{dsr.report_date}</span>
-                                <span className="text-[11px] font-bold text-primary mt-0.5">
-                                  {dsr.business_id || `DSR #${dsr.id}`}
-                                </span>
-                                <span className="text-[10px] font-semibold text-slate-400 truncate max-w-[160px]">
-                                  {projName}
-                                </span>
-                              </div>
+                              <span className="text-xs font-bold text-slate-700 truncate block max-w-[180px]" title={projName}>
+                                {projName}
+                              </span>
                             </td>
                             <td className="px-6 py-4">
                               <p
@@ -541,30 +563,61 @@ const DSRApprovalPage = () => {
                                 )}
                               </div>
                             </td>
-                            <td className="px-6 py-4">
-                              <div className="flex flex-col items-start gap-1">
-                                {dsr.checked_by_name ? (
-                                  <span
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-100 whitespace-nowrap"
-                                    title={dsr.checked_remarks || undefined}
-                                  >
-                                    <ShieldCheck className="w-3 h-3 shrink-0" />
-                                    Checked: {dsr.checked_by_name}
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {dsr.checked_by_name ? (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-100 whitespace-nowrap"
+                                  title={dsr.checked_remarks || undefined}
+                                >
+                                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                                  {dsr.checked_by_name}
+                                </span>
+                              ) : (
+                                <span className="text-xs font-medium text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {dsr.approved_by_name ? (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-100 whitespace-nowrap"
+                                  title={dsr.approved_remarks || undefined}
+                                >
+                                  <CheckCircle className="w-3 h-3 shrink-0" />
+                                  {dsr.approved_by_name}
+                                </span>
+                              ) : (
+                                <span className="text-xs font-medium text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {resolvedMedia.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMediaPreview({
+                                      reportDate: dsr.report_date,
+                                      projectName: projName,
+                                      photos: resolvedMedia,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-2 px-2 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-all group/media"
+                                  title={`View ${resolvedMedia.length} Site Media Photo${resolvedMedia.length > 1 ? "s" : ""}`}
+                                >
+                                  <img
+                                    src={resolvedMedia[0].url}
+                                    alt="Site Media"
+                                    className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0 bg-white"
+                                  />
+                                  <span className="text-[11px] font-bold text-slate-700 group-hover/media:text-primary">
+                                    {resolvedMedia.length} {resolvedMedia.length === 1 ? "Photo" : "Photos"}
                                   </span>
-                                ) : null}
-                                {dsr.approved_by_name ? (
-                                  <span
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-100 whitespace-nowrap"
-                                    title={dsr.approved_remarks || undefined}
-                                  >
-                                    <CheckCircle className="w-3 h-3 shrink-0" />
-                                    Approved: {dsr.approved_by_name}
-                                  </span>
-                                ) : null}
-                                {!dsr.checked_by_name && !dsr.approved_by_name && (
-                                  <span className="text-xs font-medium text-slate-400">—</span>
-                                )}
-                              </div>
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                                  <ImageIcon className="w-3.5 h-3.5 text-slate-300" />
+                                  None
+                                </span>
+                              )}
                             </td>
                             <td className="px-6 py-4 text-right">
                               <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -600,7 +653,7 @@ const DSRApprovalPage = () => {
                                   </button>
                                 )}
 
-                                {isAdmin && (isSubmitted || isChecked) && (
+                                {(isSubmitted || isChecked) && (
                                   <>
                                     <button
                                       type="button"
@@ -638,7 +691,7 @@ const DSRApprovalPage = () => {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={7} className="px-6 py-16 text-center">
+                        <td colSpan={10} className="px-6 py-16 text-center">
                           <Calendar className="w-10 h-10 text-slate-200 mx-auto mb-2" />
                           <h3 className="text-slate-700 font-bold text-sm">No Daily Site Reports Match</h3>
                           <p className="text-slate-400 text-xs mt-1">
@@ -678,12 +731,12 @@ const DSRApprovalPage = () => {
         onCheckDsr={async (id, remarks) => {
           await executeAction("check", id, remarks);
         }}
-        onApproveDsr={isAdmin ? async (id, remarks) => {
+        onApproveDsr={async (id, remarks) => {
           await executeAction("approve", id, remarks);
-        } : undefined}
-        onRejectDsr={isAdmin ? async (id, remarks) => {
+        }}
+        onRejectDsr={async (id, remarks) => {
           await executeAction("reject", id, remarks);
-        } : undefined}
+        }}
         onDownloadPdf={handleDownloadPdf}
         onPhotoClick={(photo) => {
           const url = sitePhotoService.resolveUrl(photo.url);
@@ -741,7 +794,7 @@ const DSRApprovalPage = () => {
         <div className="p-6 space-y-4">
           <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs">
             <p className="font-bold text-slate-800">
-              {actionModal?.dsr.business_id || `DSR #${actionModal?.dsr.id}`} — {actionModal?.dsr.report_date}
+              {actionModal ? getProjectName(actionModal.dsr.project_id) : "Project"} — {actionModal?.dsr.report_date}
             </p>
             <p className="text-slate-500 mt-1 line-clamp-2">{actionModal?.dsr.work_done}</p>
           </div>
@@ -761,6 +814,62 @@ const DSRApprovalPage = () => {
               className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-primary resize-none"
             />
           </div>
+        </div>
+      </Modal>
+      {/* Site Media Preview Modal */}
+      <Modal
+        isOpen={mediaPreview !== null}
+        onClose={() => setMediaPreview(null)}
+        title={`Site Media — ${mediaPreview?.projectName || "Project"} (${mediaPreview?.reportDate || ""})`}
+        maxWidth="max-w-2xl"
+        footer={
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setMediaPreview(null)}
+              className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all"
+            >
+              Close
+            </button>
+          </div>
+        }
+      >
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[65vh] overflow-y-auto">
+          {mediaPreview?.photos.map((photo, idx) => (
+            <div
+              key={`${photo.url}-${idx}`}
+              className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col"
+            >
+              <a
+                href={photo.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block relative group/img bg-slate-100"
+              >
+                <img
+                  src={photo.url}
+                  alt={photo.caption || `Site photo ${idx + 1}`}
+                  className="w-full h-48 object-cover"
+                />
+                <span className="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-900/70 text-white opacity-0 group-hover/img:opacity-100 transition-opacity">
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </span>
+              </a>
+              <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700 truncate">
+                  {photo.caption || `Site Photo ${idx + 1}`}
+                </span>
+                <a
+                  href={photo.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary font-bold hover:underline shrink-0"
+                >
+                  Open
+                </a>
+              </div>
+            </div>
+          ))}
         </div>
       </Modal>
     </>

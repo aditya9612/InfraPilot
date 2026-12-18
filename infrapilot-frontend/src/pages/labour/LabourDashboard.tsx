@@ -151,19 +151,40 @@ const LabourDashboard: React.FC = () => {
                 const [dashData, tasksResponse, todayStatus, attendanceList, paymentData] = await Promise.all([
                     dashboardService.getLabourDashboard(selectedPid).catch(() => null),
                     selectedPid ? projectService.getTasks(selectedPid).catch(() => null) : null,
-                    attendanceService.getTodayStatus().catch(() => null),
+                    attendanceService.getTodayStatus(selectedPid).catch(() => null),
                     attendanceService.getListAttendance(selectedPid ? { project_id: selectedPid, page: 1, page_size: 100 } : { page: 1, page_size: 100 }).catch(() => null),
                     dashboardService.getLabourPayments(selectedPid ? { project_id: selectedPid } : undefined).catch(() => null),
                 ]);
 
-                // ── Today status ──
+                // ── Reconcile today check-in status from /attendance/today, /dashboard/labour, and /attendance/list ──
+                const todayStr = new Date().toISOString().split('T')[0];
+                const rawAttList = Array.isArray(attendanceList)
+                    ? attendanceList
+                    : (attendanceList?.data || (attendanceList as any)?.items || []);
+                const currentUserId = Number((user as any)?.user_id || user?.id || 0);
+                const currentLabourId = Number((user as any)?.labour_id || 0);
+                const todayListRec = rawAttList.find((r: any) => {
+                    const recDate = String(r.attendance_date || r.in_time || r.check_in_time || '').split('T')[0].split(' ')[0];
+                    if (recDate !== todayStr) return false;
+                    const rUserId = Number(r.user_id || 0);
+                    const rLabId = Number(r.labour_id || 0);
+                    const matchesUser = (currentUserId > 0 && rUserId === currentUserId) || (currentLabourId > 0 && rLabId === currentLabourId);
+                    return (matchesUser || (!currentUserId && !currentLabourId)) && !!(r.in_time || r.check_in_time);
+                });
+
+                const statusHasIn = !!(todayStatus && (todayStatus.checked_in || todayStatus.attendance?.in_time || todayStatus.attendance?.check_in_time));
+                const statusHasOut = !!(todayStatus && (todayStatus.checked_out || todayStatus.attendance?.out_time || todayStatus.attendance?.check_out_time));
+                const listHasIn = !!(todayListRec && (todayListRec.in_time || todayListRec.check_in_time));
+                const listHasOut = !!(todayListRec && (todayListRec.out_time || todayListRec.check_out_time));
+
                 if (todayStatus) {
-                    const hasIn = !!(todayStatus.checked_in || todayStatus.attendance?.in_time || todayStatus.attendance?.check_in_time);
-                    const hasOut = !!(todayStatus.checked_out || todayStatus.attendance?.out_time || todayStatus.attendance?.check_out_time);
-                    setIsCheckedIn(hasIn && !hasOut);
-                    setIsCheckedOut(hasOut);
+                    setIsCheckedIn(statusHasIn && !statusHasOut);
+                    setIsCheckedOut(statusHasOut);
                     setHoursToday(todayStatus.running_hours || todayStatus.attendance?.working_hours || todayStatus.attendance?.work_hours || 0);
                     setOvertimeHours(todayStatus.attendance?.overtime_hours || 0);
+                } else if (listHasIn) {
+                    setIsCheckedIn(!listHasOut);
+                    setIsCheckedOut(listHasOut);
                 }
 
                 let hasAttSummary = false;
@@ -205,10 +226,11 @@ const LabourDashboard: React.FC = () => {
                     setLabourCategory(d.labour_category ?? prof.labour_type ?? lbr.category ?? lbr.labour_type ?? '');
 
                     if (prof.check_in_status !== undefined || prof.is_checked_in !== undefined) {
-                        const isProfCheckedIn = prof.check_in_status === 'CHECKED IN' || prof.is_checked_in === true;
-                        if (!todayStatus) {
-                            setIsCheckedIn(isProfCheckedIn);
-                        }
+                        const isProfCheckedIn = String(prof.check_in_status || '').toUpperCase() === 'CHECKED IN' || prof.is_checked_in === true;
+                        const resolvedCheckedIn = (statusHasIn && !statusHasOut) || (listHasIn && !listHasOut) || (isProfCheckedIn && !statusHasOut && !listHasOut);
+                        setIsCheckedIn(resolvedCheckedIn);
+                    } else if (listHasIn && !listHasOut && !(statusHasIn && !statusHasOut)) {
+                        setIsCheckedIn(true);
                     }
 
                     // Hours today & overtime from overview if present

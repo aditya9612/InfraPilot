@@ -519,7 +519,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
               </p>
             </div>
           </div>
-          {projectInfo && renderKeyValueCards(projectInfo, ["site_engineer_name", "site_engineer", "project_manager_name", "project_manager", "contractor_name", "working_hours", "shift", "weather", "report_date", "location", "site_location"])}
+          {projectInfo && renderKeyValueCards(projectInfo, ["project_pk", "project_id", "id", "pk", "site_engineer_name", "site_engineer", "project_manager_name", "project_manager", "contractor_name", "working_hours", "shift", "weather", "report_date", "location", "site_location"])}
         </SectionCard>
       )}
 

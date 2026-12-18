@@ -61,21 +61,31 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
     const [formData, setFormData] = useState<any>({});
     const [isSaving, setIsSaving] = useState(false);
     const [projects, setProjects] = useState<any[]>(propProjects || []);
-    const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success', message?: string, fields?: string[] } | null>(null);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
-    const clearValidationField = (fieldLabel: string, isValid: boolean) => {
-        if (!isValid || !formNotification) return;
-        setFormNotification(prev => {
-            if (!prev) return null;
-            const remainingFields = (prev.fields || []).filter(f => f !== fieldLabel);
-            if (prev.fields && remainingFields.length > 0) {
-                return { ...prev, fields: remainingFields };
-            }
-            if (!prev.fields && fieldLabel === "Equipment Code" && prev.message) {
-                return null;
-            }
-            return remainingFields.length > 0 ? { ...prev, fields: remainingFields } : null;
+    const clearValidationField = (fieldKey: string, isValid: boolean) => {
+        if (!isValid) return;
+        setFieldErrors(prev => {
+            if (!prev[fieldKey]) return prev;
+            const next = { ...prev };
+            delete next[fieldKey];
+            return next;
         });
+        if (fieldKey === "equipment_code") setSubmitError(null);
+    };
+
+    const getDefaultFormData = () => ({
+        project_id: selectedProjectId || undefined,
+        cost_unit: 'PER_MONTH',
+        unit: 'PER_MONTH',
+    });
+
+    const handleClose = () => {
+        setFormData(getDefaultFormData());
+        setFieldErrors({});
+        setSubmitError(null);
+        onClose();
     };
 
     useEffect(() => {
@@ -101,7 +111,8 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                     unit: 'PER_MONTH',
                   };
             setFormData(defaultData);
-            setFormNotification(null);
+            setFieldErrors({});
+            setSubmitError(null);
 
             if (!propProjects || propProjects.length === 0) {
                 const fetchProjects = async () => {
@@ -115,6 +126,10 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                 };
                 fetchProjects();
             }
+        } else {
+            setFormData({});
+            setFieldErrors({});
+            setSubmitError(null);
         }
     }, [isOpen, initialData, selectedProjectId, propProjects]);
 
@@ -122,40 +137,44 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
         e.preventDefault();
         if (isViewOnly) return;
 
-        const missingFields: string[] = [];
-        if (!formData.equipment_name?.trim()) missingFields.push("Equipment Name");
-        if (!formData.equipment_code?.trim()) missingFields.push("Equipment Code");
-        if (!formData.operator_name?.trim()) missingFields.push("Operator Name");
-        if (!formData.condition) missingFields.push("Condition");
-        if (formData.rental_cost === undefined || formData.rental_cost === null || formData.rental_cost === '') missingFields.push("Rental Cost");
-        if (!formData.maintenance_date) missingFields.push("Maintenance Date");
-
-        if (missingFields.length > 0) {
-            setFormNotification({ type: 'error', fields: missingFields });
-            return;
-        }
-
+        const nextErrors: Record<string, string> = {};
+        if (!formData.equipment_name?.trim()) nextErrors.equipment_name = "Equipment Name is required";
         const eqCode = (formData.equipment_code || '').trim();
-        if (eqCode && !/^[A-Za-z0-9_-]+$/.test(eqCode)) {
-            setFormNotification({
-                type: 'error',
-                message: "Invalid Equipment Code. Please enter a valid format"
-            });
+        if (!eqCode) {
+            nextErrors.equipment_code = "Equipment Code is required";
+        } else if (!/^[A-Za-z0-9_-]+$/.test(eqCode)) {
+            nextErrors.equipment_code = "Invalid Equipment Code. Use letters, numbers, underscores, or hyphens.";
+        }
+        if (!formData.operator_name?.trim()) nextErrors.operator_name = "Operator Name is required";
+        if (!formData.condition) nextErrors.condition = "Condition is required";
+        if (formData.rental_cost === undefined || formData.rental_cost === null || formData.rental_cost === '' || Number(formData.rental_cost) < 0) {
+            nextErrors.rental_cost = "Rental Cost is required";
+        }
+        if (!formData.maintenance_date) nextErrors.maintenance_date = "Maintenance Date is required";
+
+        if (Object.keys(nextErrors).length > 0) {
+            setFieldErrors(nextErrors);
             return;
         }
 
         setIsSaving(true);
-        setFormNotification(null);
+        setFieldErrors({});
+        setSubmitError(null);
         try {
             const selectedUnit = normalizeEquipmentCostUnit(formData.cost_unit || formData.unit);
-        await onSave({
-            ...formData,
-            cost_unit: selectedUnit,
-            unit: selectedUnit,
-        });
-            onClose();
+            await onSave({
+                ...formData,
+                cost_unit: selectedUnit,
+                unit: selectedUnit,
+            });
+            handleClose();
         } catch (error: any) {
-            setFormNotification({ type: 'error', message: getEquipmentSaveErrorMessage(error) });
+            const msg = getEquipmentSaveErrorMessage(error);
+            if (msg.toLowerCase().includes("equipment code")) {
+                setFieldErrors(prev => ({ ...prev, equipment_code: msg }));
+            } else {
+                setSubmitError(msg);
+            }
         } finally {
             setIsSaving(false);
         }
@@ -165,7 +184,7 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
         <div className="flex justify-end gap-3 mt-2">
             <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 disabled={isSaving}
                 className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all disabled:opacity-50"
             >
@@ -188,21 +207,11 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
     const inputClasses = `w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${isViewOnly ? 'opacity-70 bg-slate-50 pointer-events-none' : 'focus:ring-primary/20 focus:border-primary'}`;
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title={isViewOnly ? "View Equipment" : formData.id ? "Edit Equipment" : "Add Equipment"} maxWidth="max-w-3xl" footer={modalFooter}>
+        <Modal isOpen={isOpen} onClose={handleClose} title={isViewOnly ? "View Equipment" : formData.id ? "Edit Equipment" : "Add Equipment"} maxWidth="max-w-3xl" footer={modalFooter}>
 
             <form id="equipment-form" onSubmit={handleSubmit} noValidate className="p-2 sm:p-4 font-inter space-y-6">
-                {/* Inline Validation Error Banner */}
-                {formNotification && formNotification.type === 'error' && (
-                    <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200 mb-4">
-                        <svg className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                        </svg>
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-red-600">Validation Error</p>
-                            <p className="text-xs text-red-500 mt-0.5">{formNotification.fields ? `Mandatory fields required: ${formNotification.fields.join(', ')}` : formNotification.message}</p>
-                        </div>
-                        <button type="button" onClick={() => setFormNotification(null)} className="text-red-300 hover:text-red-500 text-base leading-none">×</button>
-                    </div>
+                {submitError && (
+                    <p className="text-xs font-semibold text-rose-600 px-1">{submitError}</p>
                 )}
                 <div className="bg-blue-50/50 p-5 rounded-2xl border border-blue-200 shadow-sm">
                     <div className="flex items-center justify-between mb-4">
@@ -241,53 +250,69 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label className={labelClasses}>Equipment Name <span className="text-rose-500">*</span></label>
-                            <input type="text" required maxLength={100} placeholder="Enter equipment name (e.g. Excavator, Crane)" value={formData.equipment_name || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, equipment_name: val }); clearValidationField("Equipment Name", Boolean(val.trim())); }} className={`${inputClasses} ${formNotification?.fields?.includes("Equipment Name") ? "!border-rose-500 !bg-rose-50" : ""}`} />
-                            {formNotification?.fields?.includes("Equipment Name") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                            <input type="text" required maxLength={100} placeholder="Enter equipment name (e.g. Excavator, Crane)" value={formData.equipment_name || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, equipment_name: val }); clearValidationField("equipment_name", Boolean(val.trim())); }} className={`${inputClasses} ${fieldErrors.equipment_name ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
+                            {fieldErrors.equipment_name && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.equipment_name}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Equipment Code <span className="text-rose-500">*</span></label>
-                            <input type="text" required placeholder="e.g. EQ-0027" value={formData.equipment_code || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, equipment_code: val }); clearValidationField("Equipment Code", Boolean(val.trim()) && /^[A-Za-z0-9_-]+$/.test(val.trim())); }} className={`${inputClasses} ${formNotification?.fields?.includes("Equipment Code") ? "!border-rose-500 !bg-rose-50" : ""}`} />
-                            {formNotification?.fields?.includes("Equipment Code") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                            <input type="text" required placeholder="e.g. EQ-0027" value={formData.equipment_code || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, equipment_code: val }); clearValidationField("equipment_code", Boolean(val.trim()) && /^[A-Za-z0-9_-]+$/.test(val.trim())); }} className={`${inputClasses} ${fieldErrors.equipment_code ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
+                            {fieldErrors.equipment_code && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.equipment_code}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Operator Name <span className="text-rose-500">*</span></label>
-                            <input type="text" required placeholder="Enter operator name" value={formData.operator_name || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, operator_name: val }); clearValidationField("Operator Name", Boolean(val.trim())); }} className={`${inputClasses} ${formNotification?.fields?.includes("Operator Name") ? "!border-rose-500 !bg-rose-50" : ""}`} />
-                            {formNotification?.fields?.includes("Operator Name") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                            <input type="text" required placeholder="Enter operator name" value={formData.operator_name || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, operator_name: val }); clearValidationField("operator_name", Boolean(val.trim())); }} className={`${inputClasses} ${fieldErrors.operator_name ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
+                            {fieldErrors.operator_name && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.operator_name}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Condition <span className="text-rose-500">*</span></label>
-                            <select required value={formData.condition || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, condition: val }); clearValidationField("Condition", Boolean(val)); }} className={`${inputClasses} ${formNotification?.fields?.includes("Condition") ? "!border-rose-500 !bg-rose-50" : ""}`}>
-                                <option value="">Select condition</option>
-                                {Object.keys(conditionDisplay).map(k => <option key={k} value={k}>{conditionDisplay[k]}</option>)}
-                            </select>
-                            {formNotification?.fields?.includes("Condition") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                            <CustomSelect
+                                value={formData.condition || ''}
+                                onChange={(val) => {
+                                    const next = String(val ?? '');
+                                    setFormData({ ...formData, condition: next });
+                                    clearValidationField("condition", Boolean(next));
+                                }}
+                                options={[
+                                    { id: '', label: 'Select condition' },
+                                    ...Object.keys(conditionDisplay).map(k => ({ id: k, label: conditionDisplay[k] }))
+                                ]}
+                                placeholder="Select condition"
+                                disabled={isViewOnly}
+                                error={Boolean(fieldErrors.condition)}
+                                searchable={false}
+                                maxHeight="max-h-48"
+                            />
+                            {fieldErrors.condition && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.condition}</p>}
                         </div>
 
                         <div className="flex gap-2">
                             <div className="flex-1">
                                 <label className={labelClasses}>Rental Cost (₹) <span className="text-rose-500">*</span></label>
-                                <input type="number" min="0" required placeholder="0.00" value={formData.rental_cost ?? ''} onChange={(e) => { const raw = e.target.value; const val = raw === '' ? '' : Number(raw); setFormData({ ...formData, rental_cost: val }); clearValidationField("Rental Cost", raw !== '' && !isNaN(Number(raw)) && Number(raw) >= 0); }} className={`${inputClasses} ${formNotification?.fields?.includes("Rental Cost") ? "!border-rose-500 !bg-rose-50" : ""}`} />
-                                {formNotification?.fields?.includes("Rental Cost") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                                <input type="number" min="0" required placeholder="0.00" value={formData.rental_cost ?? ''} onChange={(e) => { const raw = e.target.value; const val = raw === '' ? '' : Number(raw); setFormData({ ...formData, rental_cost: val }); clearValidationField("rental_cost", raw !== '' && !isNaN(Number(raw)) && Number(raw) >= 0); }} className={`${inputClasses} ${fieldErrors.rental_cost ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
+                                {fieldErrors.rental_cost && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.rental_cost}</p>}
                             </div>
-                            <div className="w-[140px]">
+                            <div className="w-[150px]">
                                 <label className={labelClasses}>Unit</label>
-                                <select
+                                <CustomSelect
                                     value={normalizeEquipmentCostUnit(formData.cost_unit || formData.unit)}
-                                    onChange={(e) => setFormData({ ...formData, cost_unit: e.target.value, unit: e.target.value })}
-                                    className={inputClasses}
-                                >
-                                    <option value="PER_MONTH">Per Month</option>
-                                    <option value="PER_DAY">Per Day</option>
-                                    <option value="PER_WEEK">Per Week</option>
-                                    <option value="PER_HOUR">Per Hour</option>
-                                    <option value="LUMP_SUM">Lump Sum</option>
-                                </select>
+                                    onChange={(val) => setFormData({ ...formData, cost_unit: String(val), unit: String(val) })}
+                                    options={[
+                                        { id: 'PER_MONTH', label: 'Per Month' },
+                                        { id: 'PER_DAY', label: 'Per Day' },
+                                        { id: 'PER_WEEK', label: 'Per Week' },
+                                        { id: 'PER_HOUR', label: 'Per Hour' },
+                                        { id: 'LUMP_SUM', label: 'Lump Sum' },
+                                    ]}
+                                    disabled={isViewOnly}
+                                    searchable={false}
+                                    maxHeight="max-h-48"
+                                />
                             </div>
                         </div>
                         <div>
                             <label className={labelClasses}>Maintenance Date <span className="text-rose-500">*</span></label>
-                            <input type="date" required value={formData.maintenance_date || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, maintenance_date: val }); clearValidationField("Maintenance Date", Boolean(val)); }} className={`${inputClasses} ${formNotification?.fields?.includes("Maintenance Date") ? "!border-rose-500 !bg-rose-50" : ""}`} />
-                            {formNotification?.fields?.includes("Maintenance Date") && <p className="text-[10px] font-bold text-rose-500 mt-1 uppercase tracking-wider">REQUIRED</p>}
+                            <input type="date" required value={formData.maintenance_date || ''} onChange={(e) => { const val = e.target.value; setFormData({ ...formData, maintenance_date: val }); clearValidationField("maintenance_date", Boolean(val)); }} className={`${inputClasses} ${fieldErrors.maintenance_date ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
+                            {fieldErrors.maintenance_date && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.maintenance_date}</p>}
                         </div>
                     </div>
                 </div>

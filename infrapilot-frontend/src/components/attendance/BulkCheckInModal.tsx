@@ -31,32 +31,61 @@ const BulkCheckInModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initial
             // Filter out already checked in users from initial selection
             const validInitialSelection = initialSelectedUserIds.map(Number).filter(id => !alreadyCheckedInIds.map(Number).includes(id));
             setUserIds(validInitialSelection);
+            setRemarks('');
             if (initialProjectId) {
                 setProjectId(initialProjectId);
             }
+        } else {
+            setUserIds([]);
+            setRemarks('');
         }
     }, [isOpen, initialSelectedUserIds, initialProjectId, alreadyCheckedInIds]);
 
     useEffect(() => {
         if (isOpen && projectId) {
-            // Fetch labourers AND project members — merge both so all assigned users show up
-            const fetchLabours = labourService.getLabours(projectId, { limit: 100 }).then((res: any) => {
+            const targetPid = Number(projectId);
+            let localProjMap: Record<string, any> = {};
+            try {
+                const rawMap = localStorage.getItem("infrapilot_labour_projects");
+                if (rawMap) localProjMap = JSON.parse(rawMap);
+            } catch {}
+
+            const belongsToProject = (l: any): boolean => {
+                if (Array.isArray(l.projects) && l.projects.length > 0) {
+                    return l.projects.some((p: any) => Number(p.id || p.project_id) === targetPid);
+                }
+                if (l.project_id != null && Number(l.project_id) !== 0) {
+                    return Number(l.project_id) === targetPid;
+                }
+                const mapped = localProjMap[l.id] || localProjMap[`name_${(l.labour_name || "").toLowerCase().trim()}`];
+                if (mapped != null && Number(mapped) !== 0) {
+                    return Number(mapped) === targetPid;
+                }
+                return true;
+            };
+
+            // Fetch labourers AND project members — keep labour_id and user_id strictly separated
+            const fetchLabours = labourService.getLabours(targetPid, { limit: 100 }).then((res: any) => {
                 if (Array.isArray(res)) return res;
                 if (res && Array.isArray(res.items)) return res.items;
                 if (res && Array.isArray(res.data)) return res.data;
                 return [];
             }).catch(() => []);
 
-            const fetchMembers = projectService.getProjectMembers(projectId).then((res: any) => {
+            const fetchMembers = projectService.getProjectMembers(targetPid).then((res: any) => {
                 const list = Array.isArray(res) ? res : (res?.items || res?.data || res?.members || []);
-                // Normalize members to match labour shape
-                return list.map((m: any) => ({
-                    id: m.id || m.user_id,
-                    labour_id: m.id || m.user_id,
-                    labour_name: m.labour_name || m.name || m.full_name || m.username || `User #${m.id || m.user_id}`,
-                    skill_type: m.skill_type || m.role || m.designation || "Member",
-                    status: m.status || "Active",
-                }));
+                return list.map((m: any) => {
+                    const actualUserId = Number(m.user_id || m.user?.id || m.user?.user_id || m.id || 0);
+                    return {
+                        id: actualUserId,
+                        user_id: actualUserId,
+                        labour_name: m.labour_name || m.name || m.full_name || m.user?.full_name || m.user?.name || m.username || `User #${actualUserId}`,
+                        skill_type: m.skill_type || m.role || m.designation || "Member",
+                        status: m.status || "Active",
+                        is_active: m.is_active ?? m.user?.is_active,
+                        _isMemberOnly: true,
+                    };
+                });
             }).catch(() => []);
 
             Promise.all([fetchLabours, fetchMembers]).then(([labours, members]) => {
@@ -69,23 +98,66 @@ const BulkCheckInModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initial
                         if (l.user_id != null) inactiveUserIds.add(Number(l.user_id));
                     }
                 });
-
-                // Merge & de-duplicate by id, excluding inactive labours from bulk attendance
-                const seen = new Set<number>();
-                const merged: any[] = [];
-                [...labours, ...members].forEach(u => {
-                    if (isInactiveLabour(u)) return;
-                    const uid = Number(u.id || u.labour_id);
-                    const rawUserId = Number(u.user_id || 0);
-                    if (uid && inactiveLabourIds.has(uid)) return;
-                    if (rawUserId && inactiveUserIds.has(rawUserId)) return;
-                    if (uid && !seen.has(uid)) {
-                        seen.add(uid);
-                        merged.push(u);
+                members.forEach((m: any) => {
+                    if (isInactiveLabour(m) && m.user_id) {
+                        inactiveUserIds.add(Number(m.user_id));
                     }
                 });
+
+                // Build name/id lookups from members to enrich labour user_id when missing
+                const memberUserByName = new Map<string, number>();
+                members.forEach((m: any) => {
+                    const nm = (m.labour_name || "").toLowerCase().trim();
+                    if (nm && m.user_id > 0) memberUserByName.set(nm, Number(m.user_id));
+                });
+
+                const seenLabourIds = new Set<number>();
+                const seenUserIds = new Set<number>();
+                const merged: any[] = [];
+
+                labours.forEach((u: any) => {
+                    if (isInactiveLabour(u)) return;
+                    if (!belongsToProject(u)) return;
+                    const labId = Number(u.id || u.labour_id || 0);
+                    const matchedMemberUid = memberUserByName.get((u.labour_name || "").toLowerCase().trim()) || 0;
+                    const realUserId = Number(u.user_id || matchedMemberUid || 0);
+                    if (labId && inactiveLabourIds.has(labId)) return;
+                    if (realUserId && inactiveUserIds.has(realUserId)) return;
+                    if (labId && !seenLabourIds.has(labId)) {
+                        seenLabourIds.add(labId);
+                        if (realUserId > 0) seenUserIds.add(realUserId);
+                        merged.push({
+                            ...u,
+                            id: labId,
+                            labour_id: labId,
+                            _labourId: labId,
+                            _userId: realUserId,
+                        });
+                    }
+                });
+
+                members.forEach((m: any) => {
+                    if (isInactiveLabour(m)) return;
+                    const roleStr = String(m.skill_type || "").toLowerCase();
+                    if (roleStr && !roleStr.includes("labour") && !roleStr.includes("worker") && !roleStr.includes("mason") && !roleStr.includes("helper") && roleStr !== "member") {
+                        return;
+                    }
+                    const realUserId = Number(m.user_id || 0);
+                    if (!realUserId || inactiveUserIds.has(realUserId) || seenUserIds.has(realUserId)) return;
+                    // Avoid key collision with an existing labour.id
+                    if (!seenLabourIds.has(realUserId)) {
+                        seenUserIds.add(realUserId);
+                        merged.push({
+                            ...m,
+                            id: realUserId,
+                            _labourId: 0,
+                            _userId: realUserId,
+                        });
+                    }
+                });
+
                 setUsers(merged);
-                setUserIds(prev => prev.filter(id => merged.some(m => Number(m.id || m.labour_id) === Number(id))));
+                setUserIds(prev => prev.filter(id => merged.some(m => Number(m.id) === Number(id))));
             });
         } else {
             setUsers([]);
@@ -99,31 +171,44 @@ const BulkCheckInModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initial
             toast.error("Please select a project.");
             return;
         }
-        if (userIds.length === 0) {
+        const alreadySet = new Set(alreadyCheckedInIds.map(Number));
+        const selectedEntries = users.filter(u => {
+            const id = Number(u.id);
+            return !isInactiveLabour(u) && !alreadySet.has(id) && userIds.includes(id);
+        });
+        if (selectedEntries.length === 0) {
             toast.error("Please select at least one user.");
             return;
         }
+
+        const resolvedUserIds = Array.from(
+            new Set(selectedEntries.map(u => Number(u._userId || 0)).filter(id => id > 0))
+        );
+        const resolvedLabourIds = Array.from(
+            new Set(selectedEntries.map(u => Number(u._labourId || 0)).filter(id => id > 0))
+        );
 
         setIsSubmitting(true);
         try {
             const payload: any = {
                 project_id: projectId,
-                user_ids: userIds,
-                labour_ids: userIds
+                remarks: remarks || "check-in"
             };
-            if (remarks) {
-                payload.remarks = remarks;
-            } else {
-                payload.remarks = "check-in";
+            if (resolvedUserIds.length > 0) {
+                payload.user_ids = resolvedUserIds;
+            }
+            if (resolvedLabourIds.length > 0) {
+                payload.labour_ids = resolvedLabourIds;
             }
 
             await labourService.bulkCheckIn(payload);
             toast.success("Successfully Checked In!");
             onSuccess();
             onClose();
-        } catch (error) {
+        } catch (error: any) {
             console.error("Bulk Check-In error:", error);
-            toast.error("Failed to check in. Please try again.");
+            const detail = error?.response?.data?.detail || error?.response?.data?.message || error?.message;
+            toast.error(typeof detail === "string" ? detail : "Failed to check in. Please try again.");
         } finally {
             setIsSubmitting(false);
         }

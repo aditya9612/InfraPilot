@@ -288,13 +288,14 @@ const ApprovalsPage = () => {
     };
 
     const handleCreateApproval = async () => {
-        if (!createForm.entity_id.trim()) { toast.error("Entity ID is required"); return; }
+        const entityIdStr = String(createForm.entity_id ?? "").trim();
+        if (!entityIdStr) { toast.error("Entity ID is required"); return; }
         setIsCreating(true);
         try {
             await approvalService.createApproval({
                 entity_type: createForm.entity_type,
-                entity_id: Number(createForm.entity_id),
-                remarks: createForm.remarks || `Approval request for ${createForm.entity_type} #${createForm.entity_id}`,
+                entity_id: Number(entityIdStr),
+                remarks: createForm.remarks || `Approval request for ${createForm.entity_type} #${entityIdStr}`,
             });
             toast.success("Approval request created successfully!");
             setIsCreateModalOpen(false);
@@ -583,12 +584,12 @@ const ApprovalsPage = () => {
 
                             return (
                                 <CustomSelect
-                                    value={createForm.entity_id}
-                                    onChange={(val) => setCreateForm(p => ({ ...p, entity_id: val }))}
+                                    value={String(createForm.entity_id ?? "")}
+                                    onChange={(val) => setCreateForm(p => ({ ...p, entity_id: String(val ?? "") }))}
                                     options={[
                                         { id: "", label: entityPlaceholder },
                                         ...entityItems.map(item => ({
-                                            id: item.id,
+                                            id: String(item.id),
                                             label: item.label,
                                             searchKey: item.label
                                         }))

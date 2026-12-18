@@ -135,7 +135,7 @@ const AttendancePage: React.FC = () => {
         else setIsRefreshing(true);
         try {
             const [status, list] = await Promise.all([
-                attendanceService.getTodayStatus(),
+                attendanceService.getTodayStatus(activeProjectId),
                 attendanceService.getListAttendance(activeProjectId ? { project_id: activeProjectId, page_size: 100 } : { page_size: 100 })
             ]);
             const apiHost = (import.meta.env.VITE_API_URL || "").replace(/\/api\/v1\/?$/, "").replace(/\/$/, "");
@@ -152,40 +152,64 @@ const AttendancePage: React.FC = () => {
                     : r.check_out_image
             }));
 
-            // Also normalize statusData attendance images
-            if (status.attendance) {
-                status.attendance.check_in_image = status.attendance.check_in_image && !status.attendance.check_in_image.startsWith('data:') && !status.attendance.check_in_image.startsWith('http')
-                    ? `${apiHost}/${status.attendance.check_in_image}`
-                    : status.attendance.check_in_image;
-                status.attendance.check_out_image = status.attendance.check_out_image && !status.attendance.check_out_image.startsWith('data:') && !status.attendance.check_out_image.startsWith('http')
-                    ? `${apiHost}/${status.attendance.check_out_image}`
-                    : status.attendance.check_out_image;
+            let resolvedStatus = status;
+            const todayDateStr = getISTDateString();
 
-                const todayDate = extractDateString(status.attendance) || getISTDateString();
+            // Also normalize statusData attendance images
+            if (resolvedStatus.attendance) {
+                resolvedStatus.attendance.check_in_image = resolvedStatus.attendance.check_in_image && !resolvedStatus.attendance.check_in_image.startsWith('data:') && !resolvedStatus.attendance.check_in_image.startsWith('http')
+                    ? `${apiHost}/${resolvedStatus.attendance.check_in_image}`
+                    : resolvedStatus.attendance.check_in_image;
+                resolvedStatus.attendance.check_out_image = resolvedStatus.attendance.check_out_image && !resolvedStatus.attendance.check_out_image.startsWith('data:') && !resolvedStatus.attendance.check_out_image.startsWith('http')
+                    ? `${apiHost}/${resolvedStatus.attendance.check_out_image}`
+                    : resolvedStatus.attendance.check_out_image;
+
+                const todayDate = extractDateString(resolvedStatus.attendance) || todayDateStr;
 
                 // Ensure today's active record from status is present in normalizedList
                 const existingIndex = normalizedList.findIndex((r: any) =>
-                    (status.attendance?.id && r.id === status.attendance.id) ||
+                    (resolvedStatus.attendance?.id && r.id === resolvedStatus.attendance.id) ||
                     (extractDateString(r) === todayDate)
                 );
 
                 if (existingIndex >= 0) {
                     normalizedList[existingIndex] = {
                         ...normalizedList[existingIndex],
-                        ...status.attendance,
-                        full_name: normalizedList[existingIndex].full_name || status.attendance.full_name || user?.name || 'Labour',
+                        ...resolvedStatus.attendance,
+                        full_name: normalizedList[existingIndex].full_name || resolvedStatus.attendance.full_name || user?.name || 'Labour',
                         attendance_date: normalizedList[existingIndex].attendance_date || todayDate,
                     };
-                } else if (status.attendance.in_time || status.attendance.check_in_time || status.checked_in) {
+                } else if (resolvedStatus.attendance.in_time || resolvedStatus.attendance.check_in_time || resolvedStatus.checked_in) {
                     normalizedList.unshift({
-                        ...status.attendance,
-                        full_name: status.attendance.full_name || user?.name || 'Labour',
+                        ...resolvedStatus.attendance,
+                        full_name: resolvedStatus.attendance.full_name || user?.name || 'Labour',
                         attendance_date: todayDate,
                     });
                 }
+            } else if (!resolvedStatus.checked_in) {
+                // Reconcile if SE proxy check-in created today's attendance record visible in attendance/list
+                const currentUid = Number((user as any)?.user_id || user?.id || 0);
+                const currentLid = Number((user as any)?.labour_id || 0);
+                const todayRec = normalizedList.find((r: any) => {
+                    if (extractDateString(r) !== todayDateStr) return false;
+                    const rUid = Number((r as any).user_id || 0);
+                    const rLid = Number((r as any).labour_id || 0);
+                    const matchesUser = (currentUid > 0 && rUid === currentUid) || (currentLid > 0 && rLid === currentLid) || (!currentUid && !currentLid);
+                    return matchesUser && !!(r.in_time || r.check_in_time);
+                });
+                if (todayRec) {
+                    const hasOut = !!(todayRec.out_time || todayRec.check_out_time);
+                    resolvedStatus = {
+                        checked_in: true,
+                        checked_out: hasOut,
+                        attendance: todayRec,
+                        running_hours: Number(todayRec.working_hours || 0),
+                        date: todayDateStr,
+                    };
+                }
             }
 
-            setStatusData(status);
+            setStatusData(resolvedStatus);
             setAttendanceList(normalizedList);
         } catch (error) {
             console.error('Error fetching attendance data:', error);

@@ -11,10 +11,11 @@ interface SelfCheckInModalProps {
     onClose: () => void;
     onSuccess: (checkInTime: Date) => void;
     labourId?: number | string;
+    targetUserId?: number | string;
     title?: string;
 }
 
-const SelfCheckInModal: React.FC<SelfCheckInModalProps> = ({ isOpen, onClose, onSuccess, labourId, title = "Self Check-In" }) => {
+const SelfCheckInModal: React.FC<SelfCheckInModalProps> = ({ isOpen, onClose, onSuccess, labourId, targetUserId, title = "Self Check-In" }) => {
     const today = new Date().toISOString().split('T')[0];
 
     // ── State — fields in exact API request body sequence ──────────────────
@@ -131,7 +132,12 @@ const SelfCheckInModal: React.FC<SelfCheckInModalProps> = ({ isOpen, onClose, on
         try {
             const fd = new FormData();
             if (labourId) {
-                fd.append("user_id", labourId.toString());
+                fd.append("labour_id", labourId.toString());
+                if (targetUserId) {
+                    fd.append("user_id", targetUserId.toString());
+                }
+            } else if (targetUserId) {
+                fd.append("user_id", targetUserId.toString());
             } else if (userId) {
                 fd.append("user_id", userId);
             }

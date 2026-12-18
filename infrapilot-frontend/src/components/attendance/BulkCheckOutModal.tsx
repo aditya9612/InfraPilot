@@ -52,16 +52,19 @@ const BulkCheckOutModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initia
 
             const fetchMembers = projectService.getProjectMembers(projectId).then((res: any) => {
                 const list = Array.isArray(res) ? res : (res?.items || res?.data || res?.members || []);
-                return list.map((m: any) => ({
-                    id: undefined, // no attendance_id yet
-                    labour_id: m.id || m.user_id,
-                    user_id: m.id || m.user_id,
-                    labour_name: m.labour_name || m.name || m.full_name || m.username || `User #${m.id || m.user_id}`,
-                    skill_type: m.skill_type || m.role || m.designation || "Member",
-                    status: "not_checked_in",
-                    in_time: "--:--",
-                    out_time: null,
-                }));
+                return list.map((m: any) => {
+                    const actualUserId = Number(m.user_id || m.user?.id || m.user?.user_id || m.id || 0);
+                    return {
+                        id: undefined, // no attendance_id yet
+                        labour_id: actualUserId,
+                        user_id: actualUserId,
+                        labour_name: m.labour_name || m.name || m.full_name || m.username || `User #${actualUserId}`,
+                        skill_type: m.skill_type || m.role || m.designation || "Member",
+                        status: m.status || "Active",
+                        in_time: "--:--",
+                        out_time: null,
+                    };
+                });
             }).catch(() => []);
 
             const fetchLabours = labourService.getLabours(projectId, { limit: 100 }).then((res: any) => {
@@ -107,9 +110,16 @@ const BulkCheckOutModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initia
                     }
                 });
 
+                const selectedSet = new Set(initialSelectedUserIds.map(Number));
+                const eligibleSet = new Set(eligibleForCheckOutIds.map(Number));
+
                 // Only show users that were initially selected (if any selection was made)
                 const usersToShow = initialSelectedUserIds.length > 0
-                    ? merged.filter((att: any) => initialSelectedUserIds.map(Number).includes(Number(att.user_id || att.labour_id)))
+                    ? merged.filter((att: any) => {
+                        const lId = Number(att.labour_id || 0);
+                        const uId = Number(att.user_id || 0);
+                        return (lId > 0 && selectedSet.has(lId)) || (uId > 0 && selectedSet.has(uId));
+                    })
                     : merged;
 
                 setUsers(usersToShow);
@@ -118,8 +128,11 @@ const BulkCheckOutModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, initia
                 const validSelection = attendances
                     .filter((att: any) => {
                         if (isInactiveRecord(att)) return false;
-                        const targetId = Number(att.user_id || att.labour_id);
-                        return initialSelectedUserIds.map(Number).includes(targetId) && eligibleForCheckOutIds.map(Number).includes(targetId);
+                        const lId = Number(att.labour_id || 0);
+                        const uId = Number(att.user_id || 0);
+                        const inSelected = (lId > 0 && selectedSet.has(lId)) || (uId > 0 && selectedSet.has(uId));
+                        const inEligible = (lId > 0 && eligibleSet.has(lId)) || (uId > 0 && eligibleSet.has(uId));
+                        return inSelected && inEligible;
                     })
                     .map((att: any) => Number(att.id));
                 setAttendanceIds(validSelection);

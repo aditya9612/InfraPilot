@@ -40,6 +40,7 @@ import SelfCheckOutModal from './components/SelfCheckOutModal';
 import BulkCheckOutModal from '../../../components/attendance/BulkCheckOutModal';
 import BulkImportAttendanceModal from '../../../components/attendance/BulkImportAttendanceModal';
 import { useProject } from '../../../context/ProjectContext';
+import { getISTDateString } from '../../../utils/dateUtils';
 import * as XLSX from 'xlsx';
 
 const LOCAL_CONTRACTOR_MAP: Record<number, string> = {
@@ -194,7 +195,7 @@ const LabourAttendancePage: React.FC = () => {
     const [empStatusFilter, setEmpStatusFilter] = useState("All Status");
 
     const [empDurationFilter, setEmpDurationFilter] = useState("Today");
-    const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+    const [selectedDate, setSelectedDate] = useState(() => getISTDateString());
 
     // History Quick Filter & Pagination
     const [isExporting, setIsExporting] = useState(false);
@@ -233,7 +234,7 @@ const LabourAttendancePage: React.FC = () => {
             const activeProjectId = getActiveProjectId();
             let fromDate = "";
             let toDate = "";
-            const today = new Date().toISOString().split('T')[0];
+            const today = getISTDateString();
 
             if (empDurationFilter === 'Today') {
                 fromDate = today;
@@ -254,16 +255,60 @@ const LabourAttendancePage: React.FC = () => {
                 toDate = today;
             }
 
-            // 1. Fetch ALL labourers for this project (plus company-wide inactive lookup)
+            // 1. Fetch ALL labourers for this project (plus company-wide lookup) & users for self check-in matching
             let allLabourers: any[] = [];
+            let rawProjectLabours: any[] = [];
             let companyLabours: any[] = [];
+            let allUsers: any[] = [];
+            let localProjMap: Record<string, any> = {};
             try {
-                const [labRes, allLabRes] = await Promise.all([
+                const rawMap = localStorage.getItem("infrapilot_labour_projects");
+                if (rawMap) localProjMap = JSON.parse(rawMap);
+            } catch {}
+
+            const normalizeName = (n: any) => String(n || "").toLowerCase().trim().replace(/\s+/g, " ");
+
+            const belongsToActiveProject = (l: any): boolean => {
+                if (!activeProjectId) return true;
+                const targetPid = Number(activeProjectId);
+                if (Array.isArray(l.projects) && l.projects.length > 0) {
+                    return l.projects.some((p: any) => Number(p.id || p.project_id) === targetPid);
+                }
+                if (l.project_id != null && Number(l.project_id) !== 0) {
+                    return Number(l.project_id) === targetPid;
+                }
+                const mapped = localProjMap[l.id] || localProjMap[`name_${normalizeName(l.labour_name)}`];
+                if (mapped != null && Number(mapped) !== 0) {
+                    return Number(mapped) === targetPid;
+                }
+                return true;
+            };
+
+            const fetchAllUsersList = async (): Promise<any[]> => {
+                const collected: any[] = [];
+                for (let pageIdx = 0; pageIdx < 5; pageIdx++) {
+                    const userRes = await userService.getAllUsers(100, pageIdx * 100);
+                    const batch = userRes.items || (userRes as any).data || (Array.isArray(userRes) ? userRes : []);
+                    collected.push(...batch);
+                    const total = Number((userRes as any)?.total ?? batch.length);
+                    if (batch.length < 100 || collected.length >= total) break;
+                }
+                return collected;
+            };
+
+            try {
+                const [labRes, allLabRes, usersList] = await Promise.all([
                     labourService.getLabours(activeProjectId || undefined, { limit: 100 }),
-                    labourService.getLabours(undefined, { limit: 100 }).catch(() => ({ items: [] }))
+                    labourService.getLabours(undefined, { limit: 100 }).catch(() => ({ items: [] })),
+                    fetchAllUsersList().catch((err) => {
+                        console.error("Failed to fetch users for name resolution", err);
+                        return [];
+                    })
                 ]);
-                allLabourers = labRes.items || (labRes as any).data || [];
+                rawProjectLabours = labRes.items || (labRes as any).data || [];
                 companyLabours = allLabRes?.items || (allLabRes as any)?.data || (Array.isArray(allLabRes) ? allLabRes : []);
+                allUsers = usersList;
+                allLabourers = [...rawProjectLabours];
 
                 // Add local ones
                 const localKey = `created_labourers_${activeProjectId}`;
@@ -278,49 +323,134 @@ const LabourAttendancePage: React.FC = () => {
                     });
                 }
 
-                // Filter out deleted
+                // Filter out deleted & workers assigned to a different project
                 const deletedKey = `deleted_labourers_ids_${activeProjectId}`;
                 const deletedSaved = localStorage.getItem(deletedKey);
                 const deletedIds = new Set(deletedSaved ? JSON.parse(deletedSaved) : []);
-                allLabourers = allLabourers.filter((l: any) => !deletedIds.has(l.id));
+                allLabourers = allLabourers.filter((l: any) => !deletedIds.has(l.id) && belongsToActiveProject(l));
 
             } catch (err) {
                 console.error("Failed to fetch labourers list for attendance", err);
             }
 
-            // 2. Fetch Attendances
-            const data = await labourService.getAttendanceList(activeProjectId, fromDate || undefined, toDate || undefined);
-            const attendances = data.items || (data as any).data || [];
+            // Build user lookup maps so self-check-ins keyed by user_id match their Labour Registry record
+            const userIdByEmail = new Map<string, number>();
+            const userIdByPhone = new Map<string, number>();
+            const userIdByName = new Map<string, number>();
+            const userById = new Map<number, any>();
+            allUsers.forEach((u: any) => {
+                const uid = Number(u.user_id || u.id || 0);
+                if (uid <= 0) return;
+                userById.set(uid, u);
+                const em = String(u.email || "").toLowerCase().trim();
+                if (em && !em.endsWith("@infrapilot.in")) userIdByEmail.set(em, uid);
+                const digits = String(u.mobile_number || u.phone || u.phone_number || "").replace(/\D/g, "").slice(-10);
+                if (digits.length >= 10) userIdByPhone.set(digits, uid);
+                const nm = normalizeName(u.full_name || u.name || u.username);
+                if (nm) userIdByName.set(nm, uid);
+            });
+
+            // 2. Fetch Attendances (project-scoped + global fallback to catch Labour Portal self check-ins lacking project_id)
+            const [projectAttData, globalAttData] = await Promise.all([
+                labourService.getAttendanceList(activeProjectId, fromDate || undefined, toDate || undefined),
+                activeProjectId
+                    ? labourService.getAttendanceList(null, fromDate || undefined, toDate || undefined).catch(() => ({ items: [] }))
+                    : Promise.resolve({ items: [] })
+            ]);
+            const projectAttItems = projectAttData.items || (projectAttData as any).data || [];
+            const globalAttItems = globalAttData.items || (globalAttData as any).data || [];
+
+            // Merge without duplicating records; exclude global rows explicitly stamped with another project's ID
+            const attSeenKeys = new Set<string>();
+            const attendances: any[] = [];
+            [...projectAttItems, ...globalAttItems].forEach((a: any) => {
+                if (activeProjectId && a.project_id != null && Number(a.project_id) !== 0 && Number(a.project_id) !== Number(activeProjectId)) {
+                    return;
+                }
+                const key = a.id
+                    ? `id_${a.id}`
+                    : `u_${a.raw_labour_id || 0}_${a.user_id || 0}_${a.attendance_date || ""}_${a.in_time || ""}`;
+                if (attSeenKeys.has(key)) return;
+                attSeenKeys.add(key);
+                attendances.push(a);
+            });
+
+            // Prefer records with an actual check-in time first
+            attendances.sort((a: any, b: any) => {
+                const aHasIn = a.in_time && a.in_time !== "--:--" ? 1 : 0;
+                const bHasIn = b.in_time && b.in_time !== "--:--" ? 1 : 0;
+                return bHasIn - aHasIn;
+            });
 
             const inactiveLabourIds = new Set<number>();
             const inactiveUserIds = new Set<number>();
-            [...allLabourers, ...companyLabours].forEach((lab: any) => {
+            const foreignLabourIds = new Set<number>();
+            const foreignUserIds = new Set<number>();
+            [...rawProjectLabours, ...companyLabours].forEach((lab: any) => {
                 if (isInactiveLabour(lab)) {
                     if (lab.id != null) inactiveLabourIds.add(Number(lab.id));
                     if (lab.labour_id != null) inactiveLabourIds.add(Number(lab.labour_id));
                     if (lab.user_id != null) inactiveUserIds.add(Number(lab.user_id));
                 }
+                if (activeProjectId && !belongsToActiveProject(lab)) {
+                    if (lab.id != null) foreignLabourIds.add(Number(lab.id));
+                    if (lab.labour_id != null) foreignLabourIds.add(Number(lab.labour_id));
+                    if (lab.user_id != null) foreignUserIds.add(Number(lab.user_id));
+                }
             });
+
+            const matchedAttendanceRefs = new Set<any>();
 
             // 3. Map Labourers to Attendances
             const enrichedAttendances = allLabourers.map((lab: any) => {
-                const att = attendances.find((a: any) => Number(a.labour_id) === Number(lab.id));
+                const labEmail = String(lab.email || "").toLowerCase().trim();
+                const labPhone = String(lab.phone || lab.mobile_number || lab.phone_number || "").replace(/\D/g, "").slice(-10);
+                const labNameNorm = normalizeName(lab.labour_name || lab.name || lab.full_name);
+
+                const resolvedUserId = Number(
+                    lab.user_id ||
+                    (labEmail ? userIdByEmail.get(labEmail) : 0) ||
+                    (labPhone ? userIdByPhone.get(labPhone) : 0) ||
+                    (labNameNorm ? userIdByName.get(labNameNorm) : 0) ||
+                    0
+                );
+
+                const att = attendances.find((a: any) => {
+                    if (a.raw_labour_id != null && Number(a.raw_labour_id) === Number(lab.id)) return true;
+                    if (a.labour_id != null && Number(a.labour_id) === Number(lab.id) && (a.raw_labour_id != null || !a.user_id)) return true;
+                    if (resolvedUserId > 0 && a.user_id != null && Number(a.user_id) === resolvedUserId) return true;
+                    if (resolvedUserId > 0 && a.labour_id != null && Number(a.labour_id) === resolvedUserId) return true;
+                    const attNameNorm = normalizeName(a.labour_name || a.full_name || a.name);
+                    if (labNameNorm && attNameNorm && attNameNorm === labNameNorm) return true;
+                    return false;
+                });
+
+                if (att) matchedAttendanceRefs.add(att);
+
                 const resolvedContractorName = lab.contractor_name ||
                     contractorMap[Number(lab.contractor_id)] ||
                     (lab.contractor_id ? `CONT-0${lab.contractor_id}` : "-");
+                const displayWorkerCode = lab.worker_code || lab.labour_code || `LAB${String(lab.id || lab.labour_id || 0).padStart(3, "0")}`;
+
                 if (att) {
                     return {
                         ...lab,
                         ...att,
+                        labour_id: lab.id,
+                        user_id: resolvedUserId || att.user_id || lab.user_id,
+                        worker_code: displayWorkerCode,
                         labour_status: lab.status,
                         labour_is_active: lab.is_active,
                         labour_name: lab.labour_name || att.labour_name,
-                        contractor_name: resolvedContractorName
+                        contractor_name: resolvedContractorName,
+                        department: lab.skill_type || att.department || "-",
                     };
                 } else {
                     return {
                         ...lab,
                         labour_id: lab.id,
+                        user_id: resolvedUserId || lab.user_id,
+                        worker_code: displayWorkerCode,
                         labour_status: lab.status,
                         labour_is_active: lab.is_active,
                         attendance_date: fromDate || today,
@@ -333,37 +463,42 @@ const LabourAttendancePage: React.FC = () => {
                 }
             });
 
-            // Fetch users to resolve names for self-checked-in engineers
-            let allUsers: any[] = [];
-            try {
-                const userRes = await userService.getAllUsers(100, 0);
-                allUsers = userRes.items || (userRes as any).data || (Array.isArray(userRes) ? userRes : []);
-            } catch (err) {
-                console.error("Failed to fetch users for name resolution", err);
-            }
-
-            // Also add any attendances that don't match a local labourer (just in case)
+            // Also add any attendances for the active project that weren't in local labourers list
             attendances.forEach((att: any) => {
-                if (!enrichedAttendances.find((e: any) => Number(e.labour_id) === Number(att.labour_id))) {
-                    let resolvedName = att.labour_name;
-                    if (!resolvedName || resolvedName === "Unknown Worker") {
-                        const attId = att.user_id || att.labour_id;
-                        const matchedUser = allUsers.find(u => 
-                            Number(u.user_id || u.id) === Number(attId) || 
-                            (u.user_id || u.id) === attId
-                        );
-                        if (matchedUser) {
-                            resolvedName = matchedUser.full_name || matchedUser.name || matchedUser.username || "Unknown Worker";
-                        }
+                if (matchedAttendanceRefs.has(att)) return;
+                if (activeProjectId && att.project_id != null && Number(att.project_id) !== 0 && Number(att.project_id) !== Number(activeProjectId)) {
+                    return;
+                }
+                if (att.raw_labour_id != null && foreignLabourIds.has(Number(att.raw_labour_id))) return;
+                if (att.labour_id != null && foreignLabourIds.has(Number(att.labour_id))) return;
+                if (att.user_id != null && foreignUserIds.has(Number(att.user_id))) return;
+                // Exclude global self-check-in records if we are scoped to a project and the attendance didn't match any project labourer nor carry this project_id
+                if (activeProjectId && (!att.project_id || Number(att.project_id) === 0)) return;
+
+                let resolvedName = att.labour_name || att.full_name;
+                if (!resolvedName || resolvedName === "Unknown Worker") {
+                    const attId = Number(att.user_id || att.labour_id || 0);
+                    const matchedUser = userById.get(attId);
+                    if (matchedUser) {
+                        resolvedName = matchedUser.full_name || matchedUser.name || matchedUser.username || "Unknown Worker";
                     }
+                }
+                const attNameNorm = normalizeName(resolvedName);
+                if (!enrichedAttendances.find((e: any) =>
+                    (att.raw_labour_id != null && Number(e.labour_id) === Number(att.raw_labour_id)) ||
+                    (att.user_id && e.user_id && Number(e.user_id) === Number(att.user_id)) ||
+                    (attNameNorm && normalizeName(e.labour_name) === attNameNorm)
+                )) {
                     const isAttInactive =
                         isInactiveLabour(att) ||
                         (att.labour_id != null && inactiveLabourIds.has(Number(att.labour_id))) ||
                         (att.user_id != null && inactiveUserIds.has(Number(att.user_id)));
+                    const fallbackCodeId = att.raw_labour_id || att.labour_id || att.user_id;
                     enrichedAttendances.push({
                         ...att,
+                        worker_code: att.worker_code || att.labour_code || (fallbackCodeId ? `LAB${String(fallbackCodeId).padStart(3, "0")}` : "-"),
                         labour_status: isAttInactive ? "Inactive" : (att.labour_status || "Active"),
-                        labour_name: resolvedName
+                        labour_name: resolvedName || "Unknown Worker"
                     });
                 }
             });
@@ -416,7 +551,7 @@ const LabourAttendancePage: React.FC = () => {
             }
 
             const rows = exportData.map((lab: any) => ({
-                "Labour ID": lab.labour_id || lab.id || "-",
+                "Worker Code": lab.worker_code || lab.labour_code || `LAB${String(lab.labour_id || lab.id || 0).padStart(3, '0')}`,
                 "Name": lab.labour_name || "Unknown",
                 "Date": lab.attendance_date || fromDate,
                 "Check In": lab.in_time && lab.in_time !== "--:--" ? formatTimestamp(lab.in_time) : "-",
@@ -563,8 +698,8 @@ const LabourAttendancePage: React.FC = () => {
         }
 
         // Date-based filtering: ensure records match the selected duration
-        const today = new Date().toISOString().split('T')[0];
-        const attDate = lab.attendance_date ? lab.attendance_date.split('T')[0] : null;
+        const today = getISTDateString();
+        const attDate = lab.attendance_date ? String(lab.attendance_date).split('T')[0] : null;
 
         if (empDurationFilter === 'Today') {
             if (attDate && attDate !== today) return false;
@@ -586,7 +721,9 @@ const LabourAttendancePage: React.FC = () => {
         if (empSearch) {
             const searchLower = empSearch.toLowerCase();
             return (lab.labour_name && lab.labour_name.toLowerCase().includes(searchLower)) ||
-                (lab.worker_code && lab.worker_code.toLowerCase().includes(searchLower));
+                (lab.worker_code && lab.worker_code.toLowerCase().includes(searchLower)) ||
+                (lab.email && String(lab.email).toLowerCase().includes(searchLower)) ||
+                (lab.department && String(lab.department).toLowerCase().includes(searchLower));
         }
         return true;
     });
@@ -738,7 +875,7 @@ const LabourAttendancePage: React.FC = () => {
                                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                     <input
                                         type="text"
-                                        placeholder="Search by name, email, labour ID, or department."
+                                        placeholder="Search by name, worker code, email, or department..."
                                         className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all placeholder:text-slate-300 italic"
                                         value={empSearch}
                                         onChange={e => setEmpSearch(e.target.value)}
@@ -833,6 +970,7 @@ const LabourAttendancePage: React.FC = () => {
                                     </th>
                                     <th className="px-6 py-4">Date</th>
                                     <th className="px-6 py-4">Labour Name</th>
+                                    <th className="px-6 py-4 whitespace-nowrap">Worker Code</th>
                                     <th className="px-6 py-4">Contractor Name</th>
                                     <th className="px-6 py-4">Department</th>
                                     <th className="px-6 py-4">Online Status</th>
@@ -847,7 +985,7 @@ const LabourAttendancePage: React.FC = () => {
                             <tbody className="divide-y divide-slate-100">
                                 {filteredLabourAttendances.length === 0 ? (
                                     <tr>
-                                        <td colSpan={11} className="px-6 py-12 text-center">
+                                        <td colSpan={13} className="px-6 py-12 text-center">
                                             <p className="text-xs text-slate-500 font-medium">No attendance records found</p>
                                         </td>
                                     </tr>
@@ -892,6 +1030,11 @@ const LabourAttendancePage: React.FC = () => {
                                                         </span>
                                                     )}
                                                 </div>
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold tracking-wide">
+                                                    {lab.worker_code || lab.labour_code || `LAB${String(lab.labour_id || lab.id || 0).padStart(3, "0")}`}
+                                                </span>
                                             </td>
                                             <td className="px-6 py-4"><span className="text-xs font-bold text-slate-800">{lab.contractor_name || "-"}</span></td>
                                             <td className="px-6 py-4"><span className="px-3 py-1 border border-slate-200 rounded-full text-[10px] font-bold text-slate-600">{lab.department || "-"}</span></td>
@@ -1087,6 +1230,7 @@ const LabourAttendancePage: React.FC = () => {
                 isOpen={isSelfCheckInFormOpen}
                 onClose={() => setIsSelfCheckInFormOpen(false)}
                 labourId={selectedLabour?.id || (selectedLabour as any)?.labour_id}
+                targetUserId={selectedLabour?.user_id}
                 onSuccess={() => {
                     setIsSelfCheckInFormOpen(false);
                     fetchLabourAttendances();

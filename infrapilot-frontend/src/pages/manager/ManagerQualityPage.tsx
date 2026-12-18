@@ -853,13 +853,6 @@ const ManagerQualityPage = () => {
                                 )}
                             </div>
                         </div>
-                        <Pagination
-                            currentPage={breakdownPage}
-                            totalItems={breakdown.length}
-                            pageSize={itemsPerPage}
-                            onPageChange={setBreakdownPage}
-                            label="Protocols"
-                        />
                     </div>
                 </form>
             </Modal>

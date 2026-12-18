@@ -1378,7 +1378,7 @@ const ManagerProcurementPage = () => {
                                             })),
                                         ]}
                                         placeholder="-- Select Material --"
-                                        searchable
+                                        searchable={false}
                                         portal
                                         placement="bottom"
                                         maxHeight="max-h-48"
@@ -1446,7 +1446,7 @@ const ManagerProcurementPage = () => {
                                                     })),
                                                 ]}
                                                 placeholder="-- Select Material --"
-                                                searchable
+                                                searchable={false}
                                                 portal
                                                 placement="bottom"
                                                 maxHeight="max-h-48"

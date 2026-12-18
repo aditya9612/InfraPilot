@@ -720,7 +720,7 @@ const ManagerSafetyPage = () => {
                 ]}
                 placeholder="— None —"
                 maxHeight="max-h-48"
-                searchable={tasks.length > 5}
+                searchable={false}
               />
             </div>
             <div>

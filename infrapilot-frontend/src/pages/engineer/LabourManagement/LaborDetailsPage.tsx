@@ -448,13 +448,21 @@ const LaborDetailsPage = () => {
     const fetchLaborers = useCallback(async () => {
         setIsLoading(true);
         try {
-            console.log(`Synchronizing Personnel Registry for Project: ${projectId}`);
+            const selectedFilterPid = (
+                projectAssignmentFilter !== "All" &&
+                projectAssignmentFilter !== "Assigned" &&
+                projectAssignmentFilter !== "Unassigned" &&
+                !isNaN(Number(projectAssignmentFilter)) &&
+                Number(projectAssignmentFilter) > 0
+            ) ? Number(projectAssignmentFilter) : undefined;
+
+            console.log(`Synchronizing Personnel Registry for Project: ${selectedFilterPid ?? projectId}`);
             let allItems: any[] = [];
             let offset = 0;
             let hasMore = true;
 
             while (hasMore) {
-                const response = await labourService.getLabours(undefined, {
+                const response = await labourService.getLabours(selectedFilterPid, {
                     limit: 50,
                     offset: offset,
                     status: statusFilter === "All" ? undefined : statusFilter
@@ -479,6 +487,8 @@ const LaborDetailsPage = () => {
                             pid = Number(localMap[`name_${(item.labour_name || "").toLowerCase().trim()}`]);
                         } else if ((item.labour_name || "").toLowerCase().includes("mrunmai")) {
                             pid = mahiiPid;
+                        } else if (selectedFilterPid && (!Array.isArray(item.projects) || item.projects.length === 0)) {
+                            pid = selectedFilterPid;
                         }
                     }
                     return {
@@ -503,7 +513,7 @@ const LaborDetailsPage = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [projectId, searchTerm, statusFilter]);
+    }, [projectId, searchTerm, statusFilter, projectAssignmentFilter]);
 
     useEffect(() => {
         fetchLaborers();
@@ -654,7 +664,7 @@ const LaborDetailsPage = () => {
                 const resolvedNewLaborer = {
                     ...newLaborer,
                     project_id: targetProjectId || newLaborer.project_id,
-                    project_name: matchedProj?.project_name || matchedProj?.name || newLaborer.project_name
+                    project_name: matchedProj?.project_name || matchedProj?.name || (newLaborer as any).project_name
                 };
                 setLaborers(prev => [resolvedNewLaborer, ...prev]);
 

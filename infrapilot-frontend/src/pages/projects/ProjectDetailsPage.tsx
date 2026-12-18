@@ -543,7 +543,7 @@ const ProjectDetailsPage = () => {
       return typeof str === 'string' && str.toLowerCase().trim() === 'client';
     };
 
-    const hasExistingClient = Boolean(project?.client_id && Number(project.client_id) > 0) || members.some((m) => isClientRole(m));
+    const hasExistingClient = Boolean((project as any)?.client_id && Number((project as any).client_id) > 0) || members.some((m) => isClientRole(m));
     const incomingClients = newMembers.filter((m) => isClientRole(m));
 
     if (hasExistingClient && incomingClients.length > 0) {
@@ -564,8 +564,15 @@ const ProjectDetailsPage = () => {
       );
       toast.success("Team member(s) assigned!");
       fetchProjectData();
-    } catch (error) {
-      toast.error("Failed to assign members");
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      const msg =
+        typeof detail === "string"
+          ? detail
+          : Array.isArray(detail) && detail[0]?.msg
+            ? detail[0].msg
+            : error?.message || "Failed to assign members";
+      toast.error(msg);
     }
   };
 
@@ -1501,6 +1508,7 @@ const ProjectDetailsPage = () => {
         existingMemberIds={members.map((m) => m.user_id)}
         existingMembers={members}
         project={project}
+        projectId={projectId}
       />
 
       <ScheduleProjectModal

@@ -1,4 +1,5 @@
 import api from "./api";
+import { getISTDateString } from "../utils/dateUtils";
 import type {
     LabourItem,
     LabourResponse,
@@ -276,7 +277,7 @@ export const labourService = {
             ...item,
             id: item.id ?? item.labour_id,
             labour_name: item.labour_name || item.name || item.full_name || "Unknown",
-            worker_code: item.worker_code || item.worker_id || `LAB-${item.id || item.labour_id || 'NEW'}`,
+            worker_code: item.worker_code || item.labour_code || item.worker_id || `LAB${String(item.id || item.labour_id || '0').padStart(3, '0')}`,
             aadhaar_number: item.aadhaar_number || item.aadhaar || "N/A",
             email: sanitizeLabourEmail(item.email) || null,
             skill_type: item.skill_type || item.skill_category || item.skill || "General",
@@ -501,19 +502,28 @@ export const labourService = {
         const projId = Number(getVal("project_id")) || 1;
         const remarks = (getVal("remarks") as string) || (getVal("task_description") as string) || "Labour check-in";
 
-        // If labourId is provided, perform proxy check-in
+        // If labourId is provided, perform proxy check-in using actual user_id & labour_id
         if (labourId) {
-            try {
-                const proxyRes = await this.bulkCheckIn({
-                    project_id: projId,
-                    user_ids: [Number(labourId)],
-                    remarks: remarks
-                });
-                console.log("POST /api/v1/attendance/proxy-check-in - SUCCESS (200 OK)", proxyRes);
-                return proxyRes;
-            } catch (proxyErr: any) {
-                console.warn("proxy-check-in API error, using virtual success fallback:", proxyErr.message);
+            let resolvedUserId = Number(getVal("user_id") || 0);
+            if (!(resolvedUserId > 0)) {
+                try {
+                    const lab = await this.getLabourById(Number(labourId));
+                    resolvedUserId = Number(lab?.user_id || 0);
+                } catch {
+                    // Leave resolvedUserId = 0 and let labour_ids identify the worker
+                }
             }
+            const proxyPayload: { project_id: number; user_ids?: number[]; labour_ids?: number[]; remarks?: string } = {
+                project_id: projId,
+                labour_ids: [Number(labourId)],
+                remarks: remarks
+            };
+            if (resolvedUserId > 0) {
+                proxyPayload.user_ids = [resolvedUserId];
+            }
+            const proxyRes = await this.bulkCheckIn(proxyPayload);
+            console.log("POST /api/v1/attendance/proxy-check-in - SUCCESS (200 OK)", proxyRes);
+            return proxyRes;
         }
 
         try {
@@ -821,7 +831,7 @@ export const labourService = {
      * Bulk Check-In
      * POST /api/v1/attendance/proxy-check-in
      */
-    async bulkCheckIn(payload: { project_id: number; user_ids: number[]; remarks?: string }) {
+    async bulkCheckIn(payload: { project_id: number; user_ids?: number[]; labour_ids?: number[]; remarks?: string }) {
         console.log("SENDING bulkCheckIn PAYLOAD:", payload);
         const response = await api.post(`attendance/proxy-check-in`, payload);
         return response.data;
@@ -867,42 +877,94 @@ export const labourService = {
      */
     async getAttendanceList(projectId: number | string | null, fromDate?: string, toDate?: string) {
         try {
-            const today = new Date().toISOString().split('T')[0];
-            const params: any = {
-                limit: 50,
-                offset: 0,
+            const today = getISTDateString();
+            const parsedProjectId =
+                projectId !== null &&
+                projectId !== undefined &&
+                projectId !== "" &&
+                String(projectId).toLowerCase() !== "all" &&
+                Number(projectId) > 0
+                    ? Number(projectId)
+                    : null;
+
+            const baseParams: any = {
+                page_size: 100,
+                limit: 100,
             };
             if (fromDate !== 'ALL') {
-                params.start_date = fromDate || today;
+                baseParams.start_date = fromDate || today;
             }
             if (toDate !== 'ALL') {
-                params.end_date = toDate || today;
+                baseParams.end_date = toDate || today;
             }
-            if (projectId) params.project_id = projectId;
+            if (parsedProjectId) baseParams.project_id = parsedProjectId;
 
-            console.log("GET /api/v1/attendance/list", params);
-            const response = await api.get<any>("attendance/list", { params });
-            const data = response.data;
+            let rawItems: any[] = [];
+            let currentPage = 1;
+            const maxPages = 10;
 
-            let rawItems = [];
-            if (Array.isArray(data)) {
-                rawItems = data;
-            } else if (data && typeof data === 'object') {
-                rawItems = data.items || data.data || (Array.isArray(data) ? data : []);
+            while (currentPage <= maxPages) {
+                const params = {
+                    ...baseParams,
+                    page: currentPage,
+                    offset: (currentPage - 1) * 100,
+                };
+                const response = await api.get<any>("attendance/list", { params });
+                const data = response.data;
+
+                let pageItems: any[] = [];
+                let totalCount = 0;
+                let totalPages = 1;
+
+                if (Array.isArray(data)) {
+                    pageItems = data;
+                    totalCount = data.length;
+                } else if (data && typeof data === 'object') {
+                    pageItems = data.items || data.data || [];
+                    totalCount = Number(data.total ?? data.total_count ?? pageItems.length);
+                    totalPages = Number(data.total_pages ?? (Math.ceil(totalCount / 100) || 1));
+                }
+
+                rawItems.push(...pageItems);
+                if (pageItems.length === 0 || currentPage >= totalPages || rawItems.length >= totalCount) {
+                    break;
+                }
+                currentPage += 1;
             }
 
-            let items = rawItems.map((item: any) => ({
-                ...item,
-                id: item.id || item.attendance_id || undefined, // Don't fall back to labour_id, it causes 404s on check-out
-                labour_id: item.labour_id || item.user_id, // Critical fix for frontend matching
-                labour_name: item.labour_name || item.name || "Unknown Worker",
-                worker_code: item.worker_code || `LAB-${item.labour_id || item.user_id || '??'}`,
-                in_time: item.in_time || "--:--",
-                out_time: item.out_time || null,
-                status: item.status?.toLowerCase() === 'absent' ? 'absent' : (item.out_time ? "completed" : "present"),
-                check_in_image: this.resolveUrl(item.check_in_image),
-                check_out_image: this.resolveUrl(item.check_out_image)
-            }));
+            let items = rawItems.map((item: any) => {
+                const rawInTime = item.in_time || item.check_in_time || "--:--";
+                const rawOutTime = item.out_time || item.check_out_time || null;
+                const rawDate = item.attendance_date || item.date || (item.check_in_time ? String(item.check_in_time).split('T')[0].split(' ')[0] : undefined);
+                const rawStatus = String(item.status || "").trim().toLowerCase();
+                let normalizedStatus = rawStatus;
+                if (!rawStatus) {
+                    normalizedStatus = rawOutTime ? "completed" : (rawInTime && rawInTime !== "--:--" ? "present" : "absent");
+                } else if (rawStatus === "late" || rawStatus === "half-day" || rawStatus === "half day" || rawStatus === "half_day" || rawStatus === "absent") {
+                    normalizedStatus = rawStatus;
+                } else if (rawOutTime && rawOutTime !== "--:--") {
+                    normalizedStatus = "completed";
+                } else {
+                    normalizedStatus = "present";
+                }
+
+                const resolvedIdForCode = item.labour_id || item.user_id;
+                return {
+                    ...item,
+                    id: item.id || item.attendance_id || undefined, // Don't fall back to labour_id, it causes 404s on check-out
+                    raw_labour_id: item.labour_id ?? null,
+                    labour_id: item.labour_id || item.user_id, // Critical fix for frontend matching
+                    user_id: item.user_id ?? null,
+                    attendance_date: rawDate,
+                    labour_name: item.labour_name || item.full_name || item.name || "Unknown Worker",
+                    worker_code: item.worker_code || item.labour_code || (resolvedIdForCode ? `LAB${String(resolvedIdForCode).padStart(3, '0')}` : 'LAB---'),
+                    in_time: rawInTime,
+                    out_time: rawOutTime,
+                    status: normalizedStatus,
+                    check_in_image: this.resolveUrl(item.check_in_image),
+                    check_out_image: this.resolveUrl(item.check_out_image)
+                };
+            });
 
             // Merge with mock attendances so virtual check-ins appear in the list
             try {
@@ -915,9 +977,13 @@ export const labourService = {
 
                 if (mockList.length > 0) {
                     mockList.forEach((mockItem: any) => {
+                        if (parsedProjectId && mockItem.project_id && Number(mockItem.project_id) !== parsedProjectId) {
+                            return;
+                        }
                         const existingIdx = items.findIndex((i: any) =>
-                            String(i.id) === String(mockItem.id) ||
-                            String(i.labour_id) === String(mockItem.labour_id)
+                            (mockItem.id && String(i.id) === String(mockItem.id)) ||
+                            (mockItem.labour_id && String(i.labour_id) === String(mockItem.labour_id)) ||
+                            (mockItem.user_id && i.user_id && String(i.user_id) === String(mockItem.user_id))
                         );
                         if (existingIdx >= 0) {
                             items[existingIdx] = { ...items[existingIdx], ...mockItem };
@@ -930,13 +996,13 @@ export const labourService = {
 
             const finalItems = items.filter((i: any) => {
                 if (!i.attendance_date || fromDate === 'ALL' || toDate === 'ALL') return true;
-                const d = i.attendance_date.split('T')[0];
+                const d = String(i.attendance_date).split('T')[0].split(' ')[0];
                 if (fromDate && d < fromDate) return false;
                 if (toDate && d > toDate) return false;
                 return true;
             });
 
-            return { items: finalItems, total: finalItems.length, limit: 50, offset: 0 };
+            return { items: finalItems, total: finalItems.length, limit: 100, offset: 0 };
         } catch (err: any) {
             console.warn("getAttendanceList API error, using virtual success fallback:", err.message);
             let list = [];

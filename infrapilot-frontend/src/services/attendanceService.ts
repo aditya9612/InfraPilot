@@ -323,14 +323,18 @@ export const attendanceService = {
      * Labour Module: Today's Status
      * GET /api/v1/attendance/today
      */
-    async getTodayStatus(): Promise<TodayStatusResponse> {
+    async getTodayStatus(projectId?: number | null): Promise<TodayStatusResponse> {
         const stored = localStorage.getItem('mock_self_attendance_global');
         const list = stored ? JSON.parse(stored) : [];
         const today = new Date().toISOString().split('T')[0];
 
         try {
-            const response = await api.get<TodayStatusResponse>("attendance/today");
-            const data = response.data;
+            const response = await api.get<TodayStatusResponse>("attendance/today", {
+                params: projectId ? { project_id: projectId } : undefined
+            });
+            const data: any = response.data;
+            const normalizedCheckedIn = Boolean(data?.checked_in ?? data?.is_checked_in ?? (data?.attendance?.in_time && !data?.attendance?.out_time));
+            const normalizedCheckedOut = Boolean(data?.checked_out ?? data?.is_checked_out ?? data?.attendance?.out_time);
             if (data && data.attendance) {
                 const localRecord = list.find((r: any) => 
                     (r.id && r.id === data.attendance?.id) || 
@@ -354,7 +358,11 @@ export const attendanceService = {
                         }
                     };
                 }
-                return data;
+                return {
+                    ...data,
+                    checked_in: normalizedCheckedIn,
+                    checked_out: normalizedCheckedOut,
+                };
             }
 
             // Fallback: check local mock storage
@@ -368,7 +376,11 @@ export const attendanceService = {
                     date: today,
                 };
             }
-            return data;
+            return {
+                ...data,
+                checked_in: normalizedCheckedIn,
+                checked_out: normalizedCheckedOut,
+            };
         } catch (error: any) {
             console.warn("getTodayStatus failed, checking mock storage:", error.message);
             const todayRecord = list.find((r: any) => r.attendance_date === today);
