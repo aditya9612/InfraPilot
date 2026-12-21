@@ -6,7 +6,7 @@ import DSRExtendedSections, {
   type DSRExtendedFormValues,
   MIN_DSR_WORK_DONE_CHARS,
   getDsrWorkDoneError,
-  getTomorrowPlanValidationError,
+  validateDsrExtendedSections,
 } from "../dsr/DSRExtendedSections";
 import { projectService } from "../../services/projectService";
 import { contractorService } from "../../services/contractorService";
@@ -62,6 +62,7 @@ const NewDSREntryModal = ({
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [taskDropdownOpen, setTaskDropdownOpen] = useState(false);
   const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success'; message: string; fields?: string[] } | null>(null);
@@ -116,6 +117,9 @@ const NewDSREntryModal = ({
       captureGPS();
       setPhotoFiles([]);
       setPhotoPreviews([]);
+      setErrors({});
+      setHasAttemptedSubmit(false);
+      setFormNotification(null);
       setFormData(prev => ({
         ...prev,
         task_id: null,
@@ -226,9 +230,17 @@ const NewDSREntryModal = ({
   }
 
   // Work Done Validation
-  if (!formData.work_done || !formData.work_done.trim()) {
-    errs.work_done = "Required";
+  const workDoneErr = getDsrWorkDoneError(formData.work_done);
+  if (workDoneErr) {
+    errs.work_done = workDoneErr;
     missingFields.push("Work Done");
+  }
+
+  // Sections 4, 8, and 9 Validation
+  const extendedErrs = validateDsrExtendedSections(formData as DSRExtendedFormValues);
+  if (extendedErrs.messages.length > 0) {
+    errs.extended_sections = extendedErrs.messages[0];
+    missingFields.push(...extendedErrs.messages);
   }
 
   // Section H - Optional Fields (Minimum 8 Characters)
@@ -264,6 +276,7 @@ const NewDSREntryModal = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormNotification(null);
+    setHasAttemptedSubmit(true);
     if (!validate()) {
       return;
     }
@@ -673,6 +686,7 @@ const NewDSREntryModal = ({
         <DSRExtendedSections
           projectId={formData.project_id || projectId}
           values={formData as DSRExtendedFormValues}
+          showValidationErrors={hasAttemptedSubmit}
           onScalarChange={(field, value) => setFormData((prev) => ({ ...prev, [field]: value }))}
           onLabourPlansChange={(plans) => setFormData((prev) => ({ ...prev, labour_plans: plans }))}
           onSafetyChecklistChange={(items) => setFormData((prev) => ({ ...prev, safety_checklist: items }))}

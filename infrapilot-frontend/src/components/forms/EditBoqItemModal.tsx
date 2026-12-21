@@ -209,7 +209,7 @@ const EditBoqItemModal: React.FC<EditBoqItemModalProps> = ({
               placeholder="Select Activity Type"
               maxHeight="max-h-52"
               error={!!errors.activity_type_id}
-              searchable={true}
+              searchable={false}
             />
             {errors.activity_type_id && (
               <p className="text-xs text-red-500 font-medium">{errors.activity_type_id}</p>

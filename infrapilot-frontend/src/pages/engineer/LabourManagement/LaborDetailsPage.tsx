@@ -635,7 +635,7 @@ const LaborDetailsPage = () => {
 
                 if (targetProjectId) {
                     try {
-                        await labourService.assignLabourToProject(newLaborer.id, targetProjectId);
+                        await labourService.assignLabourToProject(newLaborer.id, targetProjectId, newLaborer.user_id);
                     } catch (assignErr) {
                         console.warn("Auto project assignment after create error:", assignErr);
                     }
@@ -744,7 +744,17 @@ const LaborDetailsPage = () => {
         }
         setIsAssigning(true);
         try {
-            await labourService.assignLabourToProject(assignTargetLabourId, Number(assignSelectedProjectId));
+            const targetLab = laborers.find(l => Number(l.id) === Number(assignTargetLabourId));
+            await labourService.assignLabourToProject(assignTargetLabourId, Number(assignSelectedProjectId), targetLab?.user_id);
+            try {
+                const rawMap = localStorage.getItem("infrapilot_labour_projects");
+                const map = rawMap ? JSON.parse(rawMap) : {};
+                map[assignTargetLabourId] = Number(assignSelectedProjectId);
+                if (targetLab?.labour_name) {
+                    map[`name_${targetLab.labour_name.toLowerCase().trim()}`] = Number(assignSelectedProjectId);
+                }
+                localStorage.setItem("infrapilot_labour_projects", JSON.stringify(map));
+            } catch {}
             toast.success("Project assigned successfully");
             setIsAssignModalOpen(false);
             setAssignTargetLabourId(null);
@@ -761,8 +771,12 @@ const LaborDetailsPage = () => {
 
     const isLabourInProject = useCallback((l: LabourItem, targetPid: number) => {
         const pidNum = Number(targetPid);
-        if (l.project_id != null && Number(l.project_id) === pidNum) return true;
-        if (Array.isArray((l as any).projects) && (l as any).projects.some((p: any) => Number(p.id || p.project_id) === pidNum)) return true;
+        if (Array.isArray((l as any).projects) && (l as any).projects.length > 0) {
+            return (l as any).projects.some((p: any) => Number(p.id || p.project_id) === pidNum);
+        }
+        if (l.project_id != null && Number(l.project_id) !== 0) {
+            return Number(l.project_id) === pidNum;
+        }
         
         try {
             const rawMap = localStorage.getItem("infrapilot_labour_projects");

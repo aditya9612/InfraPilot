@@ -206,23 +206,220 @@ export const filterActiveAssignees = (items: any[], labours: any[] = []): any[] 
     });
 };
 
+export const doesLabourBelongToProject = (lab: any, projectId: number): boolean => {
+    if (!lab || !projectId) return false;
+    const pid = Number(projectId);
+    if (Array.isArray(lab.projects) && lab.projects.length > 0) {
+        return lab.projects.some((p: any) => Number(p?.id ?? p?.project_id ?? p) === pid);
+    }
+    if (lab.project_id != null && Number(lab.project_id) !== 0) {
+        return Number(lab.project_id) === pid;
+    }
+    try {
+        const rawMap = localStorage.getItem("infrapilot_labour_projects");
+        if (rawMap) {
+            const map = JSON.parse(rawMap);
+            const nameKey = `name_${String(lab.labour_name || lab.name || "").toLowerCase().trim()}`;
+            const mapped = map[lab.id] ?? map[lab.labour_id] ?? map[nameKey];
+            if (mapped != null && Number(mapped) !== 0) {
+                return Number(mapped) === pid;
+            }
+        }
+    } catch {}
+    return false;
+};
+
 export const getMergedProjectLabours = async (projectId?: number | string | null) => {
+    const targetPid = projectId ? Number(projectId) : 0;
     const [projRes, allRes] = await Promise.all([
-        projectId ? labourService.getLabours(projectId, { limit: 100 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-        labourService.getLabours(undefined, { limit: 100 }).catch(() => ({ items: [] }))
+        targetPid ? labourService.getLabours(targetPid, { limit: 200 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+        labourService.getLabours(undefined, { limit: 200 }).catch(() => ({ items: [] }))
     ]);
-    const projLabours = Array.isArray(projRes) ? projRes : (projRes?.items || (projRes as any)?.data || []);
+    const rawProjLabours = Array.isArray(projRes) ? projRes : (projRes?.items || (projRes as any)?.data || []);
     const allLabours = Array.isArray(allRes) ? allRes : (allRes?.items || (allRes as any)?.data || []);
-    const mergedMap = new Map<number, any>();
-    [...allLabours, ...projLabours].forEach((l: any) => {
+    const allById = new Map<number, any>();
+    allLabours.forEach((l: any) => {
         const lid = Number(l?.id ?? l?.labour_id ?? 0);
-        if (lid > 0) mergedMap.set(lid, l);
+        if (lid > 0) allById.set(lid, l);
     });
+
+    const mergedMap = new Map<number, any>();
+    [...rawProjLabours, ...allLabours].forEach((l: any) => {
+        const lid = Number(l?.id ?? l?.labour_id ?? 0);
+        if (lid > 0) {
+            const authoritative = allById.get(lid);
+            mergedMap.set(lid, authoritative ? { ...l, ...authoritative } : l);
+        }
+    });
+
+    const projMap = new Map<number, any>();
+    if (targetPid > 0) {
+        [...rawProjLabours, ...allLabours].forEach((l: any) => {
+            const lid = Number(l?.id ?? l?.labour_id ?? 0);
+            if (lid <= 0) return;
+            const auth = allById.get(lid) || l;
+            // Reject if authoritative record explicitly belongs to another project
+            if (auth.project_id != null && Number(auth.project_id) !== 0 && Number(auth.project_id) !== targetPid) {
+                if (!Array.isArray(auth.projects) || !auth.projects.some((p: any) => Number(p?.id ?? p?.project_id ?? p) === targetPid)) {
+                    return;
+                }
+            }
+            if (Array.isArray(auth.projects) && auth.projects.length > 0) {
+                if (!auth.projects.some((p: any) => Number(p?.id ?? p?.project_id ?? p) === targetPid)) {
+                    return;
+                }
+            }
+            if (rawProjLabours.some((pl: any) => Number(pl?.id ?? pl?.labour_id) === lid) || doesLabourBelongToProject(auth, targetPid)) {
+                projMap.set(lid, auth);
+            }
+        });
+    }
+
     return {
-        projLabours,
+        projLabours: Array.from(projMap.values()),
         allLabours,
         mergedLabours: Array.from(mergedMap.values())
     };
+};
+
+export const reconcileProjectMembersWithLabours = (
+    rawMembers: any[],
+    projectId: number | string | null | undefined,
+    projLabours: any[] = [],
+    allLabours: any[] = [],
+    options?: { requireUserId?: boolean }
+): any[] => {
+    const targetPid = Number(projectId || 0);
+    const normName = (v: any) => String(v || "").toLowerCase().trim().replace(/\s+/g, " ");
+    const MANAGEMENT_ROLES = new Set([
+        "admin",
+        "superadmin",
+        "super_admin",
+        "projectmanager",
+        "project_manager",
+        "manager",
+        "siteengineer",
+        "site_engineer",
+        "engineer",
+        "accountant",
+        "client",
+    ]);
+
+    const strictProjLabours = (projLabours || []).filter((l: any) => {
+        if (!targetPid) return true;
+        if (Array.isArray(l.projects) && l.projects.length > 0) {
+            return l.projects.some((p: any) => Number(p?.id ?? p?.project_id ?? p) === targetPid);
+        }
+        if (l.project_id != null && Number(l.project_id) !== 0) {
+            return Number(l.project_id) === targetPid;
+        }
+        return true;
+    });
+
+    const strictProjLabourIds = new Set<number>();
+    const strictProjUserIds = new Set<number>();
+    const strictProjNames = new Set<string>();
+    strictProjLabours.forEach((l: any) => {
+        const lid = Number(l.id ?? l.labour_id ?? 0);
+        const uid = Number(l.user_id || 0);
+        const nm = normName(l.labour_name || l.full_name || l.name);
+        if (lid > 0) strictProjLabourIds.add(lid);
+        if (uid > 0) strictProjUserIds.add(uid);
+        if (nm) strictProjNames.add(nm);
+    });
+
+    const allLabourByUserId = new Map<number, any>();
+    const allLabourByName = new Map<string, any>();
+    (allLabours.length > 0 ? allLabours : strictProjLabours).forEach((l: any) => {
+        const uid = Number(l.user_id || 0);
+        const nm = normName(l.labour_name || l.full_name || l.name);
+        if (uid > 0) allLabourByUserId.set(uid, l);
+        if (nm) allLabourByName.set(nm, l);
+    });
+
+    const reconciled: any[] = [];
+    const seenUserIds = new Set<number>();
+    const seenNames = new Set<string>();
+
+    (rawMembers || []).forEach((m: any) => {
+        const uid = Number(m.user_id || m.user?.id || m.user?.user_id || m.id || 0);
+        const fullName = m.full_name || m.user?.full_name || m.user?.name || m.labour_name || m.name || `User ${uid || "Unknown"}`;
+        const nm = normName(fullName);
+        const rawRole = typeof m.role === "string"
+            ? m.role
+            : (m.role?.name || m.role_name || m.user?.role?.name || m.user?.role || "Member");
+        const roleKey = String(rawRole || "").toLowerCase().replace(/\s+/g, "");
+
+        const matchedLabour = (uid > 0 ? allLabourByUserId.get(uid) : undefined) || (nm ? allLabourByName.get(nm) : undefined);
+        const isLabourUser =
+            roleKey === "labour" ||
+            (Boolean(matchedLabour) && !MANAGEMENT_ROLES.has(roleKey));
+
+        if (isLabourUser && targetPid > 0) {
+            if (matchedLabour) {
+                const matchedLid = Number(matchedLabour.id ?? matchedLabour.labour_id ?? 0);
+                if (!strictProjLabourIds.has(matchedLid)) {
+                    // Assigned to another project or removed from this project -> exclude
+                    return;
+                }
+            } else if (allLabours.length > 0 && !strictProjUserIds.has(uid) && (!nm || !strictProjNames.has(nm))) {
+                // Labour role member not present in this project's labourers
+                return;
+            }
+        }
+
+        if (uid > 0 && seenUserIds.has(uid)) return;
+        if (uid > 0) seenUserIds.add(uid);
+        if (nm) seenNames.add(nm);
+
+        reconciled.push({
+            ...m,
+            user_id: uid || m.user_id || m.id,
+            full_name: fullName,
+            email: m.email || m.user?.email || "",
+            role: rawRole || "Member",
+            ...(matchedLabour ? {
+                labour_id: matchedLabour.id ?? matchedLabour.labour_id,
+                worker_code: matchedLabour.worker_code || m.worker_code,
+                skill_type: matchedLabour.skill_type || matchedLabour.skill_category || m.skill_type,
+                status: matchedLabour.status || m.status,
+                is_active: matchedLabour.is_active ?? m.is_active,
+            } : {}),
+        });
+    });
+
+    strictProjLabours.forEach((l: any) => {
+        const labUid = Number(l.user_id || 0);
+        const lid = Number(l.id ?? l.labour_id ?? 0);
+        const lName = l.labour_name || l.name || `Worker #${lid}`;
+        const nm = normName(lName);
+
+        if (options?.requireUserId && labUid <= 0) return;
+        if (labUid > 0 && seenUserIds.has(labUid)) return;
+        if (labUid <= 0 && nm && seenNames.has(nm)) return;
+        if (nm && seenNames.has(nm)) return;
+
+        if (labUid > 0) seenUserIds.add(labUid);
+        if (nm) seenNames.add(nm);
+
+        const resolvedUid = labUid > 0 ? labUid : (lid > 0 ? -lid : 0);
+        reconciled.push({
+            id: resolvedUid,
+            user_id: resolvedUid,
+            labour_id: lid,
+            is_labour_only: labUid <= 0,
+            full_name: lName,
+            labour_name: lName,
+            email: l.email || "",
+            role: "Labour",
+            skill_type: l.skill_type || l.skill_category || "General",
+            worker_code: l.worker_code,
+            status: l.status || "Active",
+            is_active: l.is_active ?? (String(l.status || "").toLowerCase() !== "inactive"),
+        });
+    });
+
+    return reconciled;
 };
 
 export const labourService = {
@@ -335,6 +532,7 @@ export const labourService = {
                 custom_ot_rate_per_hour: (data as any).custom_ot_rate_per_hour,
                 contractor_id: data.contractor_id,
                 labour_type_id: data.labour_type_id,
+                project_id: (data as any).project_id,
                 aadhaar_number: (data as any).aadhaar_number,
                 pan_number: (data as any).pan_number,
                 mobile_number: (data as any).mobile_number,
@@ -469,12 +667,23 @@ export const labourService = {
      * Assign labour to a project
      * PUT /api/v1/labour/{labour_id}
      */
-    async assignLabourToProject(labourId: number | string, projectId: number | string) {
+    async assignLabourToProject(labourId: number | string, projectId: number | string, userId?: number | string | null) {
         try {
-            console.log(`Assigning Labour ${labourId} to Project ${projectId} via POST /projects/${projectId}/members/${labourId}`);
-            const response = await api.post(`projects/${projectId}/members/${labourId}`);
-            console.log("labourService.assignLabourToProject Success (200 OK):", response.data);
-            return response.data;
+            let resolvedUserId = userId ? Number(userId) : 0;
+            if (!resolvedUserId && Number(labourId) > 0) {
+                try {
+                    const lab = await this.getLabourById(Number(labourId));
+                    resolvedUserId = Number(lab?.user_id || 0);
+                } catch {}
+            }
+            if (Number(labourId) > 0) {
+                await this.updateLabour(Number(labourId), { project_id: Number(projectId) } as any).catch(() => {});
+            }
+            if (resolvedUserId > 0) {
+                const response = await api.post(`projects/${projectId}/members/${resolvedUserId}`);
+                return response.data;
+            }
+            return { message: "Assigned project to labour" };
         } catch (err: any) {
             console.warn("assignLabourToProject API error, using virtual success fallback:", err.message);
             const index = this._mockLabours.findIndex((l: any) => l.id === Number(labourId));

@@ -4,7 +4,7 @@ import { Calendar, UserCircle, Briefcase, FileText, Check, Mic, Square, Play, Pa
 import Modal from '../../../components/common/Modal';
 import { CustomSelect, CustomMultiSelect } from '../../../components/common/CustomDropdown';
 import { projectService } from '../../../services/projectService';
-import { labourService, filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours } from '../../../services/labourService';
+import { labourService, filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours, reconcileProjectMembersWithLabours } from '../../../services/labourService';
 import { boqService } from '../../../services/boqService';
 import { masterService } from '../../../services/masterService';
 import { formatApiError } from '../../../utils/apiError';
@@ -140,15 +140,16 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
     const fetchMembers = async () => {
         if (!targetProjectId) return;
         try {
-            const [membersRes, { projLabours, mergedLabours }] = await Promise.all([
+            const [membersRes, { projLabours, allLabours, mergedLabours }] = await Promise.all([
                 projectService.getProjectMembers(targetProjectId),
                 getMergedProjectLabours(targetProjectId)
             ]);
             const rawMembers = Array.isArray(membersRes) ? membersRes : (membersRes?.items || membersRes?.data || membersRes?.members || []);
-            const activeMembers = filterActiveAssignees(rawMembers, mergedLabours);
+            const projectScopedMembers = reconcileProjectMembersWithLabours(rawMembers, targetProjectId, projLabours, allLabours, { requireUserId: true });
+            const activeMembers = filterActiveAssignees(projectScopedMembers, mergedLabours);
             setActiveLabours(filterActiveAssignees(projLabours, mergedLabours));
             setEmployees(activeMembers);
-            setSelectedEmployees(prev => prev.filter(id => activeMembers.some((m: any) => Number(m.id || m.user_id) === Number(id))));
+            setSelectedEmployees(prev => prev.filter(id => activeMembers.some((m: any) => Number(m.user_id || m.id) === Number(id))));
         } catch (error) {
             console.error("Failed to load project members", error);
         }
@@ -176,7 +177,7 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
         if (!isOpen || employees.length === 0) return;
         const removedNames: string[] = [];
         const filtered = selectedEmployees.filter(id => {
-            const emp = employees.find((m: any) => Number(m.id || m.user_id) === Number(id));
+            const emp = employees.find((m: any) => Number(m.user_id || m.id) === Number(id));
             if (emp && absentLookup.isItemAbsent(emp)) {
                 removedNames.push(emp.full_name || emp.name || emp.labour_name || `User ${id}`);
                 return false;
@@ -671,7 +672,7 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
                                 values={selectedEmployees}
                                 onChange={(vals: any[]) => {
                                     const nextIds = (vals as number[]).filter(id => {
-                                        const emp = employees.find((m: any) => Number(m.id || m.user_id) === Number(id));
+                                        const emp = employees.find((m: any) => Number(m.user_id || m.id) === Number(id));
                                         if (emp && absentLookup.isItemAbsent(emp)) {
                                             const name = emp.full_name || emp.name || emp.labour_name || "Labour";
                                             const msg = `Selected labour (${name}) is marked Absent ${effectiveStartDate === todayStr ? "today" : `on ${effectiveStartDate}`} and cannot be assigned.`;
@@ -694,8 +695,8 @@ const CreateTaskDrawer = ({ isOpen, onClose, projectId, onSuccess }: CreateTaskM
                                 options={employees.map((emp: any) => {
                                     const isAbsent = absentLookup.isItemAbsent(emp);
                                     return {
-                                        id: emp.id || emp.user_id,
-                                        label: emp.full_name || emp.name || emp.labour_name || `User ${emp.id || emp.user_id}`,
+                                        id: emp.user_id || emp.id,
+                                        label: emp.full_name || emp.name || emp.labour_name || `User ${emp.user_id || emp.id}`,
                                         badge: isAbsent ? (effectiveStartDate === todayStr ? 'ABSENT TODAY' : 'ABSENT') : (emp.skill_type || emp.role || 'GENERAL'),
                                         disabled: isAbsent,
                                         searchKey: `${emp.worker_code || ''} ${emp.id || ''} ${emp.role || ''} ${emp.full_name || emp.name || ''}`

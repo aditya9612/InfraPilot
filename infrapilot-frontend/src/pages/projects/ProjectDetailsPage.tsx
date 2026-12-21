@@ -4,6 +4,7 @@ import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import Pagination from "../../components/common/Pagination";
 import { projectService, normalizeProjectStatus } from "../../services/projectService";
+import { getMergedProjectLabours, reconcileProjectMembersWithLabours } from "../../services/labourService";
 import { boqService } from "../../services/boqService";
 import { sitePhotoService } from "../../services/sitePhotoService";
 import { expenseService } from "../../services/expenseService";
@@ -129,11 +130,12 @@ const ProjectDetailsPage = () => {
       // Stage 2: Load secondary data modules in parallel
       // We don't await this entire block before showing the page
       const loadSecondaryData = async () => {
-        const [mData, msData, tData, sData, prData, plData, fsData, phData, lData, eData, boqSummaryData, boqItemsData] = await Promise.all([
+        const [mData, mergedLabRes, msData, tData, sData, prData, plData, fsData, phData, lData, eData, boqSummaryData, boqItemsData] = await Promise.all([
           projectService.getProjectMembers(projectId).catch((err) => {
             console.warn("Members Load Failure:", err);
             return [];
           }),
+          getMergedProjectLabours(projectId).catch(() => ({ projLabours: [], allLabours: [], mergedLabours: [] })),
           projectService.getMilestones(projectId).catch((err) => {
             console.warn("Milestones Load Failure:", err);
             return [];
@@ -156,11 +158,18 @@ const ProjectDetailsPage = () => {
           boqService.getBoqs({ project_id: projectId, limit: 100 } as any).catch(() => ({ items: [] })),
         ]);
 
-        // Process Members
+        // Process Members reconciled with SE's project-wise labour assignments
         const rawMembers = Array.isArray(mData) ? mData : mData.items || mData.data || [];
-        const mappedMembers = rawMembers.map((m: any) => ({
+        const reconciledMembers = reconcileProjectMembersWithLabours(
+          rawMembers,
+          projectId,
+          mergedLabRes?.projLabours || [],
+          mergedLabRes?.allLabours || []
+        );
+        const mappedMembers = reconciledMembers.map((m: any) => ({
+          ...m,
           user_id: m.user_id || m.user?.id || m.user?.user_id || m.id,
-          full_name: m.full_name || m.user?.full_name || m.user?.name || `User ${m.user_id || m.id || "Unknown"}`,
+          full_name: m.full_name || m.labour_name || m.user?.full_name || m.user?.name || `User ${m.user_id || m.id || "Unknown"}`,
           email: m.email || m.user?.email || "",
           role: m.role || m.user?.role || "Member"
         }));
@@ -584,7 +593,19 @@ const ProjectDetailsPage = () => {
   const handleRemoveMemberConfirm = async () => {
     if (memberToDelete) {
       try {
-        await projectService.removeMember(projectId, memberToDelete);
+        if (memberToDelete > 0) {
+          await projectService.removeMember(projectId, memberToDelete);
+        }
+        try {
+          const matchedMember = members.find((m: any) => Number(m.user_id) === Number(memberToDelete));
+          const rawMap = localStorage.getItem("infrapilot_labour_projects");
+          if (rawMap) {
+            const map = JSON.parse(rawMap);
+            if ((matchedMember as any)?.labour_id) delete map[(matchedMember as any).labour_id];
+            if (matchedMember?.full_name) delete map[`name_${matchedMember.full_name.toLowerCase().trim()}`];
+            localStorage.setItem("infrapilot_labour_projects", JSON.stringify(map));
+          }
+        } catch {}
         toast.success("Member removed from project");
         setIsDeleteMemberModalOpen(false);
         setMemberToDelete(null);

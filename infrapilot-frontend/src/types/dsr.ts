@@ -1,6 +1,6 @@
 export interface SafetyChecklistEntry {
   item: string;
-  status: boolean;
+  status: boolean | "";
   remarks?: string;
   source?: string;
 }
@@ -17,8 +17,8 @@ export interface TomorrowPlanEntry {
 export interface LabourPlanEntry {
   labour_type_id?: number | null;
   labour_category: string;
-  required_count: number;
-  present_count?: number | null;
+  required_count: number | "";
+  present_count?: number | string | null;
   remarks?: string;
 }
 

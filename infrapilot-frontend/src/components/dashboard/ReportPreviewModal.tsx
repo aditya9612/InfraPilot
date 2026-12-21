@@ -1,5 +1,5 @@
 import Modal from "../common/Modal";
-import { FileText, Download, Share2, Printer, Package, Calendar, TrendingDown } from "lucide-react";
+import { FileText, Download, Share2, Package, Calendar, TrendingDown } from "lucide-react";
 import FullDPRView from "../dsr/FullDPRView";
 
 interface ReportPreviewModalProps {
@@ -228,16 +228,7 @@ const ReportPreviewModal = ({
     };
 
     const footer = (
-        <div className="flex items-center justify-between w-full">
-            <div className="flex gap-2">
-                <button
-                    onClick={() => window.print()}
-                    className="p-2.5 bg-slate-50 text-slate-500 hover:bg-slate-100 rounded-xl transition-all"
-                    title="Print Report"
-                >
-                    <Printer size={18} />
-                </button>
-            </div>
+        <div className="flex items-center justify-end w-full">
             <div className="flex gap-3">
                 {onExport && (
                     <>

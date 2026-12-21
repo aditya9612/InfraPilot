@@ -19,7 +19,7 @@ import Modal from '../../../components/common/Modal';
 import { projectService } from '../../../services/projectService';
 import { boqService } from '../../../services/boqService';
 import { workProgressService } from '../../../services/workProgressService';
-import labourService, { filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours } from '../../../services/labourService';
+import labourService, { filterActiveAssignees, buildAbsentLabourLookup, getMergedProjectLabours, reconcileProjectMembersWithLabours } from '../../../services/labourService';
 import { useProject } from '../../../context/ProjectContext';
 import type { Task, ProjectMember, ProjectStatus } from '../../../types/project';
 import { formatDisplayDate, formatDateTimeToIST } from '../../../utils/dateUtils';
@@ -348,10 +348,11 @@ const TaskManagementPage = () => {
             Promise.all([
                 projectService.getProjectMembers(projectId),
                 getMergedProjectLabours(projectId)
-            ]).then(([res, { projLabours, mergedLabours }]: any) => {
+            ]).then(([res, { projLabours, allLabours, mergedLabours }]: any) => {
                 const rawMembers = Array.isArray(res) ? res : (res?.items || res?.data || res?.members || []);
+                const scopedMembers = reconcileProjectMembersWithLabours(rawMembers, projectId, projLabours, allLabours, { requireUserId: true });
                 setMergedCompanyLabours(mergedLabours);
-                setProjectMembers(filterActiveAssignees(rawMembers, mergedLabours));
+                setProjectMembers(filterActiveAssignees(scopedMembers, mergedLabours));
                 setProjectLabours(filterActiveAssignees(projLabours, mergedLabours));
             }).catch(() => { });
         }
@@ -686,9 +687,10 @@ const TaskManagementPage = () => {
             Promise.all([
                 projectService.getProjectMembers(editProjectId),
                 getMergedProjectLabours(editProjectId)
-            ]).then(([membersData, { projLabours, mergedLabours }]: any) => {
+            ]).then(([membersData, { projLabours, allLabours, mergedLabours }]: any) => {
                 const rawMembers = Array.isArray(membersData) ? membersData : (membersData?.items || membersData?.data || membersData?.members || []);
-                setEditLabours(filterActiveAssignees(rawMembers, mergedLabours));
+                const scopedMembers = reconcileProjectMembersWithLabours(rawMembers, editProjectId, projLabours, allLabours, { requireUserId: true });
+                setEditLabours(filterActiveAssignees(scopedMembers, mergedLabours));
                 setEditActiveLabours(filterActiveAssignees(projLabours, mergedLabours));
             }).catch((err: any) => {
                 console.error("Failed to load labours for edit modal", err);
@@ -2397,7 +2399,7 @@ const TaskManagementPage = () => {
                             type="submit"
                             className="h-10 px-8 bg-amber-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 active:scale-95"
                         >
-                            Edit task
+                            Save Changes
                         </button>
                     </>
                 }
@@ -2927,12 +2929,13 @@ const TaskManagementPage = () => {
                                         </>
                                     )}
 
-                                    {filterActiveAssignees(projectLabours, mergedCompanyLabours).length > 0 && (
+                                    {filterActiveAssignees(projectLabours, mergedCompanyLabours).filter((l: any) => !projectMembers.some((m: any) => Number(m.user_id) === Number(l.user_id || l.id))).length > 0 && (
                                         <>
                                             <div className="px-4 py-1.5 bg-slate-50 border-y border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0">Labours</div>
-                                            {filterActiveAssignees(projectLabours, mergedCompanyLabours).map(l => {
+                                            {filterActiveAssignees(projectLabours, mergedCompanyLabours).filter((l: any) => !projectMembers.some((m: any) => Number(m.user_id) === Number(l.user_id || l.id))).map(l => {
                                                 const isAbsent = passAbsentLookup.isItemAbsent(l);
                                                 const lName = l.labour_name || l.name;
+                                                const assignId = l.user_id || l.id;
                                                 return (
                                                     <div
                                                         key={`l_${l.id}`}
@@ -2944,10 +2947,10 @@ const TaskManagementPage = () => {
                                                                 return;
                                                             }
                                                             setPassAbsentWarning(null);
-                                                            setPassNewUserId(l.id);
+                                                            setPassNewUserId(assignId);
                                                             setIsPassUserDropdownOpen(false);
                                                         }}
-                                                        className={`px-4 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${isAbsent ? 'opacity-60 cursor-not-allowed bg-slate-50/70 text-slate-400' : `cursor-pointer hover:bg-slate-50 ${passNewUserId === l.id ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700'}`}`}
+                                                        className={`px-4 py-2.5 text-sm flex items-center justify-between gap-2 transition-colors ${isAbsent ? 'opacity-60 cursor-not-allowed bg-slate-50/70 text-slate-400' : `cursor-pointer hover:bg-slate-50 ${passNewUserId === assignId ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700'}`}`}
                                                     >
                                                         <span>
                                                             {lName} <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">(Labour)</span>

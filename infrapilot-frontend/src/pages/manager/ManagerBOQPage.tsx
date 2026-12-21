@@ -40,7 +40,6 @@ import Pagination from "../../components/common/Pagination";
 import CreateBOQModal from "../../components/forms/CreateBOQModal";
 import BOQDetailsModal from "../../components/dashboard/BOQDetailsModal";
 import ConfirmModal from "../../components/common/ConfirmModal";
-import UpdateActualsModal from "../../components/forms/UpdateActualsModal";
 import BOQHistoryModal from "../../components/dashboard/BOQHistoryModal";
 import OptimizationModal from "../../components/dashboard/OptimizationModal";
 import BulkImportBOQModal from "../../components/forms/BulkImportBOQModal";
@@ -91,7 +90,6 @@ const ManagerBOQPage = () => {
     // Advanced Feature States
     const [versionsList, setVersionsList] = useState<number[]>([]);
     const [selectedVersion, setSelectedVersion] = useState<number | "latest">("latest");
-    const [isActualsModalOpen, setIsActualsModalOpen] = useState(false);
     const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
     const [activeItemForModal, setActiveItemForModal] = useState<BoqItem | null>(null);
     const [exportMenuId, setExportMenuId] = useState<number | null>(null);
@@ -303,22 +301,6 @@ const ManagerBOQPage = () => {
     };
 
 
-    const handleUpdateActualsSubmit = async (data: {
-        actual_quantity: number;
-        actual_cost: number;
-    }) => {
-        if (activeItemForModal) {
-            try {
-                await boqService.updateBoqActuals(activeItemForModal.id, data);
-                toast.success("Actuals updated successfully!");
-                await refreshBoqs();
-            } catch (error: any) {
-                console.error("Failed to update actuals:", error);
-                throw error;
-            }
-        }
-    };
-
     const handleExport = async (item: BoqItem, format: "excel" | "pdf" | "json") => {
         if (isExporting) return;
 
@@ -436,11 +418,6 @@ const ManagerBOQPage = () => {
             setIsExporting(false);
             setExportMenuId(null);
         }
-    };
-
-    const openActualsModal = (item: BoqItem) => {
-        setActiveItemForModal(item);
-        setIsActualsModalOpen(true);
     };
 
     const handleAddBoqItemSubmit = async (data: any) => {
@@ -917,7 +894,6 @@ const ManagerBOQPage = () => {
                                                                     <button onClick={() => { setSelectedBoqGroupId(item.true_group_id || item.boq_group_id || item.id); setIsAddBoqItemModalOpen(true); }} className="p-1.5 text-slate-500 hover:text-primary transition-colors" title="Add Item to Group"><Plus className="w-4 h-4" /></button>
                                                                     <button onClick={() => setBomYieldItem(item)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Material BOM & Yield Analysis"><BarChart3 className="w-4 h-4" /></button>
                                                                     <button onClick={() => handleViewDetails(item)} className="p-1.5 text-slate-500 hover:text-slate-900 transition-colors" title="View Details"><Eye className="w-4 h-4" /></button>
-                                                                    <button onClick={() => openActualsModal(item)} className="p-1.5 text-slate-500 hover:text-emerald-600 transition-colors" title="Update Actuals"><TrendingUp className="w-4 h-4" /></button>
                                                                     <button onClick={() => handleDownloadReport(item)} className="p-1.5 text-slate-500 hover:text-indigo-500 transition-colors" title="Download Report"><FileText className="w-4 h-4" /></button>
                                                                     <button onClick={() => handleViewAlerts(item)} className="p-1.5 text-slate-500 hover:text-amber-500 transition-colors" title="View Alerts"><Bell className="w-4 h-4" /></button>
                                                                     <button onClick={() => openOptimizationModal(item)} className="p-1.5 text-slate-500 hover:text-amber-500 transition-colors" title="Optimize BOQ"><Sparkles className="w-4 h-4" /></button>
@@ -1002,20 +978,6 @@ const ManagerBOQPage = () => {
                 message="Are you sure you want to delete this BOQ item? This will remove the cost estimation for this specific item."
                 confirmText="Delete"
                 type="danger"
-            />
-
-            <UpdateActualsModal
-                isOpen={isActualsModalOpen}
-                onClose={() => setIsActualsModalOpen(false)}
-                onSubmit={handleUpdateActualsSubmit}
-                initialData={activeItemForModal ? {
-                    item_name: activeItemForModal.item_name,
-                    actual_quantity: activeItemForModal.actual_quantity,
-                    actual_cost: activeItemForModal.actual_cost,
-                    quantity: activeItemForModal.quantity,
-                    unit: activeItemForModal.unit,
-                    total_cost: activeItemForModal.total_cost || "0",
-                } : undefined}
             />
 
             {activeItemForModal && (

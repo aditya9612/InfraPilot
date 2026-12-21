@@ -3,7 +3,7 @@ import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
 import Pagination from "../../components/common/Pagination";
-import { Eye, Bell, CheckCheck } from "lucide-react";
+import { Eye, Bell } from "lucide-react";
 import Modal from "../../components/common/Modal";
 import { notificationService, type Notification } from "../../services/notificationService";
 
@@ -112,13 +112,6 @@ const ManagerNotificationsPage = () => {
 
   const paginatedNotifs = filteredNotifs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const handleMarkAllRead = async () => {
-    await notificationService.markAllAsRead("ProjectManager", notifications);
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-  };
-
-  
-
   const handleViewDetails = async (notif: Notification) => {
     setViewingNotif(notif);
     setIsViewModalOpen(true);
@@ -142,15 +135,6 @@ const ManagerNotificationsPage = () => {
               Notification Center
             </h1>
             <p className="text-slate-500 text-sm font-medium mt-1">View all your project alerts, approvals, and system messages.</p>
-          </div>
-          <div>
-            <button
-              onClick={handleMarkAllRead}
-              className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2"
-            >
-              <CheckCheck className="w-4 h-4" />
-              Mark All Read
-            </button>
           </div>
         </div>
 
@@ -349,7 +333,7 @@ const ManagerNotificationsPage = () => {
             </div>
             <button 
               onClick={() => setIsViewModalOpen(false)} 
-              className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all uppercase tracking-widest text-xs"
+              className="w-full py-3 bg-primary hover:bg-blue-600 text-white font-bold rounded-xl shadow-md shadow-primary/25 transition-all uppercase tracking-widest text-xs"
             >
               Close
             </button>

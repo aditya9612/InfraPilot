@@ -12,6 +12,7 @@ import DSRExtendedSections, {
   MIN_DSR_WORK_DONE_CHARS,
   getDsrWorkDoneError,
   getTomorrowPlanValidationError,
+  validateDsrExtendedSections,
 } from "../dsr/DSRExtendedSections";
 
 interface EditDSRModalProps {
@@ -28,6 +29,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
     tomorrow_plans: [],
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [contractors, setContractors] = useState<any[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -97,6 +99,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       setSafetyChecklistDirty(false);
       setTomorrowPlansDirty(false);
       setErrors({});
+      setHasAttemptedSubmit(false);
       if (dsr.latitude && dsr.longitude) {
         setGpsStatus("captured");
       } else {
@@ -203,6 +206,10 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
     if (workDoneErr) errs.work_done = workDoneErr;
     const planErr = getTomorrowPlanValidationError(formData.tomorrow_plans);
     if (planErr) errs.tomorrow_plans = planErr;
+    const extendedErrs = validateDsrExtendedSections(formData as DSRExtendedFormValues);
+    if (extendedErrs.messages.length > 0) {
+      errs.extended_sections = extendedErrs.messages[0];
+    }
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -213,10 +220,12 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
       toast.error("Approved DPR records are locked and cannot be edited.");
       return;
     }
+    setHasAttemptedSubmit(true);
     if (!validate()) {
       const planErr = getTomorrowPlanValidationError(formData.tomorrow_plans);
       const workDoneErr = getDsrWorkDoneError(formData.work_done);
-      toast.error(workDoneErr || planErr || "Please fill in all required fields correctly.");
+      const extendedErrs = validateDsrExtendedSections(formData as DSRExtendedFormValues);
+      toast.error(workDoneErr || planErr || extendedErrs.messages[0] || "Please fill in all required fields correctly.");
       return;
     }
     if (!dsr) return;
@@ -539,6 +548,7 @@ const EditDSRModal = ({ isOpen, onClose, dsr, onSuccess }: EditDSRModalProps) =>
         <DSRExtendedSections
           projectId={formData.project_id || dsr?.project_id || 0}
           values={formData as DSRExtendedFormValues}
+          showValidationErrors={hasAttemptedSubmit}
           onScalarChange={handleExtendedScalarChange}
           onLabourPlansChange={(plans) => {
             setFormData((prev) => ({ ...prev, labour_plans: plans }));

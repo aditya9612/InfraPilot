@@ -19,7 +19,6 @@ import { workProgressService } from "../../services/workProgressService";
 import { checklistService } from "../../services/checklistService";
 import { userService } from "../../services/userService";
 import toast from "react-hot-toast";
-import { parseNonNegativeInput } from "../../utils/numberInput";
 
 export const MIN_DSR_WORK_DONE_CHARS = 10;
 
@@ -30,6 +29,87 @@ export function getDsrWorkDoneError(value?: string | null): string | null {
     return `Work Done must be at least ${MIN_DSR_WORK_DONE_CHARS} characters.`;
   }
   return null;
+}
+
+export interface DSRExtendedValidationErrors {
+  safety_checklist: Record<number, { item?: string; status?: string }>;
+  tomorrow_plans: Record<number, { activity_name?: string; target_quantity?: string }>;
+  labour_plans: Record<number, { labour_category?: string; required_count?: string }>;
+  messages: string[];
+}
+
+export function validateDsrExtendedSections(values?: Partial<DSRExtendedFormValues> | null): DSRExtendedValidationErrors {
+  const result: DSRExtendedValidationErrors = {
+    safety_checklist: {},
+    tomorrow_plans: {},
+    labour_plans: {},
+    messages: [],
+  };
+  if (!values) return result;
+
+  if (Array.isArray(values.safety_checklist)) {
+    values.safety_checklist.forEach((row, idx) => {
+      const rowErr: { item?: string; status?: string } = {};
+      if (!row?.item || !String(row.item).trim()) {
+        rowErr.item = "Item is required.";
+        result.messages.push(`Section 8 (Row ${idx + 1}): Item is required`);
+      }
+      const rawStatus = (row as any)?.status;
+      if (rawStatus === undefined || rawStatus === null || rawStatus === "") {
+        rowErr.status = "Status is required.";
+        result.messages.push(`Section 8 (Row ${idx + 1}): Status is required`);
+      }
+      if (Object.keys(rowErr).length > 0) {
+        result.safety_checklist[idx] = rowErr;
+      }
+    });
+  }
+
+  if (Array.isArray(values.tomorrow_plans)) {
+    values.tomorrow_plans.forEach((row, idx) => {
+      const rowErr: { activity_name?: string; target_quantity?: string } = {};
+      if (!row?.activity_name || !String(row.activity_name).trim()) {
+        rowErr.activity_name = "Activity Name is required.";
+        result.messages.push(`Section 9 (Row ${idx + 1}): Activity Name is required`);
+      }
+      if (row?.target_quantity !== "" && row?.target_quantity !== undefined && row?.target_quantity !== null) {
+        const qty = Number(row.target_quantity);
+        if (!Number.isFinite(qty) || qty < 0) {
+          rowErr.target_quantity = "Target quantity cannot be negative.";
+          result.messages.push(`Section 9 (Row ${idx + 1}): Target quantity cannot be negative`);
+        }
+      }
+      if (Object.keys(rowErr).length > 0) {
+        result.tomorrow_plans[idx] = rowErr;
+      }
+    });
+  }
+
+  if (Array.isArray(values.labour_plans)) {
+    values.labour_plans.forEach((row, idx) => {
+      const rowErr: { labour_category?: string; required_count?: string } = {};
+      if (!row?.labour_category || !String(row.labour_category).trim()) {
+        rowErr.labour_category = "Labour Category is required.";
+        result.messages.push(`Section 4 (Row ${idx + 1}): Labour Category is required`);
+      }
+      const rawReq = row?.required_count;
+      if (rawReq === "" || rawReq === undefined || rawReq === null) {
+        rowErr.required_count = "Required Count is required.";
+        result.messages.push(`Section 4 (Row ${idx + 1}): Required Count is required`);
+      } else {
+        const reqNum = Number(rawReq);
+        if (!Number.isFinite(reqNum) || reqNum <= 0) {
+          rowErr.required_count = "Required Count must be at least 1.";
+          result.messages.push(`Section 4 (Row ${idx + 1}): Required Count must be at least 1`);
+        }
+      }
+      if (Object.keys(rowErr).length > 0) {
+        result.labour_plans[idx] = rowErr;
+      }
+    });
+  }
+
+  return result;
 }
 
 export function getTomorrowPlanValidationError(plans?: TomorrowPlanEntry[]): string | null {
@@ -126,6 +206,7 @@ interface DSRExtendedSectionsProps {
   onSafetyChecklistChange: (items: SafetyChecklistEntry[]) => void;
   onTomorrowPlansChange: (items: TomorrowPlanEntry[]) => void;
   readOnly?: boolean;
+  showValidationErrors?: boolean;
 }
 
 export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
@@ -136,6 +217,7 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
   onSafetyChecklistChange,
   onTomorrowPlansChange,
   readOnly = false,
+  showValidationErrors = false,
 }) => {
   const [users, setUsers] = useState<
     { id: number; name: string; role: string }[]
@@ -232,6 +314,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
     "block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1";
   const inputClasses =
     "w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-300 disabled:bg-slate-50 disabled:cursor-not-allowed";
+  const getRowInputClasses = (hasError?: boolean) =>
+    `w-full px-3.5 py-2 bg-white border ${hasError ? "border-rose-400 focus:ring-rose-200 focus:border-rose-500" : "border-slate-200 focus:ring-primary/20 focus:border-primary"} rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 transition-all placeholder:text-slate-300 disabled:bg-slate-50 disabled:cursor-not-allowed`;
+  const extendedValidation = showValidationErrors ? validateDsrExtendedSections(values) : null;
 
   const handleLoadProjectSafetyChecklists = async () => {
     if (!projectId) {
@@ -448,10 +533,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
           </p>
         ) : (
           <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-            {safetyChecklist.map((row, idx) => (
+            {safetyChecklist.map((row, idx) => {
+              const rowErr = extendedValidation?.safety_checklist[idx];
+              return (
               <div
                 key={idx}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50/70 p-3 rounded-xl border border-slate-200/70"
+                className={`grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start p-3 rounded-xl border ${rowErr ? "bg-rose-50/40 border-rose-200" : "bg-slate-50/70 border-slate-200/70"}`}
               >
                 <div className="sm:col-span-5">
                   <label className={childLabelClasses}>
@@ -467,8 +554,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                       onSafetyChecklistChange(next);
                     }}
                     placeholder="Safety verification point..."
-                    className={inputClasses}
+                    className={getRowInputClasses(!!rowErr?.item)}
                   />
+                  {rowErr?.item && (
+                    <p className="mt-1 text-[11px] font-bold text-rose-600">{rowErr.item}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <label className={childLabelClasses}>
@@ -478,20 +568,29 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   <select
                     disabled={readOnly}
                     value={
-                      normalizeSafetyChecklistStatus(row.status)
-                        ? "true"
-                        : "false"
+                      row.status === "" || row.status === undefined || row.status === null
+                        ? ""
+                        : normalizeSafetyChecklistStatus(row.status)
+                          ? "true"
+                          : "false"
                     }
                     onChange={(e) => {
                       const next = [...safetyChecklist];
-                      next[idx] = { ...row, status: e.target.value === "true" };
+                      next[idx] = {
+                        ...row,
+                        status: e.target.value === "" ? "" : e.target.value === "true",
+                      };
                       onSafetyChecklistChange(next);
                     }}
-                    className={inputClasses}
+                    className={getRowInputClasses(!!rowErr?.status)}
                   >
+                    <option value="">Select</option>
                     <option value="true">Pass (true)</option>
                     <option value="false">Fail (false)</option>
                   </select>
+                  {rowErr?.status && (
+                    <p className="mt-1 text-[11px] font-bold text-rose-600">{rowErr.status}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <label className={childLabelClasses}>Remarks</label>
@@ -523,7 +622,7 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-1 flex justify-end">
+                <div className="sm:col-span-1 flex justify-end pt-5">
                   {!readOnly && (
                     <button
                       type="button"
@@ -540,7 +639,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   )}
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>
@@ -595,10 +695,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
           </p>
         ) : (
           <div className="space-y-2.5">
-            {tomorrowPlans.map((row, idx) => (
+            {tomorrowPlans.map((row, idx) => {
+              const rowErr = extendedValidation?.tomorrow_plans[idx];
+              return (
               <div
                 key={idx}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70"
+                className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-start p-3.5 rounded-xl border ${rowErr ? "bg-rose-50/40 border-rose-200" : "bg-slate-50/70 border-slate-200/70"}`}
               >
                 <div className="sm:col-span-6 lg:col-span-5">
                   <label className={childLabelClasses}>
@@ -616,8 +718,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                       onTomorrowPlansChange(next);
                     }}
                     placeholder="e.g. Slab Casting"
-                    className={inputClasses}
+                    className={getRowInputClasses(!!rowErr?.activity_name)}
                   />
+                  {rowErr?.activity_name && (
+                    <p className="mt-1 text-[11px] font-bold text-rose-600">{rowErr.activity_name}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-6 lg:col-span-4">
                   <label className={childLabelClasses}>Location</label>
@@ -655,8 +760,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                       onTomorrowPlansChange(next);
                     }}
                     placeholder="0"
-                    className={inputClasses}
+                    className={getRowInputClasses(!!rowErr?.target_quantity)}
                   />
+                  {rowErr?.target_quantity && (
+                    <p className="mt-1 text-[11px] font-bold text-rose-600">{rowErr.target_quantity}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-6 lg:col-span-4">
                   <label className={childLabelClasses}>Unit</label>
@@ -713,7 +821,7 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                           tomorrowPlans.filter((_, i) => i !== idx),
                         )
                       }
-                      className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
+                      className="p-2 mt-5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
                       title="Remove Row"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -721,7 +829,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   )}
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>
@@ -762,10 +871,12 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
           </p>
         ) : (
           <div className="space-y-2.5">
-            {labourPlans.map((row, idx) => (
+            {labourPlans.map((row, idx) => {
+              const rowErr = extendedValidation?.labour_plans[idx];
+              return (
               <div
                 key={idx}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/70"
+                className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-start p-3.5 rounded-xl border ${rowErr ? "bg-rose-50/40 border-rose-200" : "bg-slate-50/70 border-slate-200/70"}`}
               >
                 <div className="sm:col-span-6 lg:col-span-4">
                   <label className={childLabelClasses}>
@@ -814,8 +925,11 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                       onLabourPlansChange(next);
                     }}
                     placeholder="e.g. Mason, Helper"
-                    className={inputClasses}
+                    className={getRowInputClasses(!!rowErr?.labour_category)}
                   />
+                  {rowErr?.labour_category && (
+                    <p className="mt-1 text-[11px] font-bold text-rose-600">{rowErr.labour_category}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-4 lg:col-span-3">
                   <label className={childLabelClasses}>
@@ -824,9 +938,9 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   </label>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
                     disabled={readOnly}
-                    value={row.required_count ?? 0}
+                    value={row.required_count ?? ""}
                     onKeyDown={(e) => {
                       if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                     }}
@@ -834,12 +948,16 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                       const next = [...labourPlans];
                       next[idx] = {
                         ...row,
-                        required_count: Number(e.target.value) || 0,
+                        required_count: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)),
                       };
                       onLabourPlansChange(next);
                     }}
-                    className={inputClasses}
+                    placeholder="1"
+                    className={getRowInputClasses(!!rowErr?.required_count)}
                   />
+                  {rowErr?.required_count && (
+                    <p className="mt-1 text-[11px] font-bold text-rose-600">{rowErr.required_count}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-4 lg:col-span-3">
                   <label className={childLabelClasses}>Present</label>
@@ -880,7 +998,7 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                     className={inputClasses}
                   />
                 </div>
-                <div className="sm:col-span-1 flex justify-end">
+                <div className="sm:col-span-1 flex justify-end pt-5">
                   {!readOnly && (
                     <button
                       type="button"
@@ -897,7 +1015,8 @@ export const DSRExtendedSections: React.FC<DSRExtendedSectionsProps> = ({
                   )}
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>

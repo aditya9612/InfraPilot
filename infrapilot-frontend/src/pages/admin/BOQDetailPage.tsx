@@ -12,7 +12,6 @@ import type { ActivityItem } from "../../types/workProgress";
 import type { BoqItem, BoqSummary } from "../../types/boq";
 import type { Project } from "../../types/project";
 import {
-    TrendingUp,
     Layers,
     Download,
     Eye,
@@ -33,7 +32,6 @@ import {
     Trash2,
     FileCheck,
 } from "lucide-react";
-import UpdateActualsModal from "../../components/forms/UpdateActualsModal";
 import BOQHistoryModal from "../../components/dashboard/BOQHistoryModal";
 import BOQDetailsModal from "../../components/dashboard/BOQDetailsModal";
 import StatCard from "../../components/common/StatCard";
@@ -78,7 +76,6 @@ const BOQDetailPage = () => {
     const [activeTab, setActiveTab] = useState("overview");
     const [selectedVersion, setSelectedVersion] = useState<number | "latest">("latest");
     const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
-    const [isActualsModalOpen, setIsActualsModalOpen] = useState(false);
     const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -171,19 +168,6 @@ const BOQDetailPage = () => {
     const handleVersionChange = (version: number | "latest") => {
         setSelectedVersion(version);
         setCurrentPage(1); // Reset to first page when version changes
-    };
-
-    const handleUpdateActuals = async (data: { actual_quantity: number; actual_cost: number }) => {
-        if (!activeItem) return;
-        try {
-            await boqService.updateBoqActuals(activeItem.id, data);
-            toast.success("Actuals updated successfully");
-            setIsActualsModalOpen(false);
-            fetchData();
-        } catch (error) {
-            console.error("Failed to update actuals:", error);
-            throw error;
-        }
     };
 
     const handleRequestApproval = async (item: BoqItem) => {
@@ -626,7 +610,6 @@ const BOQDetailPage = () => {
                                                                         <FileCheck className="w-4 h-4" />
                                                                     </button>
                                                                 )}
-                                                            <button onClick={() => { setActiveItem(item); setIsActualsModalOpen(true); }} className="p-2 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all" title="Update Actuals"><TrendingUp className="w-4 h-4" /></button>
                                                             <button onClick={() => { setActiveItem(item); setIsHistoryModalOpen(true); }} className="p-2 text-slate-400 hover:text-violet-500 hover:bg-violet-50 rounded-xl transition-all" title="History"><History className="w-4 h-4" /></button>
                                                             <button onClick={() => { setActiveItem(item); setIsCreateModalOpen(true); }} className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-xl transition-all" title="Edit Item"><Pencil className="w-4 h-4" /></button>
                                                             <button onClick={() => { setActiveItem(item); setIsDetailsModalOpen(true); }} className="p-2 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-xl transition-all" title="View Detail"><Eye className="w-4 h-4" /></button>
@@ -809,19 +792,6 @@ const BOQDetailPage = () => {
 
             {activeItem && (
                 <>
-                    <UpdateActualsModal
-                        isOpen={isActualsModalOpen}
-                        onClose={() => setIsActualsModalOpen(false)}
-                        onSubmit={handleUpdateActuals}
-                        initialData={{
-                            item_name: activeItem.item_name,
-                            actual_quantity: activeItem.actual_quantity,
-                            actual_cost: activeItem.actual_cost,
-                            quantity: activeItem.quantity,
-                            unit: activeItem.unit,
-                            total_cost: String(activeItem.total_cost || "0")
-                        }}
-                    />
                     <BOQHistoryModal
                         isOpen={isHistoryModalOpen}
                         onClose={() => setIsHistoryModalOpen(false)}

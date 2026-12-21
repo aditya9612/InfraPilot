@@ -5,6 +5,7 @@ import { boqService } from "../../services/boqService";
 import { masterService, type MasterEntity } from "../../services/masterService";
 import { materialService } from "../../services/materialService";
 import { BOQ_CATEGORIES } from "../../config/constants";
+import { CustomSelect } from "../common/CustomDropdown";
 import type { BoqItem } from "../../types/boq";
 import type { Material } from "../../types/material";
 
@@ -25,10 +26,10 @@ interface CompositeItemDraft {
   item_name: string;
   description: string;
   category: string;
-  quantity: number;
+  quantity: number | "";
   unit: string;
-  unit_cost: number;
-  rate_per_unit: number;
+  unit_cost: number | "";
+  rate_per_unit: number | "";
   activity_type_id: number;
   materials: CompositeMaterialDraft[];
 }
@@ -62,8 +63,8 @@ const createEmptyCompositeItem = (index = 1): CompositeItemDraft => ({
   category: BOQ_CATEGORIES?.[0] || "Civil",
   quantity: 1,
   unit: "cum",
-  unit_cost: 0,
-  rate_per_unit: 0,
+  unit_cost: "",
+  rate_per_unit: "",
   activity_type_id: 0,
   materials: [createEmptyCompositeMaterial()],
 });
@@ -89,7 +90,7 @@ export const CompositeCreateBOQModal: React.FC<{
   const [selectedProjId, setSelectedProjId] = useState<number>(projectId || 0);
   const [projectName, setProjectName] = useState<string>("");
   const [clientName, setClientName] = useState<string>("");
-  const [boqGroupName, setBoqGroupName] = useState<string>("Main Civil BOQ");
+  const [boqGroupName, setBoqGroupName] = useState<string>("");
   const [items, setItems] = useState<CompositeItemDraft[]>([createEmptyCompositeItem(1)]);
 
   const [activityTypes, setActivityTypes] = useState<MasterEntity[]>([]);
@@ -102,9 +103,7 @@ export const CompositeCreateBOQModal: React.FC<{
     setProjectName(matched?.project_name || matched?.name || "");
     const resolvedClient =
       matched?.client_name || matched?.owner_name || matched?.client?.name || matched?.owner?.name || "";
-    if (resolvedClient) {
-      setClientName(resolvedClient);
-    }
+    setClientName(resolvedClient || "");
   };
 
   useEffect(() => {
@@ -112,7 +111,7 @@ export const CompositeCreateBOQModal: React.FC<{
     const initialProj = projectId || projects[0]?.id || 0;
     setSelectedProjId(initialProj);
     syncProjectFields(initialProj);
-    setBoqGroupName("Main Civil BOQ");
+    setBoqGroupName("");
     setItems([createEmptyCompositeItem(1)]);
 
     Promise.all([
@@ -153,9 +152,6 @@ export const CompositeCreateBOQModal: React.FC<{
       prev.map((it, idx) => {
         if (idx !== itemIdx) return it;
         const next: CompositeItemDraft = { ...it, [field]: value };
-        if (field === "unit_cost" && (it.rate_per_unit === it.unit_cost || it.rate_per_unit === 0)) {
-          next.rate_per_unit = Number(value);
-        }
         if (field === "quantity") {
           const boqQty = Number(value) || 0;
           next.materials = it.materials.map((m) => ({
@@ -251,8 +247,24 @@ export const CompositeCreateBOQModal: React.FC<{
       toast.error("Please select a Project.");
       return;
     }
+    if (!boqGroupName.trim()) {
+      toast.error("Please enter a BOQ Group Name.");
+      return;
+    }
     if (items.some((it) => !it.item_name.trim())) {
       toast.error("Every BOQ item requires an Item Name.");
+      return;
+    }
+    if (items.some((it) => it.quantity === "" || Number(it.quantity) <= 0)) {
+      toast.error("Every BOQ item requires a Quantity greater than 0.");
+      return;
+    }
+    if (items.some((it) => !it.unit.trim())) {
+      toast.error("Every BOQ item requires a Unit.");
+      return;
+    }
+    if (items.some((it) => it.unit_cost === "" || isNaN(Number(it.unit_cost)) || Number(it.unit_cost) < 0)) {
+      toast.error("Every BOQ item requires a valid Unit Cost.");
       return;
     }
 
@@ -269,7 +281,7 @@ export const CompositeCreateBOQModal: React.FC<{
         quantity: Number(it.quantity),
         unit: it.unit.trim(),
         unit_cost: Number(it.unit_cost),
-        rate_per_unit: Number(it.rate_per_unit),
+        rate_per_unit: Number(it.rate_per_unit === "" ? it.unit_cost : it.rate_per_unit),
         activity_type_id: it.activity_type_id ? Number(it.activity_type_id) : undefined,
         materials: it.materials
           .filter((m) => m.material_name.trim() || m.material_master_id > 0 || m.material_id > 0)
@@ -310,96 +322,101 @@ export const CompositeCreateBOQModal: React.FC<{
     }
   };
 
+  const fieldLabelClass = "text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1.5";
+  const fieldInputClass =
+    "w-full h-10 px-3.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder:text-slate-300";
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm font-inter">
       <div className="bg-white rounded-[28px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-5 border-b border-slate-100 bg-indigo-50/60 flex items-center justify-between">
+        <div className="px-6 py-4.5 border-b border-slate-100 bg-gradient-to-r from-indigo-50/80 to-blue-50/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shadow-sm">
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-slate-900">Composite BOQ &amp; BOM Create</h2>
-              <p className="text-xs text-slate-500">Create BOQ items with standard material BOM &amp; auto quotation draft</p>
+              <h2 className="text-lg font-black text-slate-900 leading-tight">Composite BOQ &amp; BOM Create</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Create BOQ items with standard material BOM &amp; auto quotation draft</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200/50 transition-colors"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-6">
-          {/* Top-level fields in Exact Sequence: project_id, project_name, client_name, boq_group_name */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Project <span className="text-rose-500">*</span>
-              </label>
-              <select
-                required
-                value={selectedProjId || ""}
-                onChange={(e) => {
-                  const id = Number(e.target.value);
-                  setSelectedProjId(id);
-                  syncProjectFields(id);
-                }}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-              >
-                <option value="" disabled>Select Project</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.project_name || p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <form id="composite-boq-form" onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-6">
+          {/* Top-level Project & Group Info */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+            <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider border-l-4 border-indigo-600 pl-2.5">
+              Project &amp; BOQ Group Details
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className={fieldLabelClass}>
+                  Project <span className="text-rose-500">*</span>
+                </label>
+                <CustomSelect
+                  portal={true}
+                  placement="auto"
+                  maxHeight="max-h-48"
+                  searchable={false}
+                  value={selectedProjId || ""}
+                  onChange={(val) => {
+                    const id = Number(val);
+                    setSelectedProjId(id);
+                    syncProjectFields(id);
+                  }}
+                  options={[
+                    { id: "", label: "Select Project" },
+                    ...projects.map((p) => ({
+                      id: Number(p.id),
+                      label: p.project_name || p.name || `Project #${p.id}`,
+                    })),
+                  ]}
+                  placeholder="Select Project"
+                  triggerClassName="h-10 px-3.5 py-2 bg-white text-xs font-bold rounded-xl"
+                />
+              </div>
 
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Project Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Sunrise Residency Phase 1"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-              />
-            </div>
+              <div>
+                <label className={fieldLabelClass}>
+                  Client Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Rajesh Sharma"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  className={fieldInputClass}
+                />
+              </div>
 
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                Client Name
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Rajesh Sharma"
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                BOQ Group Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Main Civil BOQ"
-                value={boqGroupName}
-                onChange={(e) => setBoqGroupName(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800"
-              />
+              <div>
+                <label className={fieldLabelClass}>
+                  BOQ Group Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Main Civil BOQ"
+                  value={boqGroupName}
+                  onChange={(e) => setBoqGroupName(e.target.value)}
+                  className={fieldInputClass}
+                />
+              </div>
             </div>
           </div>
 
           {/* Items Section */}
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">BOQ Items ({items.length})</h3>
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider border-l-4 border-primary pl-2.5">
+                BOQ Items ({items.length})
+              </h3>
               <button
                 type="button"
                 onClick={() =>
@@ -411,23 +428,24 @@ export const CompositeCreateBOQModal: React.FC<{
                     },
                   ])
                 }
-                className="px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white rounded-xl text-xs font-bold flex items-center gap-1 transition-all"
+                className="px-3.5 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
               >
                 <Plus className="w-3.5 h-3.5" /> Add BOQ Item
               </button>
             </div>
 
             {items.map((item, itemIdx) => (
-              <div key={itemIdx} className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/40 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                  <span className="text-xs font-black text-indigo-700 uppercase tracking-wider">
+              <div key={itemIdx} className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <span className="inline-flex items-center gap-2 text-xs font-black text-indigo-700 uppercase tracking-wider">
+                    <span className="w-2 h-2 rounded-full bg-indigo-600" />
                     Item #{itemIdx + 1}
                   </span>
                   {items.length > 1 && (
                     <button
                       type="button"
                       onClick={() => setItems((prev) => prev.filter((_, i) => i !== itemIdx))}
-                      className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1"
+                      className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Remove Item
                     </button>
@@ -435,19 +453,19 @@ export const CompositeCreateBOQModal: React.FC<{
                 </div>
 
                 {/* Exact Item Fields Sequence: item_code, item_name, description, category, quantity, unit, unit_cost, rate_per_unit, activity_type_id */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">Item Code</label>
+                    <label className={fieldLabelClass}>Item Code</label>
                     <input
                       type="text"
                       placeholder="BOQ-001"
                       value={item.item_code}
                       onChange={(e) => updateItemField(itemIdx, "item_code", e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    <label className={fieldLabelClass}>
                       Item Name <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -456,33 +474,38 @@ export const CompositeCreateBOQModal: React.FC<{
                       placeholder="e.g. M25 RCC Slab Casting"
                       value={item.item_name}
                       onChange={(e) => updateItemField(itemIdx, "item_name", e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">Description</label>
+                    <label className={fieldLabelClass}>Description</label>
                     <input
                       type="text"
                       placeholder="Work specification / scope"
                       value={item.description}
                       onChange={(e) => updateItemField(itemIdx, "description", e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800"
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">Category</label>
-                    <select
+                    <label className={fieldLabelClass}>Category</label>
+                    <CustomSelect
+                      portal={true}
+                      placement="auto"
+                      maxHeight="max-h-48"
+                      searchable={false}
                       value={item.category}
-                      onChange={(e) => updateItemField(itemIdx, "category", e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                    >
-                      {(BOQ_CATEGORIES || ["Civil", "Electrical", "Plumbing", "Finishing"]).map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
+                      onChange={(val) => updateItemField(itemIdx, "category", String(val || "Civil"))}
+                      options={(BOQ_CATEGORIES || ["Civil", "Electrical", "Plumbing", "Finishing"]).map((c) => ({
+                        id: c,
+                        label: c,
+                      }))}
+                      placeholder="Select Category"
+                      triggerClassName="h-10 px-3.5 py-2 bg-white text-xs font-semibold rounded-xl"
+                    />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    <label className={fieldLabelClass}>
                       Quantity <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -490,26 +513,29 @@ export const CompositeCreateBOQModal: React.FC<{
                       min={0.01}
                       step="any"
                       required
+                      placeholder="e.g. 1"
                       value={item.quantity}
-                      onChange={(e) => updateItemField(itemIdx, "quantity", Math.max(0, Number(e.target.value)))}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                      onChange={(e) =>
+                        updateItemField(itemIdx, "quantity", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))
+                      }
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    <label className={fieldLabelClass}>
                       Unit <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="cum"
+                      placeholder="e.g. cum"
                       value={item.unit}
                       onChange={(e) => updateItemField(itemIdx, "unit", e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    <label className={fieldLabelClass}>
                       Unit Cost (₹) <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -517,48 +543,59 @@ export const CompositeCreateBOQModal: React.FC<{
                       min={0}
                       step="any"
                       required
+                      placeholder="Enter unit cost"
                       value={item.unit_cost}
-                      onChange={(e) => updateItemField(itemIdx, "unit_cost", Math.max(0, Number(e.target.value)))}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                      onChange={(e) =>
+                        updateItemField(itemIdx, "unit_cost", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))
+                      }
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    <label className={fieldLabelClass}>
                       Rate Per Unit (₹)
                     </label>
                     <input
                       type="number"
                       min={0}
                       step="any"
+                      placeholder="Enter rate per unit"
                       value={item.rate_per_unit}
-                      onChange={(e) => updateItemField(itemIdx, "rate_per_unit", Math.max(0, Number(e.target.value)))}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                      onChange={(e) =>
+                        updateItemField(itemIdx, "rate_per_unit", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))
+                      }
+                      className={fieldInputClass}
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    <label className={fieldLabelClass}>
                       Activity Type
                     </label>
-                    <select
-                      value={item.activity_type_id || ""}
-                      onChange={(e) => updateItemField(itemIdx, "activity_type_id", Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                    >
-                      <option value="">Select Activity Type...</option>
-                      {activityTypes.map((at) => (
-                        <option key={at.id} value={at.id}>
-                          {at.name}
-                        </option>
-                      ))}
-                    </select>
+                    <CustomSelect
+                      portal={true}
+                      placement="auto"
+                      maxHeight="max-h-48"
+                      searchable={false}
+                      value={item.activity_type_id ? String(item.activity_type_id) : ""}
+                      onChange={(val) => updateItemField(itemIdx, "activity_type_id", val ? Number(val) : 0)}
+                      options={[
+                        { id: "", label: "Select Activity Type..." },
+                        ...activityTypes.map((at) => ({
+                          id: String(at.id),
+                          label: at.name,
+                        })),
+                      ]}
+                      placeholder="Select Activity Type..."
+                      triggerClassName="h-10 px-3.5 py-2 bg-white text-xs font-semibold rounded-xl"
+                    />
                   </div>
                 </div>
 
                 {/* Materials Section inside each BOQ item */}
-                <div className="space-y-2.5 pt-2">
+                <div className="space-y-3 pt-3 border-t border-slate-100">
                   <div className="flex items-center justify-between">
                     <h4 className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
-                      Materials ({item.materials.length})
+                      Materials BOM ({item.materials.length})
                     </h4>
                     <button
                       type="button"
@@ -571,18 +608,20 @@ export const CompositeCreateBOQModal: React.FC<{
                           )
                         )
                       }
-                      className="px-2.5 py-1 bg-primary/10 text-primary hover:bg-primary hover:text-white rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all"
+                      className="px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary hover:text-white rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all"
                     >
-                      <Plus className="w-3 h-3" /> Add Material
+                      <Plus className="w-3.5 h-3.5" /> Add Material
                     </button>
                   </div>
 
-                  {/* Exact Material Sequence: material_name, unit, estimated_qty, quantity_per_unit, estimated_rate, material_id, material_master_id, category, notes */}
+                  {/* Exact Material Sequence */}
                   <div className="space-y-3">
                     {item.materials.map((mat, matIdx) => (
-                      <div key={matIdx} className="p-3 rounded-xl bg-white border border-slate-200 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase">Material #{matIdx + 1}</span>
+                      <div key={matIdx} className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3.5">
+                        <div className="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                          <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                            Material #{matIdx + 1}
+                          </span>
                           {item.materials.length > 1 && (
                             <button
                               type="button"
@@ -595,114 +634,152 @@ export const CompositeCreateBOQModal: React.FC<{
                                   )
                                 )
                               }
-                              className="p-1 text-slate-400 hover:text-rose-600"
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                              title="Remove Material"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Material Name</label>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 text-xs">
+                          <div className="lg:col-span-4">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Site Material
+                            </label>
+                            <CustomSelect
+                              portal={true}
+                              placement="auto"
+                              maxHeight="max-h-48"
+                              searchable={false}
+                              value={mat.material_id ? String(mat.material_id) : ""}
+                              onChange={(val) => handleSelectSiteMaterial(itemIdx, matIdx, val ? Number(val) : 0)}
+                              options={[
+                                { id: "", label: "Select Site Material..." },
+                                ...siteMaterials.map((sm) => ({
+                                  id: String(sm.id),
+                                  label: `${sm.material_name} (${sm.unit_name || sm.unit || "Units"})`,
+                                })),
+                              ]}
+                              placeholder="Select Site Material..."
+                              triggerClassName="h-9 px-3 py-1.5 bg-white text-xs font-semibold rounded-lg"
+                            />
+                          </div>
+
+                          <div className="lg:col-span-4">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Material Master
+                            </label>
+                            <CustomSelect
+                              portal={true}
+                              placement="auto"
+                              maxHeight="max-h-48"
+                              searchable={false}
+                              value={mat.material_master_id ? String(mat.material_master_id) : ""}
+                              onChange={(val) => handleSelectMasterMaterial(itemIdx, matIdx, val ? Number(val) : 0)}
+                              options={[
+                                { id: "", label: "Select Master Material..." },
+                                ...masterMaterials.map((mm) => ({
+                                  id: String(mm.id),
+                                  label: `${mm.name} (${mm.unit || "Units"})`,
+                                })),
+                              ]}
+                              placeholder="Select Master Material..."
+                              triggerClassName="h-9 px-3 py-1.5 bg-white text-xs font-semibold rounded-lg"
+                            />
+                          </div>
+
+                          <div className="lg:col-span-4">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Material Name
+                            </label>
                             <input
                               type="text"
                               placeholder="OPC 53 Grade Cement"
                               value={mat.material_name}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "material_name", e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Unit</label>
+
+                          <div className="lg:col-span-2">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Unit
+                            </label>
                             <input
                               type="text"
                               placeholder="Bags"
                               value={mat.unit}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "unit", e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Estimated Qty</label>
+
+                          <div className="lg:col-span-2">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Estimated Qty
+                            </label>
                             <input
                               type="number"
                               min={0}
                               step="any"
                               value={mat.estimated_qty}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "estimated_qty", Math.max(0, Number(e.target.value)))}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Qty Per Unit</label>
+
+                          <div className="lg:col-span-2">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Qty Per Unit
+                            </label>
                             <input
                               type="number"
                               min={0}
                               step="any"
                               value={mat.quantity_per_unit}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "quantity_per_unit", Math.max(0, Number(e.target.value)))}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Estimated Rate (₹)</label>
+
+                          <div className="lg:col-span-3">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Estimated Rate (₹)
+                            </label>
                             <input
                               type="number"
                               min={0}
                               step="any"
                               value={mat.estimated_rate}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "estimated_rate", Math.max(0, Number(e.target.value)))}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Site Material</label>
-                            <select
-                              value={mat.material_id || ""}
-                              onChange={(e) => handleSelectSiteMaterial(itemIdx, matIdx, Number(e.target.value))}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
-                            >
-                              <option value="">Select Site Material...</option>
-                              {siteMaterials.map((sm) => (
-                                <option key={sm.id} value={sm.id}>
-                                  {sm.material_name} ({sm.unit_name || sm.unit || "Units"})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Material Master</label>
-                            <select
-                              value={mat.material_master_id || ""}
-                              onChange={(e) => handleSelectMasterMaterial(itemIdx, matIdx, Number(e.target.value))}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
-                            >
-                              <option value="">Select Master Material...</option>
-                              {masterMaterials.map((mm) => (
-                                <option key={mm.id} value={mm.id}>
-                                  {mm.name} ({mm.unit || "Units"})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Category</label>
+
+                          <div className="lg:col-span-3">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Category
+                            </label>
                             <input
                               type="text"
                               placeholder="Cement"
                               value={mat.category}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "category", e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
-                          <div className="sm:col-span-2">
-                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">Notes</label>
+
+                          <div className="sm:col-span-2 lg:col-span-12">
+                            <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                              Notes
+                            </label>
                             <input
                               type="text"
                               placeholder="e.g. IS 12269 standard cement"
                               value={mat.notes}
                               onChange={(e) => updateMaterialField(itemIdx, matIdx, "notes", e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+                              className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                           </div>
                         </div>
@@ -713,20 +790,25 @@ export const CompositeCreateBOQModal: React.FC<{
               </div>
             ))}
           </div>
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-            <button type="button" onClick={onClose} className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {submitting ? "Creating..." : "Create Composite BOQ"}
-            </button>
-          </div>
         </form>
+
+        <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-white shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 px-6 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50 transition-all"
+          >
+            Cancel
+          </button>
+          <button
+            form="composite-boq-form"
+            type="submit"
+            disabled={submitting}
+            className="h-10 px-6 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:opacity-50 transition-all"
+          >
+            {submitting ? "Creating..." : "Create Composite BOQ"}
+          </button>
+        </div>
       </div>
     </div>
   );

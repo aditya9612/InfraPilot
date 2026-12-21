@@ -409,7 +409,7 @@ const CreateBOQModal: React.FC<CreateBOQModalProps> = ({
               placeholder="Select Activity Type"
               maxHeight="max-h-52"
               error={!!errors.activity_type_id}
-              searchable={true}
+              searchable={false}
             />
             {errors.activity_type_id && (
               <p className="mt-1 text-[10px] text-rose-500 font-bold ml-1">{errors.activity_type_id}</p>
