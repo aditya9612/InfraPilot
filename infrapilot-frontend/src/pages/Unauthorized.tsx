@@ -4,11 +4,11 @@ import type { Role } from "../context/AuthContext";
 
 const ROLE_PATHS: Record<Role, string> = {
   Admin: "/admin",
-  ProjectManager: "/manager",
-  SiteEngineer: "/engineer",
+  "Project Manager": "/manager",
+  "Site Engineer": "/engineer",
+  Contractor: "/contractor",
   Accountant: "/accountant",
   Client: "/client",
-  Labour: "/labour",
 };
 
 const Unauthorized = () => {

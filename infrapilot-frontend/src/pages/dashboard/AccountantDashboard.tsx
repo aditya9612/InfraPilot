@@ -1,364 +1,165 @@
-import { useState, useEffect } from 'react';
-import { RefreshCw, ArrowUpRight, ArrowDownRight, IndianRupee, Wallet, FileText, PieChart, Activity, Bell, Download } from 'lucide-react';
-import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
-} from 'recharts';
-import Navbar from '../../components/common/Navbar';
-import PageTransition from '../../components/common/PageTransition';
-import Pagination from '../../components/common/Pagination';
-import { dashboardService } from '../../services/dashboardService';
-import toast from 'react-hot-toast';
+import DashboardLayout from "../../components/common/DashboardLayout";
+import Navbar from "../../components/common/Navbar";
+import StatCard from "../../components/common/StatCard";
+import InvoiceTable from "../../components/dashboard/InvoiceTable";
+import ExpenseTable from "../../components/dashboard/ExpenseTable";
+import FinanceChart from "../../components/dashboard/FinanceChart";
+import BOQSummary from "../../components/dashboard/BOQSummary";
+import TransactionFeed from "../../components/dashboard/TransactionFeed";
 
-
-
-export default function AccountantDashboard() {
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [dashboardData, setDashboardData] = useState<any>(null);
-  const [projectPage, setProjectPage] = useState(0);
-  const PROJECT_PAGE_SIZE = 5;
-
-  const fetchDashboardData = async () => {
-    try {
-      const response = await dashboardService.getAccountantDashboard();
-      setDashboardData(response);
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
-      toast.error('Failed to load dashboard data');
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
-    // Auto-refresh every 30 seconds
-    const interval = setInterval(() => {
-      fetchDashboardData();
-    }, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    await fetchDashboardData();
-    setIsRefreshing(false);
-  };
-
-  const handleAction = (actionName: string) => {
-    alert(`${actionName} action triggered successfully!`);
-  };
-
-  const handleExport = async () => {
-    try {
-      const toastId = toast.loading('Exporting dashboard...');
-      const blob = await dashboardService.exportAccountantDashboard();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Accountant_Dashboard_${new Date().toISOString().split('T')[0]}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      toast.success('Dashboard exported successfully!', { id: toastId });
-    } catch (err) {
-      console.error('Export failed:', err);
-      toast.error('Failed to export dashboard');
-    }
-  };
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-white border border-slate-100 shadow-lg rounded-lg p-3 text-xs font-inter">
-          <p className="font-bold text-slate-800 mb-2">{label}</p>
-          {payload.map((entry: any, index: number) => (
-            <p key={index} style={{ color: entry.color }} className="font-semibold">
-              {entry.name}: {entry.value}L
-            </p>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const revenueExpenseData = dashboardData?.revenue_vs_expense || [];
-  const cashFlowData = dashboardData?.cash_flow || [];
-  const receivableAging = dashboardData?.receivable_aging || [];
-  const payableAging = dashboardData?.payable_aging || [];
-  const projectCostSummary = dashboardData?.project_cost_summary || [];
-  const safeProjectPage = Math.min(projectPage, Math.max(0, Math.ceil(projectCostSummary.length / PROJECT_PAGE_SIZE) - 1));
-  const paginatedProjectCostSummary = projectCostSummary.slice(
-    safeProjectPage * PROJECT_PAGE_SIZE,
-    (safeProjectPage + 1) * PROJECT_PAGE_SIZE
-  );
-  const upcomingPayments = dashboardData?.upcoming_payments || [];
-  const upcomingCollections = dashboardData?.upcoming_collections || [];
-  const recentActivities = dashboardData?.recent_activities || [];
-  const notifications = dashboardData?.notifications || [];
-
-  const widgets = [
-    { label: 'Cash', value: dashboardData?.kpi_cards?.cash_balance !== undefined ? `₹${dashboardData.kpi_cards.cash_balance}` : '₹0', icon: <IndianRupee className="w-5 h-5 text-emerald-600" />, bg: 'bg-emerald-50 border-emerald-100' },
-    { label: 'Bank', value: dashboardData?.kpi_cards?.bank_balance !== undefined ? `₹${dashboardData.kpi_cards.bank_balance}` : '₹0', icon: <Wallet className="w-5 h-5 text-blue-600" />, bg: 'bg-blue-50 border-blue-100' },
-    { label: 'Receivable', value: dashboardData?.kpi_cards?.receivables !== undefined ? `₹${dashboardData.kpi_cards.receivables}` : '₹0', icon: <ArrowDownRight className="w-5 h-5 text-indigo-600" />, bg: 'bg-indigo-50 border-indigo-100' },
-    { label: 'Payable', value: dashboardData?.kpi_cards?.payables !== undefined ? `₹${dashboardData.kpi_cards.payables}` : '₹0', icon: <ArrowUpRight className="w-5 h-5 text-rose-600" />, bg: 'bg-rose-50 border-rose-100' },
-    { label: 'Total Budget', value: dashboardData?.kpi_cards?.total_budget !== undefined ? `₹${dashboardData.kpi_cards.total_budget}` : '₹0', icon: <Wallet className="w-5 h-5 text-teal-600" />, bg: 'bg-teal-50 border-teal-100' },
-    { label: 'Total Spent', value: dashboardData?.kpi_cards?.total_spent !== undefined ? `₹${dashboardData.kpi_cards.total_spent}` : '₹0', icon: <Activity className="w-5 h-5 text-orange-600" />, bg: 'bg-orange-50 border-orange-100' },
-    { label: 'GST Due', value: dashboardData?.kpi_cards?.gst_due !== undefined ? `₹${dashboardData.kpi_cards.gst_due}` : '₹0', icon: <FileText className="w-5 h-5 text-amber-600" />, bg: 'bg-amber-50 border-amber-100' },
-    { label: 'Profit', value: dashboardData?.kpi_cards?.net_profit !== undefined ? `₹${dashboardData.kpi_cards.net_profit}` : '₹0', icon: <PieChart className="w-5 h-5 text-purple-600" />, bg: 'bg-purple-50 border-purple-100' },
-  ];
-
+const AccountantDashboard = () => {
   return (
-    <>
-      <Navbar title="Dashboard" breadcrumb={['InfraPilot', 'Accountant', 'Dashboard']} />
-      <PageTransition className="p-4 md:p-6 bg-slate-50 min-h-[calc(100vh-64px)] overflow-y-auto font-inter pb-8 space-y-6">
-
-        {/* ACTION BAR */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Overview</h2>
-            <h1 className="text-2xl font-bold text-slate-800 tracking-tight uppercase">Financial Dashboard</h1>
+    <DashboardLayout>
+      <Navbar
+        title="Accountant Dashboard"
+        breadcrumb={["InfraPilot", "Dashboard", "Accountant"]}
+        action={{ label: "Financial Report" }}
+      />
+      
+      <main className="p-6 bg-slate-50/50 min-h-[calc(100vh-4rem)] overflow-y-auto">
+        <div className="max-w-[1600px] mx-auto space-y-6">
+          
+          {/* Header Section */}
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-800">Welcome, Accountant</h1>
+              <p className="text-sm text-slate-500">Financial overview for today, March 30, 2026.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 shadow-sm">
+                <span className="text-xs font-semibold text-slate-400 uppercase">Project:</span>
+                <select className="text-sm font-bold text-slate-700 outline-none bg-transparent">
+                  <option>All Projects</option>
+                  <option>Skyline Residency</option>
+                  <option>Metropolis Hub</option>
+                </select>
+              </div>
+              <button className="bg-primary text-white text-sm font-bold px-4 py-2 rounded-lg shadow-sm hover:bg-blue-600 transition-colors flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Create Invoice
+              </button>
+            </div>
           </div>
-          <div className="flex gap-3">
-            <button onClick={handleExport} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2 text-sm font-bold shadow-sm shadow-indigo-600/20 active:scale-95">
-              <Download className="w-4 h-4" />
-              Export Dashboard Report
-            </button>
-            <button onClick={handleRefresh} disabled={isRefreshing} className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-2 text-sm font-bold shadow-sm disabled:opacity-50 active:scale-95">
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-primary' : ''}`} />
-              Refresh
-            </button>
-          </div>
-        </div>
 
-        {/* TOP WIDGETS */}
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4">
-          {widgets.map((widget, i) => (
-            <div key={i} onClick={() => handleAction(`View ${widget.label} Details`)} className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col justify-between transition-shadow hover:shadow-md cursor-pointer">
-              <div className="flex justify-between items-start mb-4">
-                <div className={`p-2 rounded-xl border ${widget.bg}`}>
-                  {widget.icon}
+          {/* KPI Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              title="Total Revenue"
+              value="₹12.4Cr"
+              sub="₹2.4Cr this quarter"
+              accent="text-emerald-600"
+              icon={<svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+              trend={{ value: "₹42L", isUp: true }}
+            />
+            <StatCard
+              title="Total Invoices"
+              value="156"
+              sub="12 pending approval"
+              icon={<svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
+              trend={{ value: "+8", isUp: true }}
+            />
+            <StatCard
+              title="Pending Payments"
+              value="₹62.4L"
+              sub="4 invoices overdue"
+              accent="text-amber-600"
+              icon={<svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+              trend={{ value: "₹12L", isUp: false }}
+            />
+            <StatCard
+              title="Total Expenses"
+              value="₹8.2Cr"
+              sub="66% of revenue"
+              accent="text-rose-600"
+              icon={<svg className="w-5 h-5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>}
+              trend={{ value: "4%", isUp: false }}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Main Section - Invoice & Finance */}
+            <div className="lg:col-span-2 space-y-6">
+              {/* Payment Progress Section */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5">
+                <div className="flex justify-between items-center mb-6">
+                  <div>
+                    <h3 className="font-bold text-slate-800">Overall Payment Status</h3>
+                    <p className="text-xs text-slate-400 mt-1">Total Collections vs Pending Invoices</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-slate-700">82% <span className="text-xs font-normal text-emerald-500">Collected</span></p>
+                  </div>
+                </div>
+                <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden flex">
+                  <div className="bg-emerald-500 h-full" style={{ width: "82%" }} />
+                  <div className="bg-amber-500 h-full" style={{ width: "12%" }} />
+                  <div className="bg-rose-500 h-full" style={{ width: "6%" }} />
+                </div>
+                <div className="flex gap-6 mt-4 justify-center text-[10px] font-bold uppercase tracking-wider">
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Paid</div>
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> Pending</div>
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-500" /> Overdue</div>
                 </div>
               </div>
-              <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{widget.label}</p>
-                <p className="text-xl font-black text-slate-800">{widget.value}</p>
+
+              <InvoiceTable />
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <FinanceChart />
+                <ExpenseTable />
               </div>
             </div>
-          ))}
-        </div>
 
-        {/* CHARTS ROW 1 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Revenue vs Expense */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="font-bold text-slate-800 text-sm">Revenue vs Expense Chart</h3>
-            </div>
-            <div className="h-[250px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={revenueExpenseData} barSize={12}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} dy={10} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} tickFormatter={(v) => `₹${v}L`} />
-                  <Tooltip content={<CustomTooltip />} cursor={{ fill: 'transparent' }} />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="expense" name="Expense" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Cash Flow */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="font-bold text-slate-800 text-sm">Cash Flow Graph</h3>
-            </div>
-            <div className="h-[250px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={cashFlowData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} dy={10} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} tickFormatter={(v) => `₹${v}L`} />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
-                  <Line type="monotone" dataKey="inflow" name="Inflow" stroke="#10b981" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                  <Line type="monotone" dataKey="outflow" name="Outflow" stroke="#f59e0b" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-
-        {/* AGING TABLES */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
-              <h3 className="font-bold text-slate-800 text-sm">Receivable Aging</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="bg-slate-50 border-b border-slate-100">
-                  <tr>
-                    <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Period</th>
-                    <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Amount</th>
-                    <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">% of Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {receivableAging.map((item: any, idx: number) => (
-                    <tr key={idx} onClick={() => handleAction(`View Receivable Aging for ${item.period}`)} className="hover:bg-slate-50 transition-colors cursor-pointer">
-                      <td className="px-4 py-3 text-xs font-bold text-slate-700">{item.period}</td>
-                      <td className="px-4 py-3 text-xs font-black text-indigo-600 text-right">₹{item.amount}</td>
-                      <td className="px-4 py-3 text-xs font-semibold text-slate-500 text-right">{item.percentage}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
-              <h3 className="font-bold text-slate-800 text-sm">Payable Aging</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="bg-slate-50 border-b border-slate-100">
-                  <tr>
-                    <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Period</th>
-                    <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Amount</th>
-                    <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">% of Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {payableAging.map((item: any, idx: number) => (
-                    <tr key={idx} onClick={() => handleAction(`View Payable Aging for ${item.period}`)} className="hover:bg-slate-50 transition-colors cursor-pointer">
-                      <td className="px-4 py-3 text-xs font-bold text-slate-700">{item.period}</td>
-                      <td className="px-4 py-3 text-xs font-black text-rose-600 text-right">₹{item.amount}</td>
-                      <td className="px-4 py-3 text-xs font-semibold text-slate-500 text-right">{item.percentage}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* PROJECT COST SUMMARY */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          <div className="p-4 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
-            <h3 className="font-bold text-slate-800 text-sm">Project Cost Summary</h3>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left whitespace-nowrap">
-              <thead className="bg-slate-50 border-b border-slate-100">
-                <tr>
-                  <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Project</th>
-                  <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Budget</th>
-                  <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Expense</th>
-                  <th className="px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Remaining</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedProjectCostSummary.map((p: any, idx: number) => (
-                  <tr key={idx} onClick={() => handleAction(`View Cost Details for ${p.project_name}`)} className="hover:bg-slate-50 transition-colors cursor-pointer">
-                    <td className="px-4 py-4 text-sm font-bold text-slate-800">{p.project_name}</td>
-                    <td className="px-4 py-4 text-sm font-semibold text-slate-600 text-right">₹{p.budgeted}</td>
-                    <td className="px-4 py-4 text-sm font-bold text-rose-600 text-right">₹{p.spent}</td>
-                    <td className="px-4 py-4 text-sm font-bold text-emerald-600 text-right">₹{p.remaining}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination
-            currentPage={safeProjectPage}
-            totalItems={projectCostSummary.length}
-            pageSize={PROJECT_PAGE_SIZE}
-            onPageChange={setProjectPage}
-            label="projects"
-          />
-        </div>
-
-        {/* LISTS ROW */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-
-          {/* Upcoming Payments */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
-              <h3 className="font-bold text-slate-800 text-sm">Upcoming Payments</h3>
-            </div>
-            <div className="p-4 space-y-4 flex-1">
-              {upcomingPayments.map((item: any, idx: number) => (
-                <div key={idx} onClick={() => handleAction(`Process Payment to ${item.entity_name || item.to}`)} className="flex justify-between items-center border-b border-slate-50 pb-2 last:border-0 last:pb-0 cursor-pointer hover:opacity-80 transition-opacity">
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">{item.entity_name || item.to}</p>
-                    <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{item.date}</p>
-                  </div>
-                  <p className="text-xs font-black text-rose-600">₹{item.amount}</p>
+            {/* Sidebar Section */}
+            <div className="space-y-6">
+              <BOQSummary />
+              <TransactionFeed />
+              
+              {/* Quick Actions Card */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5">
+                <h3 className="font-bold text-slate-800 mb-4">Financial Actions</h3>
+                <div className="grid grid-cols-1 gap-2">
+                  <button className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-slate-50 hover:bg-slate-100 transition-colors group">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                    </div>
+                    <span className="text-xs font-bold text-slate-700">Add Expense</span>
+                  </button>
+                  <button className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-slate-50 hover:bg-slate-100 transition-colors group">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                    </div>
+                    <span className="text-xs font-bold text-slate-700">Record Payment</span>
+                  </button>
+                  <button className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-slate-50 hover:bg-slate-100 transition-colors group">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    </div>
+                    <span className="text-xs font-bold text-slate-700">Generate GST Report</span>
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          {/* Upcoming Collections */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
-              <h3 className="font-bold text-slate-800 text-sm">Upcoming Collections</h3>
-            </div>
-            <div className="p-4 space-y-4 flex-1">
-              {upcomingCollections.map((item: any, idx: number) => (
-                <div key={idx} onClick={() => handleAction(`Record Collection from ${item.entity_name || item.from}`)} className="flex justify-between items-center border-b border-slate-50 pb-2 last:border-0 last:pb-0 cursor-pointer hover:opacity-80 transition-opacity">
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">{item.entity_name || item.from}</p>
-                    <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{item.date}</p>
-                  </div>
-                  <p className="text-xs font-black text-indigo-600">₹{item.amount}</p>
+              {/* Reports Export Card */}
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-lg relative overflow-hidden">
+                <div className="absolute top-0 right-0 p-4 opacity-10">
+                  <svg className="w-24 h-24 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                 </div>
-              ))}
+                <h3 className="font-bold text-white mb-2 relative z-10">Financial Report</h3>
+                <p className="text-xs text-slate-400 mb-4 relative z-10">Download detailed project cost analysis for Mar 2026.</p>
+                <button className="w-full py-2 bg-primary text-white text-xs font-bold rounded-lg hover:bg-blue-600 transition-colors relative z-10">
+                  Export to Excel
+                </button>
+              </div>
             </div>
           </div>
-
-          {/* Recent Activities */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2"><Activity className="w-4 h-4 text-slate-400" /> Recent Activities</h3>
-            </div>
-            <div className="p-4 space-y-4 flex-1">
-              {recentActivities.map((item: any, idx: number) => (
-                <div key={idx} className="flex gap-3">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
-                  <div>
-                    <p className="text-xs font-medium text-slate-700 leading-relaxed">{item.activity || item.text}</p>
-                    <p className="text-[10px] font-bold text-slate-400 mt-1">{item.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Notifications */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2"><Bell className="w-4 h-4 text-amber-500" /> Notifications</h3>
-            </div>
-            <div className="p-4 space-y-4 flex-1">
-              {notifications.map((item: any, idx: number) => {
-                const text = typeof item === 'string' ? item : item.text;
-                const type = typeof item === 'string' ? 'info' : item.type;
-                return (
-                  <div key={idx} className={`p-3 rounded-xl border text-xs font-bold leading-relaxed shadow-sm cursor-pointer hover:shadow-md transition-shadow ${type === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-200 text-blue-800'}`}>
-                    {text}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
         </div>
-
-      </PageTransition>
-    </>
+      </main>
+    </DashboardLayout>
   );
-}
+};
+
+export default AccountantDashboard;
+
