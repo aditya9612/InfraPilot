@@ -351,7 +351,7 @@ const BulkImportBOQModal: React.FC<BulkImportBOQModalProps> = ({
                     ]}
                     placeholder="Select Activity Type for all items..."
                     maxHeight="max-h-52"
-                    searchable={true}
+                    searchable={false}
                   />
                   <p className="text-[10px] text-slate-400 font-bold px-1 flex items-center gap-1.5">
                     <span className="w-1 h-1 bg-primary/40 rounded-full" />

@@ -21,6 +21,7 @@ import {
 import { approvalService } from "../../services/approvalService";
 import { userService } from "../../services/userService";
 import { useClientProjectId } from "../../hooks/useClientProjectId";
+import { broadcastSync, useRealtimeSync } from "../../utils/realtimeSync";
 
 // ─── Status Colors for Header Card & Actions ─────────────────────────────────
 const statusColors: Record<string, string> = {
@@ -121,9 +122,10 @@ const ClientApprovalsPage = () => {
     return String(app);
   }, [usersMap]);
 
-  const fetchApprovals = useCallback(async () => {
+  const fetchApprovals = useCallback(async (silent: any = false) => {
+    const isSilent = silent === true;
     try {
-      setLoading(true);
+      if (!isSilent) setLoading(true);
       const data = await approvalService.getApprovals();
       const maxId = data.length > 0 ? Math.max(...data.map((apr: any) => Number(apr.id) || 0)) : 0;
 
@@ -160,9 +162,9 @@ const ClientApprovalsPage = () => {
       setApprovals(mapped);
     } catch (error) {
       console.error("Failed to fetch approvals", error);
-      toast.error("Failed to sync work authorizations");
+      if (!isSilent) toast.error("Failed to sync work authorizations");
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   }, []);
 
@@ -170,15 +172,19 @@ const ClientApprovalsPage = () => {
     fetchApprovals();
   }, [fetchApprovals, projectId]);
 
+  useRealtimeSync("approvals", () => fetchApprovals(true), { intervalMs: 8000 });
+
   const handleApprove = async (id: number | string) => {
     const toastId = toast.loading("Processing approval...");
     try {
       await approvalService.approve(id, "Approved by client");
       toast.success("Work Authorization Approved", { id: toastId });
-      fetchApprovals();
-    } catch (err) {
+      await fetchApprovals(true);
+      broadcastSync("approvals");
+    } catch (err: any) {
       console.error("Failed to approve", err);
-      toast.error("Failed to process approval.", { id: toastId });
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to process approval.", { id: toastId });
     }
   };
 
@@ -238,10 +244,12 @@ const ClientApprovalsPage = () => {
     try {
       await approvalService.reject(id, remarkInput);
       toast.success("Work Authorization Rejected", { id: toastId });
-      fetchApprovals();
-    } catch (err) {
+      await fetchApprovals(true);
+      broadcastSync("approvals");
+    } catch (err: any) {
       console.error("Failed to reject", err);
-      toast.error("Failed to process rejection.", { id: toastId });
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to process rejection.", { id: toastId });
     }
   };
 

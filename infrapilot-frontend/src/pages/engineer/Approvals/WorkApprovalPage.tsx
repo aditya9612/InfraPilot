@@ -29,13 +29,22 @@ import { documentService } from "../../../services/documentService";
 import { qcService } from "../../../services/qcService";
 import { safetyService } from "../../../services/safetyService";
 import { projectService } from "../../../services/projectService";
+import { boqService } from "../../../services/boqService";
+import { financeService } from "../../../services/financeService";
+import { measurementService } from "../../../services/measurementService";
+import { userService } from "../../../services/userService";
 import { useProject } from "../../../context/ProjectContext";
+import { broadcastSync, useRealtimeSync } from "../../../utils/realtimeSync";
 
 const statusColors: Record<string, string> = {
     'Approved': 'bg-emerald-600',
+    'approved': 'bg-emerald-600',
     'Pending': 'bg-amber-600',
+    'pending': 'bg-amber-600',
     'Hold': 'bg-rose-600',
+    'hold': 'bg-rose-600',
     'Rejected': 'bg-red-600',
+    'rejected': 'bg-red-600',
 };
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -45,9 +54,42 @@ interface WorkApprovalRecord {
     entity_id: number | string;
     status: "Pending" | "Approved" | "Rejected" | "Hold" | string;
     requested_by: number | string;
+    requested_by_name?: string | null;
     approved_by?: number | string | null;
+    approved_by_name?: string | null;
+    reviewer_name?: string | null;
+    entity_name?: string | null;
+    detail?: string | null;
+    project_id?: number | null;
+    project_name?: string | null;
     remarks: string | null;
 }
+
+const normalizeEntityTypeKey = (raw?: string | null): string => {
+    const key = String(raw || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (key === "drawings") return "drawing";
+    if (key === "documents" || key === "doc") return "document";
+    if (key === "ra_bill" || key === "bills") return "bill";
+    if (key === "final_measurement" || key === "measurements") return "measurement";
+    if (key === "materials") return "material";
+    if (key === "purchase_orders" || key === "po") return "purchase_order";
+    if (key === "equipments") return "equipment";
+    if (key === "labours" || key === "labor") return "labour";
+    if (key === "qc_inspection" || key === "quality_control") return "qc";
+    if (key === "safety_incident" || key === "safety_checklist") return "safety";
+    return key;
+};
+
+const formatEntityTypeLabel = (raw?: string | null): string => {
+    return String(raw || "").replace(/[_-]+/g, " ").trim().toUpperCase();
+};
+
+const extractEntityNameFromRemarks = (remarks?: string | null): string => {
+    if (!remarks) return "";
+    const trimmed = remarks.trim();
+    const match = trimmed.match(/(?:approval\s+request(?:ed)?\s+for|request(?:ing)?\s+approval\s+for)\s+[^:]+:\s*(.+)$/i);
+    return match?.[1]?.trim() || "";
+};
 
 const WorkApprovalPage = () => {
     const getStatusStyle = (status: string) => {
@@ -70,7 +112,11 @@ const WorkApprovalPage = () => {
     const [loading, setLoading] = useState(true);
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(10);
+    const [currentUserId, setCurrentUserId] = useState<number | null>(null);
     const [currentUserName, setCurrentUserName] = useState("Site Engineer");
+    const [usersMap, setUsersMap] = useState<Record<number, string>>({});
+    const [entityMetaMap, setEntityMetaMap] = useState<Record<string, { name: string; reference?: string }>>({});
+    const [selectedEntityDetail, setSelectedEntityDetail] = useState<{ name: string; reference?: string } | null>(null);
     const [formNotification, setFormNotification] = useState<{ type: 'success' | 'error', message: string, missingFields?: string[] } | null>(null);
 
     // Auto-hide form notification after 3 seconds
@@ -125,30 +171,153 @@ const WorkApprovalPage = () => {
                 });
                 setUnassignedProjectNames(unassigned);
 
-                // 2. Fetch drawings per allowed project to map drawingId -> projectId (project_id is required on /drawings)
+                // 2. Fetch drawings per allowed project to map drawingId -> projectId and names
                 const projectIdsForDrawings = Array.from(allowedIds);
                 const drawingLists = projectIdsForDrawings.length > 0
                     ? await Promise.all(projectIdsForDrawings.slice(0, 5).map(pid => drawingService.getList({ project_id: pid, limit: 100 }).catch(() => [])))
                     : [];
                 const drawings = drawingLists.flat();
                 const dMap: Record<number, number> = {};
+                const nextEntityMeta: Record<string, { name: string; reference?: string }> = {};
                 (drawings || []).forEach((d: any) => {
                     if (d.id && d.project_id) {
                         dMap[Number(d.id)] = Number(d.project_id);
                     }
+                    if (d.id) {
+                        const name = d.drawing_name || d.title || d.name;
+                        if (name) {
+                            nextEntityMeta[`drawing:${d.id}`] = {
+                                name: String(name),
+                                reference: d.version ? String(d.version) : undefined,
+                            };
+                        }
+                    }
                 });
                 setDrawingProjectMap(dMap);
 
-                // 3. Fetch documents to map documentId -> projectId
-                const docsRes: any = await documentService.listDocuments({ limit: 100 });
+                // 3. Fetch documents to map documentId -> projectId and names
+                const docsRes: any = await documentService.listDocuments({ limit: 200 });
                 const docs = Array.isArray(docsRes) ? docsRes : (docsRes?.data || docsRes?.items || []);
                 const docMap: Record<number, number> = {};
                 (docs || []).forEach((doc: any) => {
                     if (doc.id && doc.project_id) {
                         docMap[Number(doc.id)] = Number(doc.project_id);
                     }
+                    if (doc.id) {
+                        const name = doc.title || doc.name || doc.file_name;
+                        if (name) {
+                            nextEntityMeta[`document:${doc.id}`] = {
+                                name: String(name),
+                                reference: [doc.document_type, doc.version].filter(Boolean).join(" • ") || undefined,
+                            };
+                        }
+                    }
                 });
                 setDocumentProjectMap(docMap);
+
+                // 4. Resolve remaining entities & users safely in parallel
+                const scopedProjectIds = projectIdsForDrawings.slice(0, 5);
+                const [boqRes, poRes, invRes, eqRes, labRes, usersRes, ...projScopedRes] = await Promise.allSettled([
+                    boqService.getBoqs({ limit: 200 }),
+                    materialService.listPurchaseOrders(undefined, 0, 200),
+                    financeService.getInvoices(200, 0),
+                    equipmentService.listEquipment({ limit: 200 }),
+                    labourService.getLabours(),
+                    userService.getAllUsers(100, 0),
+                    ...scopedProjectIds.flatMap((pid) => [
+                        measurementService.getMeasurementsByProject(pid).then(list => ({ kind: "measurement", list })),
+                        materialService.listMaterials(pid).then(list => ({ kind: "material", list })),
+                        qcService.listQc(pid).then(res => ({ kind: "qc", list: res?.items || (Array.isArray(res) ? res : []) })),
+                        safetyService.listIncidents(pid).then(res => ({ kind: "safety", list: (res as any)?.items || (Array.isArray(res) ? res : []) })),
+                    ]),
+                ]);
+
+                if (boqRes.status === "fulfilled") {
+                    const bList = Array.isArray(boqRes.value) ? boqRes.value : (boqRes.value?.items || []);
+                    bList.forEach((b: any) => {
+                        if (b?.id) {
+                            const name = b.item_name || b.name || b.description;
+                            if (name) nextEntityMeta[`boq:${b.id}`] = { name: String(name), reference: b.item_code || b.category };
+                        }
+                    });
+                }
+
+                if (poRes.status === "fulfilled") {
+                    const pList = Array.isArray(poRes.value) ? poRes.value : ((poRes.value as any)?.items || []);
+                    pList.forEach((po: any) => {
+                        if (po?.id) {
+                            const firstMat = Array.isArray(po.items) && po.items.length > 0 ? po.items[0]?.material_name : "";
+                            const name = po.po_number || firstMat || po.supplier_name || "";
+                            if (name) nextEntityMeta[`purchase_order:${po.id}`] = { name: String(name), reference: po.supplier_name || po.po_number };
+                        }
+                    });
+                }
+
+                if (invRes.status === "fulfilled") {
+                    const iList = Array.isArray(invRes.value) ? invRes.value : ((invRes.value as any)?.items || []);
+                    iList.forEach((inv: any) => {
+                        if (inv?.id) {
+                            const name = inv.invoice_number || inv.bill_number || inv.title || inv.description || inv.client_name;
+                            if (name) nextEntityMeta[`bill:${inv.id}`] = { name: String(name), reference: inv.type || inv.client_name };
+                        }
+                    });
+                }
+
+                if (eqRes.status === "fulfilled") {
+                    const eList = Array.isArray(eqRes.value) ? eqRes.value : (eqRes.value?.items || []);
+                    eList.forEach((eq: any) => {
+                        if (eq?.id) {
+                            const name = eq.name || eq.equipment_name;
+                            if (name) nextEntityMeta[`equipment:${eq.id}`] = { name: String(name), reference: eq.code || eq.category };
+                        }
+                    });
+                }
+
+                if (labRes.status === "fulfilled") {
+                    const rawLab: any = labRes.value;
+                    const lList = Array.isArray(rawLab) ? rawLab : (rawLab?.items || rawLab?.data || []);
+                    lList.forEach((l: any) => {
+                        const lid = l?.id ?? l?.labour_id;
+                        const name = l?.full_name || l?.name || l?.labour_name || l?.user_name;
+                        if (lid && name) nextEntityMeta[`labour:${lid}`] = { name: String(name), reference: l.skill_category || l.labour_type };
+                    });
+                }
+
+                if (usersRes.status === "fulfilled" && usersRes.value) {
+                    const uRaw: any = usersRes.value;
+                    const uList = Array.isArray(uRaw) ? uRaw : (uRaw?.items || uRaw?.data || uRaw?.users || []);
+                    const uMap: Record<number, string> = {};
+                    uList.forEach((u: any) => {
+                        const uid = u?.user_id ?? u?.id;
+                        const uName = u?.full_name || u?.name || (u?.first_name ? `${u.first_name} ${u.last_name || ""}`.trim() : "") || u?.username;
+                        if (uid != null && uName) uMap[Number(uid)] = String(uName);
+                    });
+                    if (Object.keys(uMap).length > 0) setUsersMap(uMap);
+                }
+
+                projScopedRes.forEach((res) => {
+                    if (res.status !== "fulfilled" || !res.value) return;
+                    const { kind, list } = res.value as { kind: string; list: any[] };
+                    (list || []).forEach((item: any) => {
+                        const itemId = item?.id ?? item?.material_id;
+                        if (!itemId) return;
+                        if (kind === "measurement") {
+                            const name = item.activity_name || item.title || item.description || item.item_name;
+                            if (name) nextEntityMeta[`measurement:${itemId}`] = { name: String(name), reference: item.unit || undefined };
+                        } else if (kind === "material") {
+                            const name = item.material_name || item.name;
+                            if (name) nextEntityMeta[`material:${itemId}`] = { name: String(name), reference: item.unit || undefined };
+                        } else if (kind === "qc") {
+                            const name = item.inspection_type || item.test_type;
+                            if (name) nextEntityMeta[`qc:${itemId}`] = { name: String(name), reference: item.test_type };
+                        } else if (kind === "safety") {
+                            const name = item.incident_type || item.description || item.title;
+                            if (name) nextEntityMeta[`safety:${itemId}`] = { name: String(name), reference: item.severity };
+                        }
+                    });
+                });
+
+                setEntityMetaMap(nextEntityMeta);
             } catch (err) {
                 console.warn("Failed to load approval scoping metadata", err);
             }
@@ -161,8 +330,13 @@ const WorkApprovalPage = () => {
         const userStr = localStorage.getItem("infrapilot_user");
         if (userStr) {
             try {
-                const user = JSON.parse(userStr);
-                setCurrentUserName(user?.user?.name || user?.name || "Site Engineer");
+                const parsed = JSON.parse(userStr);
+                const resolvedName = parsed?.user?.full_name || parsed?.user?.name || parsed?.full_name || parsed?.name || "Site Engineer";
+                const resolvedId = parsed?.user?.id ?? parsed?.user?.user_id ?? parsed?.id ?? parsed?.user_id ?? null;
+                setCurrentUserName(resolvedName);
+                if (resolvedId != null && !isNaN(Number(resolvedId))) {
+                    setCurrentUserId(Number(resolvedId));
+                }
             } catch (e) {
                 console.error("Failed to resolve user name", e);
             }
@@ -174,12 +348,129 @@ const WorkApprovalPage = () => {
     const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
     const [categoryFilter, setCategoryFilter] = useState("All");
 
-    const resolveUserName = (id: string | number | null) => {
-        if (!id) return null;
-        if (Number(id) === 1) return "Admin";
-        // Fallback to the current user's name for any other ID since this is the engineer's dashboard
-        return currentUserName !== "Engineer" ? currentUserName : "Site Engineer";
-    };
+    const resolveUserDisplay = useCallback((id?: string | number | null, explicitName?: string | null, emptyFallback = "—"): string => {
+        if (explicitName && explicitName.trim() && !/^\d+$/.test(explicitName.trim())) {
+            return explicitName.trim();
+        }
+        if (id != null && String(id).trim() !== "") {
+            const rawStr = String(id).trim();
+            if (!/^\d+$/.test(rawStr)) return rawStr;
+            const numId = Number(rawStr);
+            if (usersMap[numId]) return usersMap[numId];
+            if (currentUserId !== null && numId === currentUserId) return currentUserName;
+            return `User #${numId}`;
+        }
+        return emptyFallback;
+    }, [usersMap, currentUserId, currentUserName]);
+
+    const resolveEntityInfo = useCallback((approval: WorkApprovalRecord): { name: string; reference?: string } => {
+        const explicitName = approval.entity_name || approval.detail;
+        if (explicitName && String(explicitName).trim() && !/^#?(?:LOG-)?\d+$/i.test(String(explicitName).trim())) {
+            return { name: String(explicitName).trim() };
+        }
+        const normType = normalizeEntityTypeKey(approval.entity_type);
+        const key = `${normType}:${approval.entity_id}`;
+        if (entityMetaMap[key]) {
+            return entityMetaMap[key];
+        }
+        if (normType === "purchase_order" && entityMetaMap[`material:${approval.entity_id}`]) {
+            return entityMetaMap[`material:${approval.entity_id}`];
+        }
+        const fromRemarks = extractEntityNameFromRemarks(approval.remarks);
+        if (fromRemarks) {
+            return { name: fromRemarks };
+        }
+        return { name: `${formatEntityTypeLabel(approval.entity_type) || "Record"}` };
+    }, [entityMetaMap]);
+
+    // Resolve detailed metadata if user opens View Modal for an entity not yet cached
+    useEffect(() => {
+        if (!selectedApproval) {
+            setSelectedEntityDetail(null);
+            return;
+        }
+        const cached = resolveEntityInfo(selectedApproval);
+        setSelectedEntityDetail(cached);
+
+        const normType = normalizeEntityTypeKey(selectedApproval.entity_type);
+        const idNum = Number(selectedApproval.entity_id);
+        if (!idNum || isNaN(idNum)) return;
+
+        let active = true;
+        const fetchDetail = async () => {
+            try {
+                let resolved: { name: string; reference?: string } | null = null;
+                if (normType === "document") {
+                    const doc: any = await documentService.getDocument(idNum);
+                    if (doc) {
+                        resolved = {
+                            name: doc.title || doc.name || cached.name,
+                            reference: [doc.document_type, doc.version].filter(Boolean).join(" • ") || undefined,
+                        };
+                    }
+                } else if (normType === "drawing") {
+                    const drw: any = await drawingService.viewDocument(idNum);
+                    if (drw) {
+                        resolved = {
+                            name: drw.drawing_name || drw.title || cached.name,
+                            reference: drw.version || undefined,
+                        };
+                    }
+                } else if (normType === "boq") {
+                    const boq: any = await boqService.getBoqById(idNum);
+                    if (boq) {
+                        resolved = {
+                            name: boq.item_name || cached.name,
+                            reference: boq.category || boq.unit || undefined,
+                        };
+                    }
+                } else if (normType === "purchase_order") {
+                    const po: any = await materialService.getPurchaseOrder(idNum);
+                    if (po) {
+                        resolved = {
+                            name: po.po_number || cached.name,
+                            reference: po.supplier_name || undefined,
+                        };
+                    }
+                } else if (normType === "bill") {
+                    const inv: any = await financeService.getInvoiceById(idNum);
+                    if (inv) {
+                        resolved = {
+                            name: inv.invoice_number || inv.bill_number || inv.title || cached.name,
+                            reference: inv.client_name || inv.type || undefined,
+                        };
+                    }
+                } else if (normType === "measurement") {
+                    const ms: any = await measurementService.getMeasurementById(idNum);
+                    if (ms) {
+                        resolved = {
+                            name: ms.activity_name || ms.title || ms.description || cached.name,
+                            reference: ms.unit || undefined,
+                        };
+                    }
+                } else if (normType === "equipment") {
+                    const eq: any = await equipmentService.getEquipment(idNum);
+                    if (eq) {
+                        resolved = {
+                            name: eq.name || eq.equipment_name || cached.name,
+                            reference: eq.code || eq.category || undefined,
+                        };
+                    }
+                }
+                if (active && resolved) {
+                    setSelectedEntityDetail(resolved);
+                    setEntityMetaMap((prev) => ({
+                        ...prev,
+                        [`${normType}:${idNum}`]: resolved!,
+                    }));
+                }
+            } catch {
+                // Keep cached display gracefully
+            }
+        };
+        fetchDetail();
+        return () => { active = false; };
+    }, [selectedApproval, resolveEntityInfo]);
 
     const [formData, setFormData] = useState({
         id: "" as number | string,
@@ -197,7 +488,7 @@ const WorkApprovalPage = () => {
         const fetchEntities = async () => {
             if (!isFormModalOpen) return;
 
-            let pId = selectedProjectId || 0;
+            const pId = selectedProjectId || assignedProjects?.[0]?.id || 0;
 
             setIsFetchingEntities(true);
             try {
@@ -211,8 +502,9 @@ const WorkApprovalPage = () => {
                     const res: any = await equipmentService.listEquipment({ project_id: pId });
                     items = res.items || res || [];
                 } else if (formData.entity_type === 'drawing') {
-                    const res: any = await drawingService.getVersions(pId);
-                    items = Array.isArray(res) ? res : [];
+                    const res: any = await drawingService.getList({ project_id: pId, limit: 100 });
+                    items = Array.isArray(res) && res.length > 0 ? res : (await drawingService.getVersions(pId).catch(() => []));
+                    if (!Array.isArray(items)) items = [];
                 } else if (formData.entity_type === 'document') {
                     const res: any = await documentService.listDocuments({ project_id: pId, limit: 100 });
                     items = res.data || res.items || res || [];
@@ -237,7 +529,7 @@ const WorkApprovalPage = () => {
 
                 // If there are pending items and no entity_id is selected or the selected is not in the list, auto-select the first one
                 if (pendingItems.length > 0) {
-                    const firstId = pendingItems[0].id || pendingItems[0].labour_id || pendingItems[0].material_id || "";
+                    const firstId = pendingItems[0].id ?? pendingItems[0].labour_id ?? pendingItems[0].material_id ?? "";
                     setFormData(prev => ({ ...prev, entity_id: firstId }));
                 } else {
                     setFormData(prev => ({ ...prev, entity_id: "" }));
@@ -252,26 +544,29 @@ const WorkApprovalPage = () => {
         };
 
         fetchEntities();
-    }, [formData.entity_type, isFormModalOpen]);
+    }, [formData.entity_type, isFormModalOpen, selectedProjectId, assignedProjects]);
 
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    const fetchApprovals = useCallback(async () => {
+    const fetchApprovals = useCallback(async (silent: any = false) => {
+        const isSilent = silent === true;
         try {
-            setLoading(true);
+            if (!isSilent) setLoading(true);
             const serverData = await approvalService.getApprovals();
             setApprovalData(serverData);
         } catch (error) {
             console.error("Failed to fetch approvals", error);
-            toast.error("Failed to sync work authorizations");
+            if (!isSilent) toast.error("Failed to sync work authorizations");
         } finally {
-            setLoading(false);
+            if (!isSilent) setLoading(false);
         }
     }, []);
 
     useEffect(() => {
         fetchApprovals();
     }, [fetchApprovals]);
+
+    useRealtimeSync("approvals", () => fetchApprovals(true), { intervalMs: 8000 });
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -291,7 +586,7 @@ const WorkApprovalPage = () => {
         
         if (!formData.entity_id) {
             newErrors.entity_id = "Required";
-            missingFields.push("Entity ID");
+            missingFields.push("Entity Name");
         }
         
         setErrors(newErrors);
@@ -326,6 +621,8 @@ const WorkApprovalPage = () => {
                 const newRecord = await approvalService.createApproval(payload);
                 toast.success("Work Approval Request Submitted!", { id: toastId });
                 setApprovalData(prev => [newRecord, ...prev]);
+                await fetchApprovals(true);
+                broadcastSync("approvals");
             }
             setIsFormModalOpen(false);
         } catch (error: any) {
@@ -363,15 +660,17 @@ const WorkApprovalPage = () => {
 
         const toastId = toast.loading("Processing approval...");
         try {
-            await approvalService.approve(id, remarks);
+            const updated = await approvalService.approve(id, remarks);
             toast.success("Work Authorized!", { id: toastId });
 
-            // Optimistic Update
             setApprovalData(prev => prev.map(a =>
-                a.id === id ? { ...a, status: "Approved" } : a
+                a.id === id ? { ...a, ...(updated || {}), status: updated?.status || "Approved", approved_by: updated?.approved_by ?? currentUserId ?? a.approved_by, approved_by_name: updated?.approved_by_name || currentUserName, remarks: remarks || a.remarks } : a
             ));
-        } catch (error) {
-            toast.error("Approval failed", { id: toastId });
+            await fetchApprovals(true);
+            broadcastSync("approvals");
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Approval failed", { id: toastId });
         }
     };
 
@@ -381,15 +680,17 @@ const WorkApprovalPage = () => {
 
         const toastId = toast.loading("Processing rejection...");
         try {
-            await approvalService.reject(id, remarks);
+            const updated = await approvalService.reject(id, remarks);
             toast.success("Work Authorization Rejected", { id: toastId });
 
-            // Optimistic Update
             setApprovalData(prev => prev.map(a =>
-                a.id === id ? { ...a, status: "Rejected" } : a
+                a.id === id ? { ...a, ...(updated || {}), status: updated?.status || "Rejected", approved_by: updated?.approved_by ?? currentUserId ?? a.approved_by, approved_by_name: updated?.approved_by_name || currentUserName, remarks: remarks || a.remarks } : a
             ));
-        } catch (error) {
-            toast.error("Rejection failed", { id: toastId });
+            await fetchApprovals(true);
+            broadcastSync("approvals");
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Rejection failed", { id: toastId });
         }
     };
 
@@ -452,31 +753,61 @@ const WorkApprovalPage = () => {
                 }
             }
 
+            const term = searchTerm.trim().toLowerCase();
+            if (!term) return true;
+
+            const entityTypeText = formatEntityTypeLabel(a.entity_type).toLowerCase();
+            const entityNameText = resolveEntityInfo(a).name.toLowerCase();
             return (
-                a.entity_type.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                String(a.id).toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (a.remarks && a.remarks.toLowerCase().includes(searchTerm.toLowerCase()))
+                (a.entity_type || "").toLowerCase().includes(term) ||
+                entityTypeText.includes(term) ||
+                entityNameText.includes(term)
             );
         });
-    }, [approvalData, searchTerm, assignedProjects, selectedProjectId, drawingProjectMap, documentProjectMap, unassignedProjectNames]);
+    }, [approvalData, searchTerm, assignedProjects, selectedProjectId, drawingProjectMap, documentProjectMap, unassignedProjectNames, resolveEntityInfo]);
+
+    const categoryOptions = useMemo(() => {
+        const defaults: { value: string; label: string }[] = [
+            { value: "labour", label: "Labour" },
+            { value: "material", label: "Material" },
+            { value: "equipment", label: "Equipment" },
+            { value: "drawing", label: "Drawing" },
+            { value: "document", label: "Documents" },
+            { value: "boq", label: "BOQ" },
+            { value: "measurement", label: "Measurement" },
+            { value: "bill", label: "Bills" },
+            { value: "purchase_order", label: "Purchase Order" },
+            { value: "qc", label: "QC" },
+            { value: "safety", label: "Safety" },
+        ];
+        const map = new Map<string, string>(defaults.map((d) => [d.value, d.label]));
+        baseFilteredApprovals.forEach((a) => {
+            const norm = normalizeEntityTypeKey(a.entity_type);
+            if (norm && !map.has(norm)) {
+                map.set(norm, formatEntityTypeLabel(norm));
+            }
+        });
+        return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+    }, [baseFilteredApprovals]);
 
     const filteredApprovals = useMemo(() => {
         let data = [...baseFilteredApprovals];
 
         // Apply StatCard Filter
         if (activeFilter === "Approved") {
-            data = data.filter(a => a.status === "Approved");
+            data = data.filter(a => (a.status || "").toLowerCase() === "approved");
         } else if (activeFilter === "Pending") {
-            data = data.filter(a => a.status === "Pending" || a.status === "Hold");
+            data = data.filter(a => { const s = (a.status || "").toLowerCase(); return s === "pending" || s === "hold"; });
         } else if (activeFilter === "Reject") {
-            data = data.filter(a => a.status === "Rejected");
+            data = data.filter(a => (a.status || "").toLowerCase() === "rejected");
         } else if (activeFilter === "Pending/Reject") {
-            data = data.filter(a => a.status !== "Approved");
+            data = data.filter(a => (a.status || "").toLowerCase() !== "approved");
         }
 
         // Apply Category Filter
         if (categoryFilter !== "All") {
-            data = data.filter(a => a.entity_type.toLowerCase() === categoryFilter.toLowerCase());
+            const normFilter = normalizeEntityTypeKey(categoryFilter);
+            data = data.filter(a => normalizeEntityTypeKey(a.entity_type) === normFilter);
         }
 
         // Apply Sort Order
@@ -502,10 +833,10 @@ const WorkApprovalPage = () => {
 
     const stats = {
         total: baseFilteredApprovals.length,
-        cleared: baseFilteredApprovals.filter(a => a.status === "Approved").length,
+        cleared: baseFilteredApprovals.filter(a => (a.status || "").toLowerCase() === "approved").length,
         pending: baseFilteredApprovals.filter(a => { const s = (a.status || "").toLowerCase(); return s === "pending" || s === "hold"; }).length,
         rejected: baseFilteredApprovals.filter(a => (a.status || "").toLowerCase() === "rejected").length,
-        clearanceRate: `${baseFilteredApprovals.length > 0 ? Math.round((baseFilteredApprovals.filter(a => a.status === "Approved").length / baseFilteredApprovals.length) * 100) : 0}%`
+        clearanceRate: `${baseFilteredApprovals.length > 0 ? Math.round((baseFilteredApprovals.filter(a => (a.status || "").toLowerCase() === "approved").length / baseFilteredApprovals.length) * 100) : 0}%`
     };
 
     const labelClasses = "block text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 ml-1 font-inter";
@@ -628,7 +959,7 @@ const WorkApprovalPage = () => {
                             </span>
                             <input
                                 type="text"
-                                placeholder="Search by activity, ID or remarks..."
+                                placeholder="Search by entity type or entity name..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter font-bold"
@@ -660,18 +991,18 @@ const WorkApprovalPage = () => {
                             {/* Category Filter */}
                             <select
                                 value={categoryFilter}
-                                onChange={(e) => setCategoryFilter(e.target.value)}
+                                onChange={(e) => {
+                                    setCategoryFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
                                 className="bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-primary uppercase tracking-widest shadow-sm px-3 py-1 outline-none cursor-pointer"
                             >
                                 <option value="All">All Categories</option>
-                                <option value="Labour">Labour</option>
-                                <option value="Material">Material</option>
-                                <option value="Equipment">Equipment</option>
-                                <option value="Drawing">Drawing</option>
-                                <option value="Documents">Documents</option>
-                                <option value="BOQ">BOQ</option>
-                                <option value="Measurement">Measurement</option>
-                                <option value="Bills">Bills</option>
+                                {categoryOptions.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
                             </select>
                         </div>
                     </div>
@@ -680,73 +1011,97 @@ const WorkApprovalPage = () => {
                         <table className="w-full text-left font-inter min-w-[1000px]">
                             <thead>
                                 <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
-                                    <th className="px-6 py-4 font-extrabold">Work Authorization</th>
+                                    <th className="px-6 py-4 font-extrabold">Entity Type</th>
+                                    <th className="px-6 py-4 font-extrabold">Entity Name</th>
                                     <th className="px-6 py-4 font-extrabold">Status</th>
                                     <th className="px-6 py-4 font-extrabold">Remarks</th>
+                                    <th className="px-6 py-4 font-extrabold">Requested By</th>
+                                    <th className="px-6 py-4 font-extrabold">Approved By</th>
                                     <th className="px-6 py-4 text-right font-extrabold">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50 font-inter">
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={4} className="px-6 py-20 text-center font-inter">
+                                        <td colSpan={7} className="px-6 py-20 text-center font-inter">
                                             <div className="inline-block w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
                                             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Syncing Authorizations...</p>
                                         </td>
                                     </tr>
                                 ) : paginatedApprovals.length > 0 ? (
-                                    paginatedApprovals.map((approval) => (
-                                        <tr key={approval.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
-                                            <td className="px-6 py-4">
-                                                <div className="flex flex-col font-inter">
-                                                    <span className="text-sm font-bold text-slate-800 uppercase font-inter">{approval.entity_type}</span>
-                                                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">Auth Log</span>
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border ${getStatusStyle(approval.status)} font-inter`}>
-                                                    {approval.status}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <p className="text-[10px] font-bold text-slate-400 truncate max-w-[250px] font-inter">
-                                                    {approval.remarks || "No technical narrative narrated"}
-                                                </p>
-                                            </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <div className="flex items-center justify-end gap-2 font-inter">
-                                                    <button
-                                                        onClick={() => setSelectedApproval(approval)}
-                                                        className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all font-inter"
-                                                        title="View Details"
-                                                    >
-                                                        <Eye className="w-4 h-4" />
-                                                    </button>
-                                                    {approval.status === "Pending" && (
-                                                        <div className="flex items-center gap-1 border-l border-slate-100 pl-2 font-inter">
-                                                            <button
-                                                                onClick={() => handleApprove(Number(approval.id))}
-                                                                className="p-2 text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all"
-                                                                title="Approve"
-                                                            >
-                                                                <Check className="w-4 h-4" />
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleReject(Number(approval.id))}
-                                                                className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
-                                                                title="Reject"
-                                                            >
-                                                                <X className="w-4 h-4" />
-                                                            </button>
-                                                        </div>
+                                    paginatedApprovals.map((approval) => {
+                                        const entityInfo = resolveEntityInfo(approval);
+                                        const requestedByDisplay = resolveUserDisplay(approval.requested_by, approval.requested_by_name);
+                                        const approvedByDisplay = resolveUserDisplay(approval.approved_by, approval.approved_by_name || approval.reviewer_name);
+                                        return (
+                                            <tr key={approval.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
+                                                <td className="px-6 py-4">
+                                                    <div className="flex flex-col font-inter">
+                                                        <span className="text-sm font-bold text-slate-800 uppercase font-inter">{formatEntityTypeLabel(approval.entity_type)}</span>
+                                                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">Auth Log</span>
+                                                    </div>
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    <span className="text-xs font-bold text-slate-700 block max-w-[220px] truncate" title={entityInfo.name}>
+                                                        {entityInfo.name}
+                                                    </span>
+                                                    {entityInfo.reference && (
+                                                        <span className="text-[10px] font-semibold text-slate-400 block max-w-[220px] truncate">
+                                                            {entityInfo.reference}
+                                                        </span>
                                                     )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border ${getStatusStyle(approval.status)} font-inter`}>
+                                                        {approval.status}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    <p className="text-[10px] font-bold text-slate-400 truncate max-w-[250px] font-inter">
+                                                        {approval.remarks || "No technical narrative narrated"}
+                                                    </p>
+                                                </td>
+                                                <td className="px-6 py-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                                    {requestedByDisplay}
+                                                </td>
+                                                <td className="px-6 py-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                                    {approvedByDisplay}
+                                                </td>
+                                                <td className="px-6 py-4 text-right">
+                                                    <div className="flex items-center justify-end gap-2 font-inter">
+                                                        <button
+                                                            onClick={() => setSelectedApproval(approval)}
+                                                            className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all font-inter"
+                                                            title="View Details"
+                                                        >
+                                                            <Eye className="w-4 h-4" />
+                                                        </button>
+                                                        {(approval.status || "").toLowerCase() === "pending" && (
+                                                            <div className="flex items-center gap-1 border-l border-slate-100 pl-2 font-inter">
+                                                                <button
+                                                                    onClick={() => handleApprove(Number(approval.id))}
+                                                                    className="p-2 text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all"
+                                                                    title="Approve"
+                                                                >
+                                                                    <Check className="w-4 h-4" />
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleReject(Number(approval.id))}
+                                                                    className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                                                                    title="Reject"
+                                                                >
+                                                                    <X className="w-4 h-4" />
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
                                 ) : (
                                     <tr>
-                                        <td colSpan={4} className="px-6 py-20 text-center text-slate-400 font-inter">
+                                        <td colSpan={7} className="px-6 py-20 text-center text-slate-400 font-inter">
                                             No authorization requests discovered in the project vault.
                                         </td>
                                     </tr>
@@ -775,7 +1130,12 @@ const WorkApprovalPage = () => {
                 title="Work Authorization Insight"
                 maxWidth="max-w-xl"
             >
-                {selectedApproval && (
+                {selectedApproval && (() => {
+                    const detailInfo = selectedEntityDetail || resolveEntityInfo(selectedApproval);
+                    const entityReferenceText = detailInfo.reference
+                        ? `${detailInfo.name} (${detailInfo.reference})`
+                        : detailInfo.name;
+                    return (
                     <div className="p-6 font-inter">
                         {/* ── Profile Style Header ────────────────── */}
                         <div className={`${statusColors[selectedApproval.status as keyof typeof statusColors] || 'bg-primary'} rounded-2xl p-8 mb-8 text-white shadow-xl relative overflow-hidden font-inter`}>
@@ -786,7 +1146,7 @@ const WorkApprovalPage = () => {
                                 </div>
                                 <div className="font-inter">
                                     <div className="flex items-center gap-3 mb-2 font-inter">
-                                        <h3 className="text-2xl font-bold tracking-tight font-inter uppercase">{selectedApproval.entity_type} CLEARANCE</h3>
+                                        <h3 className="text-2xl font-bold tracking-tight font-inter uppercase">{formatEntityTypeLabel(selectedApproval.entity_type)} CLEARANCE</h3>
                                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest ${selectedApproval.status === 'Approved' ? 'bg-emerald-500/20 text-emerald-100' : 'bg-amber-500/20 text-amber-100'}`}>
                                             {selectedApproval.status}
                                         </span>
@@ -796,7 +1156,7 @@ const WorkApprovalPage = () => {
                                         <span className="text-[10px] font-bold font-inter">approval.ref-{String(selectedApproval.id).toLowerCase()}@infrapilot.com</span>
                                     </div>
                                     <div className="px-3 py-1 bg-white/20 rounded-full inline-block font-inter">
-                                        <span className="text-[10px] font-bold uppercase tracking-widest font-inter">ENTITY ID: {selectedApproval.entity_id}</span>
+                                        <span className="text-[10px] font-bold uppercase tracking-widest font-inter">{detailInfo.name}</span>
                                     </div>
                                 </div>
                             </div>
@@ -814,11 +1174,11 @@ const WorkApprovalPage = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 sm:gap-x-12 gap-y-6 font-inter">
                                     <div className="font-inter">
                                         <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Entity Category</p>
-                                        <p className="text-sm font-normal text-slate-700 font-inter uppercase">{selectedApproval.entity_type}</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter uppercase">{formatEntityTypeLabel(selectedApproval.entity_type)}</p>
                                     </div>
                                     <div className="font-inter">
                                         <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Entity Reference</p>
-                                        <p className="text-sm font-normal text-slate-700 font-inter">#LOG-{selectedApproval.entity_id}</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter break-words">{entityReferenceText}</p>
                                     </div>
                                     <div className="font-inter">
                                         <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Authorization Status</p>
@@ -860,7 +1220,11 @@ const WorkApprovalPage = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 sm:gap-x-12 gap-y-6 font-inter">
                                     <div className="font-inter">
                                         <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Requested By</p>
-                                        <p className="text-sm font-normal text-blue-700 font-inter">{resolveUserName(selectedApproval.requested_by)}</p>
+                                        <p className="text-sm font-normal text-blue-700 font-inter">{resolveUserDisplay(selectedApproval.requested_by, selectedApproval.requested_by_name)}</p>
+                                    </div>
+                                    <div className="font-inter">
+                                        <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">Approved By</p>
+                                        <p className="text-sm font-normal text-slate-700 font-inter">{resolveUserDisplay(selectedApproval.approved_by, selectedApproval.approved_by_name || selectedApproval.reviewer_name)}</p>
                                     </div>
                                     <div className="font-inter">
                                         <p className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider mb-1.5 font-inter">System Sync</p>
@@ -877,7 +1241,8 @@ const WorkApprovalPage = () => {
                             Dismiss Authorization Insight
                         </button>
                     </div>
-                )}
+                    );
+                })()}
             </Modal>
 
             {/* ── Form Modal ────────────────────────────────── */}
@@ -954,18 +1319,18 @@ const WorkApprovalPage = () => {
                             </div>
                             <div className="z-[65] relative">
                                 <CustomSelect
-                                    label="Entity ID"
+                                    label="Entity Name"
                                     required
                                     value={formData.entity_id?.toString() || ""}
                                     onChange={(val) => handleInputChange({ target: { name: 'entity_id', value: val } } as any)}
                                     options={availableEntities.map((item, idx) => {
-                                        const id = item.id || item.labour_id || item.material_id || item.equipment_id || item.drawing_id || item.document_id || item.qc_id || item.safety_id || item.incident_id || idx;
-                                        let name = item.name || item.title || item.drawing_name || item.material_name || item.labour_name || item.equipment_name || item.item_name || item.description || "";
+                                        const id = item.id ?? item.labour_id ?? item.material_id ?? item.equipment_id ?? item.drawing_id ?? item.document_id ?? item.qc_id ?? item.safety_id ?? item.incident_id ?? idx;
+                                        let name = item.name || item.full_name || item.user_name || item.title || item.drawing_name || item.material_name || item.labour_name || item.equipment_name || item.item_name || item.description || "";
                                         if (formData.entity_type === 'qc') name = item.inspection_type || item.test_type || name;
                                         if (formData.entity_type === 'safety') name = item.incident_type || item.description || name;
                                         return {
                                             id: id.toString(),
-                                            label: name ? name : `#${id}`
+                                            label: name ? String(name) : `${formatEntityTypeLabel(formData.entity_type)} Record`
                                         };
                                     })}
                                     placeholder={isFetchingEntities ? "Loading..." : (availableEntities.length === 0 ? "No pending items" : "Select an item")}

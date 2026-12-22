@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Modal from "../common/Modal";
 import { masterService } from "../../services/masterService";
+import { boqService } from "../../services/boqService";
 import { IndianRupee } from "lucide-react";
 
 interface BOQDetailsModalProps {
@@ -8,6 +9,8 @@ interface BOQDetailsModalProps {
   onClose: () => void;
   boqItem: any | null;
   projectName: string;
+  boqGroupName?: string;
+  boqGroups?: any[];
 }
 
 const BOQDetailsModal: React.FC<BOQDetailsModalProps> = ({
@@ -15,28 +18,82 @@ const BOQDetailsModal: React.FC<BOQDetailsModalProps> = ({
   onClose,
   boqItem,
   projectName,
+  boqGroupName,
+  boqGroups,
 }) => {
   const [activityTypeName, setActivityTypeName] = useState<string>("");
+  const [resolvedGroupName, setResolvedGroupName] = useState<string>("");
 
   useEffect(() => {
-    const fetchActivityTypeName = async () => {
-      if (!boqItem?.activity_type_id) {
+    const fetchDetailsMeta = async () => {
+      if (!boqItem) return;
+
+      // 1. Resolve Activity Type Name
+      if (!boqItem.activity_type_id) {
         setActivityTypeName("");
+      } else {
+        try {
+          const types = await masterService.getEntities("activity-types");
+          const matchedType = types.find(t => Number(t.id) === Number(boqItem.activity_type_id));
+          setActivityTypeName(matchedType?.name || String(boqItem.activity_type_id));
+        } catch {
+          setActivityTypeName(String(boqItem.activity_type_id));
+        }
+      }
+
+      // 2. Resolve BOQ Group Name (never show raw numeric BOQ Group ID)
+      const directGroupName =
+        boqGroupName ||
+        boqItem.boq_group_name ||
+        boqItem.group_name ||
+        boqItem.boq_group?.boq_group_name ||
+        boqItem.boq_group?.group_name ||
+        boqItem.boq_group?.name ||
+        boqItem.boq_group?.item_name ||
+        "";
+
+      if (directGroupName && String(directGroupName).trim()) {
+        setResolvedGroupName(String(directGroupName).trim());
         return;
       }
-      try {
-        const types = await masterService.getEntities("activity-types");
-        const matchedType = types.find(t => Number(t.id) === Number(boqItem.activity_type_id));
-        setActivityTypeName(matchedType?.name || String(boqItem.activity_type_id));
-      } catch {
-        setActivityTypeName(String(boqItem.activity_type_id));
+
+      const groupId = boqItem.true_group_id ?? boqItem.boq_group_id ?? boqItem.group_id;
+      if (groupId && Array.isArray(boqGroups) && boqGroups.length > 0) {
+        const matched = boqGroups.find(
+          (g: any) => Number(g?.true_group_id ?? g?.boq_group_id ?? g?.id) === Number(groupId)
+        );
+        const matchedName = matched?.boq_group_name || matched?.group_name || matched?.name || matched?.item_name || "";
+        if (matchedName) {
+          setResolvedGroupName(String(matchedName));
+          return;
+        }
       }
+
+      if (groupId && boqItem.project_id) {
+        try {
+          const projectBoqs = await boqService.getBoqsByProject(Number(boqItem.project_id));
+          const matched = (projectBoqs || []).find(
+            (b: any) => Number(b?.true_group_id ?? b?.boq_group_id ?? b?.id) === Number(groupId)
+          );
+          const matchedName = (matched as any)?.boq_group_name || (matched as any)?.group_name || matched?.item_name || "";
+          if (matchedName) {
+            setResolvedGroupName(String(matchedName));
+            return;
+          }
+        } catch {
+          // ignore lookup failure
+        }
+      }
+
+      setResolvedGroupName(boqItem.item_name || "");
     };
 
     if (isOpen && boqItem) {
-      fetchActivityTypeName();
+      fetchDetailsMeta();
+    } else {
+      setResolvedGroupName("");
     }
-  }, [isOpen, boqItem]);
+  }, [isOpen, boqItem, boqGroupName, boqGroups]);
 
   if (!boqItem) return null;
 
@@ -90,7 +147,7 @@ const BOQDetailsModal: React.FC<BOQDetailsModalProps> = ({
             <InfoItem label="Item Name" value={boqItem.item_name} />
             <InfoItem label="Description" value={boqItem.description} />
             <InfoItem label="Version Number" value={`v${boqItem.version_no}`} />
-            <InfoItem label="BOQ Group ID" value={boqItem.boq_group_id ? String(boqItem.boq_group_id) : "—"} />
+            <InfoItem label="BOQ Group Name" value={resolvedGroupName || "—"} />
             <InfoItem label="Activity Type" value={activityTypeName || "—"} />
             <InfoItem label="Completed" value={boqItem.is_completed === true ? "Yes" : boqItem.is_completed === false ? "No" : "—"} valueClass={boqItem.is_completed === true ? "text-emerald-600" : "text-rose-500"} />
             <InfoItem label="Status" value={boqItem.status || "—"} valueClass={boqItem.status?.toLowerCase() === "active" ? "text-emerald-600" : "text-slate-500"} />

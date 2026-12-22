@@ -9,14 +9,26 @@ import {
     Search, AlertTriangle,
     FileText, Eye, Check, X, RotateCcw, ShoppingCart
 } from "lucide-react";
-import { siteRequestService } from "../../services/siteRequestService";
-import type { CreateSiteRequest, SiteRequestResponse, SiteRequestItemPayload } from "../../services/siteRequestService";
+import {
+    siteRequestService,
+    buildFulfillStoreDraftLines,
+    validateFulfillStoreLines,
+    buildFulfillStorePayload,
+} from "../../services/siteRequestService";
+import type {
+    CreateSiteRequest,
+    SiteRequestResponse,
+    SiteRequestItemPayload,
+    FulfillStoreDraftLine,
+    StoreMaterialOption,
+} from "../../services/siteRequestService";
 import { projectService } from "../../services/projectService";
 import { materialService } from "../../services/materialService";
 import { masterService } from "../../services/masterService";
 import { boqService } from "../../services/boqService";
 import { workOrderService } from "../../services/workOrderService";
 import ProjectSelector from "../../components/common/ProjectSelector";
+import { broadcastSync, useRealtimeSync } from "../../utils/realtimeSync";
 import { CustomSelect } from "../../components/common/CustomDropdown";
 import CreatePurchaseModal from "../../components/forms/CreatePurchaseModal";
 import ViewPurchaseModal from "../../components/forms/ViewPurchaseModal";
@@ -99,6 +111,7 @@ const ManagerProcurementPage = () => {
     const [convertOverrunRequired, setConvertOverrunRequired] = useState<boolean>(false);
     const [convertOverrunError, setConvertOverrunError] = useState<string>("");
     const [convertDraftItems, setConvertDraftItems] = useState<Array<{ site_request_item_id?: number; label: string; material_master_id: number | ""; rate: number | ""; quantity: number | "" }>>([]);
+    const [convertErrors, setConvertErrors] = useState<Record<string, string>>({});
     const [isConvertingPO, setIsConvertingPO] = useState(false);
 
     // Fulfill-from-Store Modal
@@ -109,10 +122,14 @@ const ManagerProcurementPage = () => {
     const [fulfillRemarksRequired, setFulfillRemarksRequired] = useState(false);
     const [fulfillErrorMsg, setFulfillErrorMsg] = useState("");
     const [isFulfillingStore, setIsFulfillingStore] = useState(false);
+    const [fulfillStoreMaterials, setFulfillStoreMaterials] = useState<StoreMaterialOption[]>([]);
+    const [fulfillDraftLines, setFulfillDraftLines] = useState<FulfillStoreDraftLine[]>([]);
+    const [isLoadingFulfillStore, setIsLoadingFulfillStore] = useState(false);
 
     // ── DATA FETCH ────────────────────────────────────────────────
-    const fetchData = useCallback(async () => {
-        setIsLoading(true);
+    const fetchData = useCallback(async (silent: any = false) => {
+        const isSilent = silent === true;
+        if (!isSilent) setIsLoading(true);
         try {
             const skip = (currentPage - 1) * itemsPerPage;
             const reqPromise = selectedProjectId
@@ -125,8 +142,8 @@ const ManagerProcurementPage = () => {
                 reqPromise,
                 equipmentService.listPurchase({
                     ...(selectedProjectId ? { project_id: selectedProjectId } : {}),
-                    limit: itemsPerPage,
-                    offset: skip,
+                    limit: selectedProjectId ? 100 : itemsPerPage,
+                    offset: selectedProjectId ? 0 : skip,
                     ...(purchaseType && { purchase_type: purchaseType }),
                     ...(assetId && { asset_id: Number(assetId) }),
                     ...(boqItemId && { boq_item_id: Number(boqItemId) }),
@@ -141,7 +158,10 @@ const ManagerProcurementPage = () => {
             if (reqResult.status === "fulfilled") {
                 const raw = reqResult.value;
                 const reqList = Array.isArray(raw) ? raw : ((raw as any)?.items || (raw as any)?.data || []);
-                setMaterialRequests(reqList);
+                const scopedRequests = selectedProjectId
+                    ? reqList.filter((r: any) => Number(r.project_id) === Number(selectedProjectId))
+                    : reqList;
+                setMaterialRequests(scopedRequests);
             } else {
                 console.error("Site requests fetch failed:", reqResult.reason);
                 setMaterialRequests([]);
@@ -153,10 +173,13 @@ const ManagerProcurementPage = () => {
                 const pos: any[] = Array.isArray(raw)
                     ? raw
                     : ((raw as any)?.items || (raw as any)?.data || []);
-                const total = Array.isArray(raw)
-                    ? raw.length
-                    : ((raw as any)?.total ?? (raw as any)?.count ?? pos.length);
-                setPurchaseOrders(pos);
+                const scopedPos = selectedProjectId
+                    ? pos.filter((po: any) => Number(po.project_id) === Number(selectedProjectId))
+                    : pos;
+                const total = selectedProjectId
+                    ? scopedPos.length
+                    : (Array.isArray(raw) ? raw.length : ((raw as any)?.total ?? (raw as any)?.count ?? scopedPos.length));
+                setPurchaseOrders(scopedPos);
                 setTotalItems(total);
             } else {
                 setPurchaseOrders([]);
@@ -246,6 +269,8 @@ const ManagerProcurementPage = () => {
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
+    useRealtimeSync("site-requests", () => fetchData(true), { intervalMs: 8000 });
+
     useEffect(() => {
         materialService.getSuppliers().then(s => setSuppliers(Array.isArray(s) ? s : [])).catch(() => setSuppliers([]));
         masterService.getEntities("materials").then(m => setMasterMaterials(Array.isArray(m) ? m : [])).catch(() => setMasterMaterials([]));
@@ -256,13 +281,13 @@ const ManagerProcurementPage = () => {
         boqService.getBoqsByProject(selectedProjectId).then(b => setBoqItems(Array.isArray(b) ? b : [])).catch(() => setBoqItems([]));
         workOrderService.getWorkOrders({ project_id: selectedProjectId }).then(w => setWorkOrders(Array.isArray(w) ? w : [])).catch(() => setWorkOrders([]));
     }, [selectedProjectId]);
-    useEffect(() => { setCurrentPage(1); }, [searchTerm, filterStatus, activeTab, activeStatFilter, purchaseType, purchaseDateFrom, purchaseDateTo]);
+    useEffect(() => { setCurrentPage(1); }, [selectedProjectId, searchTerm, filterStatus, activeTab, activeStatFilter, requestTypeFilter, purchaseType, purchaseDateFrom, purchaseDateTo]);
 
     // ── Computed Stats ────────────────────────────────────────────
     const stats = useMemo(() => {
         const totalReq = materialRequests.length;
-        const approvedReq = materialRequests.filter(r => r.status === "Approved").length;
-        const pendingReq = materialRequests.filter(r => r.status === "Pending").length;
+        const approvedReq = materialRequests.filter(r => String(r.status || "").toLowerCase() === "approved").length;
+        const pendingReq = materialRequests.filter(r => String(r.status || "").toLowerCase() === "pending").length;
         const fulfillment = totalReq > 0 ? Math.round((approvedReq / totalReq) * 100) : 0;
 
         return {
@@ -277,11 +302,14 @@ const ManagerProcurementPage = () => {
     const handleApprove = async (id: number) => {
         setIsSubmitting(true);
         try {
-            await siteRequestService.approveRequest(id);
+            const updated = await siteRequestService.approveRequest(id);
             toast.success("Requisition approved!");
-            setMaterialRequests(prev => prev.map(r => r.id === id ? { ...r, status: "Approved" } : r));
-        } catch {
-            toast.error("Approval failed");
+            setMaterialRequests(prev => prev.map(r => r.id === id ? { ...r, ...(updated || {}), status: updated?.status || "Approved" } : r));
+            await fetchData(true);
+            broadcastSync("site-requests");
+        } catch (err: any) {
+            const detail = err?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Approval failed");
         } finally {
             setIsSubmitting(false);
         }
@@ -290,11 +318,14 @@ const ManagerProcurementPage = () => {
     const handleReject = async (id: number) => {
         setIsSubmitting(true);
         try {
-            await siteRequestService.rejectRequest(id);
+            const updated = await siteRequestService.rejectRequest(id);
             toast.success("Requisition rejected");
-            setMaterialRequests(prev => prev.map(r => r.id === id ? { ...r, status: "Rejected" } : r));
-        } catch {
-            toast.error("Rejection failed");
+            setMaterialRequests(prev => prev.map(r => r.id === id ? { ...r, ...(updated || {}), status: updated?.status || "Rejected" } : r));
+            await fetchData(true);
+            broadcastSync("site-requests");
+        } catch (err: any) {
+            const detail = err?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Rejection failed");
         } finally {
             setIsSubmitting(false);
         }
@@ -347,6 +378,8 @@ const ManagerProcurementPage = () => {
             toast.success("Site request updated successfully");
             setIsEditRequestOpen(false);
             setRequestToEdit(null);
+            await fetchData(true);
+            broadcastSync("site-requests");
         } catch {
             toast.error("Failed to update request");
         } finally {
@@ -363,6 +396,8 @@ const ManagerProcurementPage = () => {
             setMaterialRequests(prev => prev.filter(r => r.id !== requestToDelete));
             setIsDeleteRequestOpen(false);
             setRequestToDelete(null);
+            await fetchData(true);
+            broadcastSync("site-requests");
         } catch {
             toast.error("Failed to delete request");
         } finally {
@@ -429,7 +464,8 @@ const ManagerProcurementPage = () => {
             setRequestRemarks("");
             setMultiItemMode(false);
             setDraftItems([{ material_master_id: null, boq_item_id: null, description: "", quantity: 1, unit: "" }]);
-            fetchData();
+            await fetchData(true);
+            broadcastSync("site-requests");
         } catch (err: any) {
             toast.error(err?.response?.data?.detail || "Failed to create request.");
         } finally {
@@ -438,19 +474,50 @@ const ManagerProcurementPage = () => {
     };
 
     const handleConvertToPO = async () => {
-        if (!convertRequestTarget || !convertSupplierId) {
-            toast.error("Please select a Supplier.");
-            return;
+        if (!convertRequestTarget) return;
+
+        const nextErrors: Record<string, string> = {};
+        if (!convertSupplierId) {
+            nextErrors.supplier = "Supplier is required.";
         }
+
         const hasItems = convertDraftItems.length > 0;
-        if (!hasItems && (convertRate === "" || Number(convertRate) <= 0)) {
-            toast.error("Rate must be greater than 0 for single-item conversion.");
-            return;
+        if (!hasItems) {
+            if (convertRate === "" || isNaN(Number(convertRate)) || Number(convertRate) <= 0) {
+                nextErrors.rate = "Rate is required and must be greater than 0.";
+            }
+            if (convertQuantity !== "" && (isNaN(Number(convertQuantity)) || Number(convertQuantity) <= 0)) {
+                nextErrors.quantity = "Quantity must be greater than 0.";
+            }
+        } else {
+            convertDraftItems.forEach((it, idx) => {
+                const effectiveRate = it.rate !== "" ? Number(it.rate) : (convertRate !== "" ? Number(convertRate) : 0);
+                if (!effectiveRate || isNaN(effectiveRate) || effectiveRate <= 0) {
+                    nextErrors[`item_rate_${idx}`] = "Rate > 0 required";
+                }
+                const effectiveQty = it.quantity !== "" ? Number(it.quantity) : (convertQuantity !== "" ? Number(convertQuantity) : 0);
+                if (!effectiveQty || isNaN(effectiveQty) || effectiveQty <= 0) {
+                    nextErrors[`item_qty_${idx}`] = "Qty > 0 required";
+                }
+            });
+            if (Object.keys(nextErrors).some((k) => k.startsWith("item_rate_")) && convertRate === "") {
+                nextErrors.rate = "Enter a valid Rate (> 0) above or for each item.";
+            }
         }
+
         if (convertOverrunRequired && !convertOverrunReason.trim()) {
-            setConvertOverrunError("BOQ budget / BOM limit exceeded. Please enter Overrun Reason.");
+            nextErrors.overrun = "BOQ budget / BOM limit exceeded. Please enter Overrun Reason.";
+        }
+
+        setConvertErrors(nextErrors);
+
+        if (Object.keys(nextErrors).length > 0) {
+            const firstMsg = Object.values(nextErrors)[0];
+            if (nextErrors.overrun) setConvertOverrunError(nextErrors.overrun);
+            toast.error(firstMsg);
             return;
         }
+
         setConvertOverrunError("");
         setIsConvertingPO(true);
         try {
@@ -465,15 +532,16 @@ const ManagerProcurementPage = () => {
                 payload.items = convertDraftItems.map((it) => ({
                     site_request_item_id: it.site_request_item_id,
                     material_master_id: it.material_master_id ? Number(it.material_master_id) : undefined,
-                    rate: Number(it.rate || convertRate || 0),
-                    quantity: Number(it.quantity || convertQuantity || 0),
+                    rate: Number(it.rate !== "" ? it.rate : convertRate),
+                    quantity: Number(it.quantity !== "" ? it.quantity : convertQuantity),
                 }));
             }
             await siteRequestService.convertToPO(convertRequestTarget.id, payload);
             toast.success("Site Request converted to Purchase Order!");
             setMaterialRequests(prev => prev.map(r => r.id === convertRequestTarget.id ? { ...r, status: "Converted" } : r));
             setConvertRequestTarget(null);
-            fetchData();
+            await fetchData(true);
+            broadcastSync("site-requests");
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
             const msg = typeof detail === "string" ? detail : detail?.message || "Failed to convert site request to PO";
@@ -487,8 +555,59 @@ const ManagerProcurementPage = () => {
         }
     };
 
+    const openConvertToPOModal = useCallback((item: SiteRequestResponse) => {
+        setConvertRequestTarget(item);
+        setConvertSupplierId("");
+        setConvertRate("");
+        setConvertQuantity(item.quantity ?? "");
+        setConvertPoNumber(`PO-${String(item.id).padStart(5, "0")}`);
+        setConvertOverrunReason("");
+        setConvertOverrunRequired(false);
+        setConvertOverrunError("");
+        setConvertErrors({});
+        const reqItems = Array.isArray(item.items) && item.items.length > 0 ? item.items : [];
+        setConvertDraftItems(
+            reqItems.map((it) => ({
+                site_request_item_id: it.id,
+                label: it.description || `Item #${it.id}`,
+                material_master_id: it.material_master_id || item.material_master_id || "",
+                rate: "",
+                quantity: it.quantity ?? item.quantity ?? "",
+            }))
+        );
+    }, []);
+
+    const openFulfillFromStoreModal = useCallback(async (item: SiteRequestResponse) => {
+        setFulfillRequestTarget(item);
+        setFulfillWorkOrderId(item.work_order_id || "");
+        setFulfillIssuedTo("Site Team");
+        setFulfillRemarks("");
+        setFulfillRemarksRequired(false);
+        setFulfillErrorMsg("");
+        setFulfillStoreMaterials([]);
+        setFulfillDraftLines(buildFulfillStoreDraftLines(item, [], masterMaterialMap));
+        setIsLoadingFulfillStore(true);
+        try {
+            const mats = await materialService.listMaterials(item.project_id, 0, 500);
+            const storeList: StoreMaterialOption[] = Array.isArray(mats) ? mats : [];
+            setFulfillStoreMaterials(storeList);
+            setFulfillDraftLines(buildFulfillStoreDraftLines(item, storeList, masterMaterialMap));
+        } catch {
+            setFulfillStoreMaterials([]);
+            setFulfillErrorMsg("Could not load project store inventory. Please verify stock before issuing.");
+        } finally {
+            setIsLoadingFulfillStore(false);
+        }
+    }, [masterMaterialMap]);
+
     const handleFulfillFromStore = async () => {
-        if (!fulfillRequestTarget) return;
+        if (!fulfillRequestTarget || isLoadingFulfillStore) return;
+        const projLabel = getProjectName(fulfillRequestTarget.project_id);
+        const validationErr = validateFulfillStoreLines(fulfillDraftLines, fulfillStoreMaterials, projLabel);
+        if (validationErr) {
+            setFulfillErrorMsg(validationErr);
+            return;
+        }
         if (fulfillRemarksRequired && !fulfillRemarks.trim()) {
             setFulfillErrorMsg("BOQ BOM limit exceeded. Please provide Remarks before issuing stock.");
             return;
@@ -496,15 +615,17 @@ const ManagerProcurementPage = () => {
         setFulfillErrorMsg("");
         setIsFulfillingStore(true);
         try {
-            await siteRequestService.fulfillFromStore(fulfillRequestTarget.id, {
+            const payload = buildFulfillStorePayload(fulfillDraftLines, fulfillStoreMaterials, {
                 work_order_id: fulfillWorkOrderId ? Number(fulfillWorkOrderId) : (fulfillRequestTarget.work_order_id || null),
                 issued_to: fulfillIssuedTo.trim() || "Site Team",
                 remarks: fulfillRemarks.trim() || null,
             });
+            await siteRequestService.fulfillFromStore(fulfillRequestTarget.id, payload);
             toast.success("Site Request fulfilled from Store Stock (MIN created)!");
             setMaterialRequests(prev => prev.map(r => r.id === fulfillRequestTarget.id ? { ...r, status: "Fulfilled" } : r));
             setFulfillRequestTarget(null);
-            fetchData();
+            await fetchData(true);
+            broadcastSync("site-requests");
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
             const msg = typeof detail === "string" ? detail : detail?.message || "Failed to fulfill from store";
@@ -522,6 +643,7 @@ const ManagerProcurementPage = () => {
     const activeTabData = useMemo(() => {
         if (activeTab === "material") {
             let data = materialRequests;
+            if (selectedProjectId) data = data.filter(r => Number(r.project_id) === Number(selectedProjectId));
             if (activeStatFilter === "Pending") data = data.filter(r => String(r.status || "").toLowerCase() === "pending");
             if (filterStatus !== "All") data = data.filter(r => String(r.status || "").toLowerCase() === filterStatus.toLowerCase());
             if (requestTypeFilter !== "All") data = data.filter(r => String(r.request_type || "").toLowerCase() === requestTypeFilter.toLowerCase());
@@ -530,13 +652,15 @@ const ManagerProcurementPage = () => {
                 data = data.filter(r =>
                     (r.description || "").toLowerCase().includes(s) ||
                     (r.request_type || "").toLowerCase().includes(s) ||
+                    (r.fulfillment_mode || "").toLowerCase().includes(s) ||
                     getMaterialMasterName(r).toLowerCase().includes(s) ||
                     String(r.id).includes(s)
                 );
             }
-            return data.sort((a, b) => b.id - a.id);
+            return [...data].sort((a, b) => b.id - a.id);
         } else {
             let data = purchaseOrders;
+            if (selectedProjectId) data = data.filter(po => Number(po.project_id) === Number(selectedProjectId));
             if (activeStatFilter === "Open") data = data.filter(po => po.status !== "COMPLETED" && po.status !== "CANCELLED");
             if (filterStatus !== "All") data = data.filter(po => po.status === filterStatus);
             if (purchaseType) {
@@ -558,15 +682,24 @@ const ManagerProcurementPage = () => {
                     String(po.id).includes(s)
                 );
             }
-            return data.sort((a, b) => b.id - a.id);
+            return [...data].sort((a, b) => b.id - a.id);
         }
-    }, [activeTab, materialRequests, purchaseOrders, searchTerm, filterStatus, activeStatFilter, requestTypeFilter, purchaseType, purchaseDateFrom, purchaseDateTo]);
+    }, [activeTab, selectedProjectId, materialRequests, purchaseOrders, searchTerm, filterStatus, activeStatFilter, requestTypeFilter, purchaseType, purchaseDateFrom, purchaseDateTo, getMaterialMasterName]);
 
     const paginatedData = useMemo(() => {
-        if (activeTab === "purchase-order") return activeTabData; // Return filtered purchase orders (already page-sized from BE, or filtered locally)
+        if (activeTab === "purchase-order" && !selectedProjectId && activeStatFilter === "All" && filterStatus === "All" && !searchTerm && purchaseOrders.length <= itemsPerPage) {
+            return activeTabData;
+        }
         const start = (currentPage - 1) * itemsPerPage;
         return activeTabData.slice(start, start + itemsPerPage);
-    }, [activeTab, activeTabData, currentPage, itemsPerPage]);
+    }, [activeTab, activeTabData, currentPage, itemsPerPage, selectedProjectId, activeStatFilter, filterStatus, searchTerm, purchaseOrders.length]);
+
+    const getFulfillmentModeBadge = (mode?: string | null) => {
+        const m = String(mode || "PURCHASE").toUpperCase();
+        if (m === "STORE_ISSUE") return "bg-indigo-50 text-indigo-700 border-indigo-200";
+        if (m === "MIXED") return "bg-amber-50 text-amber-700 border-amber-200";
+        return "bg-blue-50 text-blue-700 border-blue-200";
+    };
 
     const getStatusBadge = (status: string) => {
         const s = status.toUpperCase();
@@ -595,7 +728,7 @@ const ManagerProcurementPage = () => {
                     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                         <ProjectSelector variant="page" />
                         <button
-                            onClick={fetchData}
+                            onClick={() => fetchData(false)}
                             disabled={isLoading}
                             className="p-2 bg-white border border-slate-200 rounded-xl text-slate-500 hover:text-primary hover:border-primary/30 transition-all shadow-sm disabled:opacity-40"
                             title="Refresh data"
@@ -715,6 +848,7 @@ const ManagerProcurementPage = () => {
                                         <th className="px-6 py-4">Request Type</th>
                                         <th className="px-6 py-4">Description</th>
                                         <th className="px-6 py-4">Material Master Name</th>
+                                        <th className="px-6 py-4 whitespace-nowrap">Fulfillment Mode</th>
                                         <th className="px-6 py-4">Quantity</th>
                                         <th className="px-6 py-4">Requested By</th>
                                         <th className="px-6 py-4">Approved By</th>
@@ -738,7 +872,7 @@ const ManagerProcurementPage = () => {
                             <tbody className="divide-y divide-slate-50">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-20 text-center">
+                                        <td colSpan={activeTab === "material" ? 10 : 9} className="px-6 py-20 text-center">
                                             <div className="inline-block w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
                                             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Syncing ledger...</p>
                                         </td>
@@ -750,6 +884,11 @@ const ManagerProcurementPage = () => {
                                             <td className="px-6 py-4 text-sm font-bold text-slate-800">{item.request_type}</td>
                                             <td className="px-6 py-4 text-sm text-slate-600 truncate max-w-[200px]" title={item.description}>{item.description}</td>
                                             <td className="px-6 py-4 text-sm font-semibold text-slate-700 whitespace-nowrap">{getMaterialMasterName(item)}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${getFulfillmentModeBadge(item.fulfillment_mode)}`}>
+                                                    {(item.fulfillment_mode || "PURCHASE").replace(/_/g, " ")}
+                                                </span>
+                                            </td>
                                             <td className="px-6 py-4 text-sm font-bold text-slate-800">{item.quantity}</td>
                                             <td className="px-6 py-4 text-sm font-medium text-slate-700 whitespace-nowrap">
                                                 {usersMap[item.requested_by] || (item.requested_by ? `User #${item.requested_by}` : "—")}
@@ -785,7 +924,7 @@ const ManagerProcurementPage = () => {
                                                     >
                                                         <Trash2 className="w-4 h-4" />
                                                     </button>
-                                                    {item.status === "Pending" && (
+                                                    {String(item.status || "").toLowerCase() === "pending" && (
                                                         <div className="flex items-center gap-1.5 border-l border-slate-200 pl-1.5 ml-1">
                                                             <button onClick={() => handleApprove(item.id)} disabled={isSubmitting}
                                                                 className="p-2 text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all shadow-sm bg-white border border-slate-100" title="Approve">
@@ -797,43 +936,17 @@ const ManagerProcurementPage = () => {
                                                             </button>
                                                         </div>
                                                     )}
-                                                    {item.status === "Approved" && item.request_type === "Material" && (
+                                                    {String(item.status || "").toLowerCase() === "approved" && String(item.request_type || "").toLowerCase() === "material" && (
                                                         <div className="flex items-center gap-1.5 border-l border-slate-200 pl-1.5 ml-1">
                                                             <button
-                                                                onClick={() => {
-                                                                    setConvertRequestTarget(item);
-                                                                    setConvertSupplierId("");
-                                                                    setConvertRate("");
-                                                                    setConvertQuantity(item.quantity ?? "");
-                                                                    setConvertPoNumber(`PO-${String(item.id).padStart(5, "0")}`);
-                                                                    setConvertOverrunReason("");
-                                                                    setConvertOverrunRequired(false);
-                                                                    setConvertOverrunError("");
-                                                                    const reqItems = Array.isArray(item.items) && item.items.length > 0 ? item.items : [];
-                                                                    setConvertDraftItems(
-                                                                        reqItems.map((it) => ({
-                                                                            site_request_item_id: it.id,
-                                                                            label: it.description || `Item #${it.id}`,
-                                                                            material_master_id: it.material_master_id || item.material_master_id || "",
-                                                                            rate: "",
-                                                                            quantity: it.quantity ?? item.quantity ?? "",
-                                                                        }))
-                                                                    );
-                                                                }}
+                                                                onClick={() => openConvertToPOModal(item)}
                                                                 className="px-2.5 py-1.5 text-[11px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-xl transition-all"
                                                                 title="Convert to PO"
                                                             >
                                                                 To PO
                                                             </button>
                                                             <button
-                                                                onClick={() => {
-                                                                    setFulfillRequestTarget(item);
-                                                                    setFulfillWorkOrderId(item.work_order_id || "");
-                                                                    setFulfillIssuedTo("Site Team");
-                                                                    setFulfillRemarks("");
-                                                                    setFulfillRemarksRequired(false);
-                                                                    setFulfillErrorMsg("");
-                                                                }}
+                                                                onClick={() => openFulfillFromStoreModal(item)}
                                                                 className="px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-all"
                                                                 title="Fulfill directly from Store"
                                                             >
@@ -911,7 +1024,7 @@ const ManagerProcurementPage = () => {
                                     )
                                 )) : (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
+                                        <td colSpan={activeTab === "material" ? 10 : 9} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
                                             No {activeTab === "material" ? "requisitions" : "purchase orders"} archived for this project.
                                         </td>
                                     </tr>
@@ -948,7 +1061,12 @@ const ManagerProcurementPage = () => {
                                         <div>
                                             <p className="text-sm font-semibold text-slate-800 break-words">{item.description}</p>
                                             <p className="text-xs text-slate-600 font-semibold mt-0.5">Material Master: <span className="text-slate-800">{getMaterialMasterName(item)}</span></p>
-                                            <p className="text-xs text-slate-500 font-bold mt-1">Quantity: <span className="text-slate-800">{item.quantity}</span></p>
+                                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                                                <p className="text-xs text-slate-500 font-bold">Quantity: <span className="text-slate-800">{item.quantity}</span></p>
+                                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${getFulfillmentModeBadge(item.fulfillment_mode)}`}>
+                                                    {(item.fulfillment_mode || "PURCHASE").replace(/_/g, " ")}
+                                                </span>
+                                            </div>
                                         </div>
 
                                         <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs text-slate-500">
@@ -978,7 +1096,7 @@ const ManagerProcurementPage = () => {
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" /> Delete
                                                 </button>
-                                                {item.status === "Pending" && (
+                                                {String(item.status || "").toLowerCase() === "pending" && (
                                                     <div className="flex items-center gap-1 pl-1">
                                                         <button onClick={() => handleApprove(item.id)} disabled={isSubmitting}
                                                             className="p-1.5 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-all border border-emerald-200" title="Approve">
@@ -1073,7 +1191,9 @@ const ManagerProcurementPage = () => {
                     {!isLoading && (
                         <Pagination
                             currentPage={Math.max(0, currentPage - 1)}
-                            totalItems={activeTab === "purchase-order" ? totalItems : activeTabData.length}
+                            totalItems={activeTab === "purchase-order"
+                                ? (selectedProjectId || activeStatFilter !== "All" || filterStatus !== "All" || searchTerm || purchaseOrders.length > totalItems ? activeTabData.length : totalItems)
+                                : activeTabData.length}
                             pageSize={itemsPerPage}
                             onPageChange={(page) => setCurrentPage(page + 1)}
                             label={activeTab === "purchase-order" ? "Purchase Orders" : "Requisitions"}
@@ -1600,7 +1720,7 @@ const ManagerProcurementPage = () => {
                 </div>
             </Modal>
             {/* Convert Site Request to PO Modal (POST /api/v1/site-requests/{id}/convert-to-po) */}
-            <Modal isOpen={!!convertRequestTarget} onClose={() => setConvertRequestTarget(null)} title="Convert Approved Indent to Purchase Order" maxWidth="max-w-2xl">
+            <Modal isOpen={!!convertRequestTarget} onClose={() => { setConvertRequestTarget(null); setConvertErrors({}); }} title="Convert Approved Indent to Purchase Order" maxWidth="max-w-2xl">
                 {convertRequestTarget && (
                     <div className="p-6 space-y-4">
                         <p className="text-xs text-slate-600">
@@ -1618,30 +1738,62 @@ const ManagerProcurementPage = () => {
                                 <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
                                     Supplier <span className="text-rose-500">*</span>
                                 </label>
-                                <select
-                                    value={convertSupplierId}
-                                    onChange={(e) => setConvertSupplierId(e.target.value ? Number(e.target.value) : "")}
-                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
-                                >
-                                    <option value="">-- Select Supplier --</option>
-                                    {suppliers.map((s: any) => (
-                                        <option key={s.id} value={s.id}>{s.name || s.supplier_name}</option>
-                                    ))}
-                                </select>
+                                <CustomSelect
+                                    portal={true}
+                                    placement="auto"
+                                    maxHeight="max-h-48"
+                                    searchable={false}
+                                    value={convertSupplierId ? String(convertSupplierId) : ""}
+                                    onChange={(val) => {
+                                        setConvertSupplierId(val ? Number(val) : "");
+                                        if (val && convertErrors.supplier) {
+                                            setConvertErrors((prev) => ({ ...prev, supplier: "" }));
+                                        }
+                                    }}
+                                    options={[
+                                        { id: "", label: "-- Select Supplier --" },
+                                        ...suppliers.map((s: any) => ({
+                                            id: String(s.id),
+                                            label: s.name || s.supplier_name || `Supplier #${s.id}`,
+                                        })),
+                                    ]}
+                                    placeholder="-- Select Supplier --"
+                                    error={!!convertErrors.supplier}
+                                    triggerClassName="h-10 px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50"
+                                />
+                                {convertErrors.supplier && (
+                                    <p className="mt-1 text-[11px] font-bold text-rose-500">{convertErrors.supplier}</p>
+                                )}
                             </div>
                             <div>
                                 <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
-                                    Rate (₹) {convertDraftItems.length === 0 && <span className="text-rose-500">*</span>}
+                                    Rate (₹) <span className="text-rose-500">*</span>
                                 </label>
                                 <input
                                     type="number"
                                     min="0.01"
                                     step="any"
+                                    required
                                     value={convertRate}
-                                    onChange={(e) => setConvertRate(e.target.value === "" ? "" : Number(e.target.value))}
+                                    onChange={(e) => {
+                                        const val = e.target.value === "" ? "" : Number(e.target.value);
+                                        setConvertRate(val);
+                                        if (val !== "" && Number(val) > 0) {
+                                            setConvertErrors((prev) => {
+                                                const next: Record<string, string> = { ...prev, rate: "" };
+                                                convertDraftItems.forEach((it, idx) => {
+                                                    if (it.rate === "") next[`item_rate_${idx}`] = "";
+                                                });
+                                                return next;
+                                            });
+                                        }
+                                    }}
                                     placeholder="e.g. 410"
-                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                    className={`w-full h-10 rounded-xl border px-3 py-2 text-sm font-semibold bg-slate-50 outline-none ${convertErrors.rate ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}
                                 />
+                                {convertErrors.rate && (
+                                    <p className="mt-1 text-[11px] font-bold text-rose-500">{convertErrors.rate}</p>
+                                )}
                             </div>
                             <div>
                                 <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
@@ -1652,10 +1804,19 @@ const ManagerProcurementPage = () => {
                                     min="0.01"
                                     step="any"
                                     value={convertQuantity}
-                                    onChange={(e) => setConvertQuantity(e.target.value === "" ? "" : Number(e.target.value))}
+                                    onChange={(e) => {
+                                        const val = e.target.value === "" ? "" : Number(e.target.value);
+                                        setConvertQuantity(val);
+                                        if (val !== "" && Number(val) > 0 && convertErrors.quantity) {
+                                            setConvertErrors((prev) => ({ ...prev, quantity: "" }));
+                                        }
+                                    }}
                                     placeholder="e.g. 200"
-                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                    className={`w-full h-10 rounded-xl border px-3 py-2 text-sm font-semibold bg-slate-50 outline-none ${convertErrors.quantity ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}
                                 />
+                                {convertErrors.quantity && (
+                                    <p className="mt-1 text-[11px] font-bold text-rose-500">{convertErrors.quantity}</p>
+                                )}
                             </div>
                             <div>
                                 <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
@@ -1666,7 +1827,7 @@ const ManagerProcurementPage = () => {
                                     value={convertPoNumber}
                                     onChange={(e) => setConvertPoNumber(e.target.value)}
                                     placeholder="e.g. PO-00025"
-                                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-slate-50"
+                                    className="w-full h-10 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold bg-slate-50"
                                 />
                             </div>
                             <div className="sm:col-span-2">
@@ -1678,9 +1839,14 @@ const ManagerProcurementPage = () => {
                                     maxLength={500}
                                     required={convertOverrunRequired}
                                     value={convertOverrunReason}
-                                    onChange={(e) => setConvertOverrunReason(e.target.value)}
+                                    onChange={(e) => {
+                                        setConvertOverrunReason(e.target.value);
+                                        if (e.target.value.trim() && convertErrors.overrun) {
+                                            setConvertErrors((prev) => ({ ...prev, overrun: "" }));
+                                        }
+                                    }}
                                     placeholder={convertOverrunRequired ? "Enter reason for exceeding BOQ budget / BOM limit..." : "Optional reason if exceeding BOQ budget / BOM limit"}
-                                    className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold ${convertOverrunRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "border-slate-200 bg-slate-50"}`}
+                                    className={`w-full h-10 rounded-xl border px-3 py-2 text-sm font-semibold ${convertOverrunRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "border-slate-200 bg-slate-50"}`}
                                 />
                             </div>
                         </div>
@@ -1695,67 +1861,90 @@ const ManagerProcurementPage = () => {
                                     <table className="w-full text-left text-xs">
                                         <thead className="bg-slate-100 text-slate-700 font-bold uppercase border-b border-slate-200">
                                             <tr>
-                                                <th className="px-3 py-2">Site Request Item</th>
-                                                <th className="px-3 py-2">Material Master</th>
-                                                <th className="px-3 py-2 w-28">Rate (₹)</th>
-                                                <th className="px-3 py-2 w-28">Quantity</th>
+                                                <th className="px-3 py-2.5 min-w-[140px]">Site Request Item</th>
+                                                <th className="px-3 py-2.5 min-w-[200px]">Material Master</th>
+                                                <th className="px-3 py-2.5 w-32">Rate (₹) <span className="text-rose-500">*</span></th>
+                                                <th className="px-3 py-2.5 w-24">Quantity <span className="text-rose-500">*</span></th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {convertDraftItems.map((it, idx) => (
                                                 <tr key={idx}>
-                                                    <td className="px-3 py-2 font-bold text-slate-800">{it.label}</td>
-                                                    <td className="px-3 py-2">
-                                                        <select
-                                                            value={it.material_master_id}
-                                                            onChange={(e) =>
+                                                    <td className="px-3 py-2.5 font-bold text-slate-800 align-top">{it.label}</td>
+                                                    <td className="px-3 py-2.5 align-top min-w-[200px]">
+                                                        <CustomSelect
+                                                            portal={true}
+                                                            placement="auto"
+                                                            maxHeight="max-h-48"
+                                                            searchable={false}
+                                                            value={it.material_master_id ? String(it.material_master_id) : ""}
+                                                            onChange={(val) =>
                                                                 setConvertDraftItems((prev) =>
                                                                     prev.map((row, rIdx) =>
-                                                                        rIdx === idx ? { ...row, material_master_id: e.target.value ? Number(e.target.value) : "" } : row
+                                                                        rIdx === idx ? { ...row, material_master_id: val ? Number(val) : "" } : row
                                                                     )
                                                                 )
                                                             }
-                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-bold text-slate-800"
-                                                        >
-                                                            <option value="">Select Material...</option>
-                                                            {masterMaterials.map((m: any) => (
-                                                                <option key={m.id} value={m.id}>{m.name}</option>
-                                                            ))}
-                                                        </select>
+                                                            options={[
+                                                                { id: "", label: "Select Material..." },
+                                                                ...masterMaterials.map((m: any) => ({
+                                                                    id: String(m.id),
+                                                                    label: m.name || m.material_name || `Material #${m.id}`,
+                                                                })),
+                                                            ]}
+                                                            placeholder="Select Material..."
+                                                            triggerClassName="h-9 px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-xs font-bold text-slate-800"
+                                                        />
                                                     </td>
-                                                    <td className="px-3 py-2">
+                                                    <td className="px-3 py-2.5 align-top">
                                                         <input
                                                             type="number"
                                                             min="0.01"
                                                             step="any"
+                                                            required
                                                             placeholder="Rate ₹"
                                                             value={it.rate}
-                                                            onChange={(e) =>
+                                                            onChange={(e) => {
+                                                                const val = e.target.value === "" ? "" : Number(e.target.value);
                                                                 setConvertDraftItems((prev) =>
                                                                     prev.map((row, rIdx) =>
-                                                                        rIdx === idx ? { ...row, rate: e.target.value === "" ? "" : Number(e.target.value) } : row
+                                                                        rIdx === idx ? { ...row, rate: val } : row
                                                                     )
-                                                                )
-                                                            }
-                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                                                                );
+                                                                if (val !== "" && Number(val) > 0 && convertErrors[`item_rate_${idx}`]) {
+                                                                    setConvertErrors((prev) => ({ ...prev, [`item_rate_${idx}`]: "", rate: "" }));
+                                                                }
+                                                            }}
+                                                            className={`w-full h-9 px-2.5 py-1.5 border rounded-lg bg-white font-bold outline-none ${convertErrors[`item_rate_${idx}`] ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}
                                                         />
+                                                        {convertErrors[`item_rate_${idx}`] && (
+                                                            <p className="mt-1 text-[10px] font-bold text-rose-500">{convertErrors[`item_rate_${idx}`]}</p>
+                                                        )}
                                                     </td>
-                                                    <td className="px-3 py-2">
+                                                    <td className="px-3 py-2.5 align-top">
                                                         <input
                                                             type="number"
                                                             min="0.01"
                                                             step="any"
+                                                            required
                                                             placeholder="Qty"
                                                             value={it.quantity}
-                                                            onChange={(e) =>
+                                                            onChange={(e) => {
+                                                                const val = e.target.value === "" ? "" : Number(e.target.value);
                                                                 setConvertDraftItems((prev) =>
                                                                     prev.map((row, rIdx) =>
-                                                                        rIdx === idx ? { ...row, quantity: e.target.value === "" ? "" : Number(e.target.value) } : row
+                                                                        rIdx === idx ? { ...row, quantity: val } : row
                                                                     )
-                                                                )
-                                                            }
-                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                                                                );
+                                                                if (val !== "" && Number(val) > 0 && convertErrors[`item_qty_${idx}`]) {
+                                                                    setConvertErrors((prev) => ({ ...prev, [`item_qty_${idx}`]: "" }));
+                                                                }
+                                                            }}
+                                                            className={`w-full h-9 px-2.5 py-1.5 border rounded-lg bg-white font-bold outline-none ${convertErrors[`item_qty_${idx}`] ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}
                                                         />
+                                                        {convertErrors[`item_qty_${idx}`] && (
+                                                            <p className="mt-1 text-[10px] font-bold text-rose-500">{convertErrors[`item_qty_${idx}`]}</p>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -1778,40 +1967,148 @@ const ManagerProcurementPage = () => {
             </Modal>
 
             {/* Fulfill from Store Modal */}
-            <Modal isOpen={!!fulfillRequestTarget} onClose={() => setFulfillRequestTarget(null)} title="Fulfill Indent from Store Stock" maxWidth="max-w-md">
-                {fulfillRequestTarget && (
-                    <div className="p-6 space-y-4">
-                        <p className="text-xs text-slate-600">Issue stock directly via Outward/MIN for Indent <strong>#{fulfillRequestTarget.id}</strong> ({fulfillRequestTarget.description}).</p>
-                        {fulfillErrorMsg && (
-                            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                                {fulfillErrorMsg}
+            <Modal isOpen={!!fulfillRequestTarget} onClose={() => setFulfillRequestTarget(null)} title="Fulfill Indent from Store Stock" maxWidth="max-w-lg">
+                {fulfillRequestTarget && (() => {
+                    const projectLabel = getProjectName(fulfillRequestTarget.project_id);
+                    const precheckError = !isLoadingFulfillStore
+                        ? validateFulfillStoreLines(fulfillDraftLines, fulfillStoreMaterials, projectLabel)
+                        : null;
+                    const inStockMaterials = fulfillStoreMaterials.filter(m => Number(m.remaining_stock ?? 0) > 0);
+
+                    return (
+                        <div className="p-6 space-y-4">
+                            <p className="text-xs text-slate-600">
+                                Issue stock directly via Outward/MIN for Indent <strong>#{fulfillRequestTarget.id}</strong> ({fulfillRequestTarget.description}) in <strong>{projectLabel}</strong>.
+                            </p>
+
+                            {isLoadingFulfillStore ? (
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3 text-xs font-semibold text-slate-600">
+                                    <div className="w-4 h-4 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin shrink-0" />
+                                    Checking {projectLabel} store inventory...
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-xs font-bold uppercase text-slate-700">Store Inventory Check &amp; Mapping</label>
+                                        <span className="text-[11px] font-semibold text-slate-500">
+                                            {inStockMaterials.length} in-stock item(s) in {projectLabel}
+                                        </span>
+                                    </div>
+                                    <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                                        {fulfillDraftLines.map((line, idx) => {
+                                            const selectedStoreMat = fulfillStoreMaterials.find(m => Number(m.id) === Number(line.selected_material_id));
+                                            const avail = Number(selectedStoreMat?.remaining_stock ?? 0);
+                                            const hasValidStock = !!selectedStoreMat && avail > 0 && Number(line.quantity) > 0 && Number(line.quantity) <= avail;
+
+                                            return (
+                                                <div key={idx} className={`p-3 rounded-xl border space-y-2 ${hasValidStock ? "bg-emerald-50/40 border-emerald-200" : "bg-amber-50/50 border-amber-200"}`}>
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <span className="font-bold text-slate-800">{line.expected_master_name || line.description}</span>
+                                                        <span className="font-bold text-slate-600 whitespace-nowrap">
+                                                            Req: {line.requested_quantity} {line.unit}
+                                                        </span>
+                                                    </div>
+                                                    {!selectedStoreMat && (
+                                                        <p className="text-[11px] font-semibold text-amber-800">
+                                                            Requested material not found in {projectLabel} store inventory. {inStockMaterials.length > 0 ? "Select an available store material below or convert to PO." : "Store has no stocked materials for this project."}
+                                                        </p>
+                                                    )}
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                        <div className="sm:col-span-2">
+                                                            <select
+                                                                value={line.selected_material_id}
+                                                                onChange={e => {
+                                                                    const nextMatId = e.target.value ? Number(e.target.value) : "";
+                                                                    setFulfillErrorMsg("");
+                                                                    setFulfillDraftLines(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, selected_material_id: nextMatId } : row));
+                                                                }}
+                                                                className="w-full h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-primary"
+                                                            >
+                                                                <option value="">-- Select Store Material --</option>
+                                                                {fulfillStoreMaterials.map(m => (
+                                                                    <option key={m.id} value={m.id} disabled={Number(m.remaining_stock ?? 0) <= 0}>
+                                                                        {m.material_name} (Avail: {m.remaining_stock ?? 0} {m.unit || "Units"})
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <input
+                                                                type="number"
+                                                                min="0.01"
+                                                                step="any"
+                                                                value={line.quantity}
+                                                                onChange={e => {
+                                                                    const nextQty = e.target.value === "" ? "" : Number(e.target.value);
+                                                                    setFulfillErrorMsg("");
+                                                                    setFulfillDraftLines(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, quantity: nextQty } : row));
+                                                                }}
+                                                                placeholder="Issue Qty"
+                                                                className="w-full h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-primary"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    {selectedStoreMat && (
+                                                        <p className={`text-[11px] font-bold ${avail <= 0 || Number(line.quantity) > avail ? "text-rose-600" : "text-emerald-700"}`}>
+                                                            Available in Store: {avail} {selectedStoreMat.unit || line.unit}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {(fulfillErrorMsg || precheckError) && (
+                                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold space-y-2">
+                                    <p>{fulfillErrorMsg || precheckError}</p>
+                                    {fulfillRequestTarget.status === "Approved" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const target = fulfillRequestTarget;
+                                                setFulfillRequestTarget(null);
+                                                openConvertToPOModal(target);
+                                            }}
+                                            className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-blue-700 hover:bg-blue-50 text-[11px] font-bold transition-colors"
+                                        >
+                                            Convert to Purchase Order Instead
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Issued To</label>
+                                <input type="text" value={fulfillIssuedTo} onChange={e => setFulfillIssuedTo(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" />
                             </div>
-                        )}
-                        <div>
-                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Issued To</label>
-                            <input type="text" value={fulfillIssuedTo} onChange={e => setFulfillIssuedTo(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" />
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Work Order (Optional)</label>
+                                <select value={fulfillWorkOrderId} onChange={e => setFulfillWorkOrderId(e.target.value ? Number(e.target.value) : "")} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold">
+                                    <option value="">-- None --</option>
+                                    {workOrders.map((wo: any) => <option key={wo.id} value={wo.id}>{wo.work_order_number || `WO-${wo.id}`}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
+                                    Remarks {fulfillRemarksRequired && <span className="text-rose-500">* (Required for BOM Overrun)</span>}
+                                </label>
+                                <input type="text" required={fulfillRemarksRequired} value={fulfillRemarks} onChange={e => setFulfillRemarks(e.target.value)} placeholder={fulfillRemarksRequired ? "Mandatory reason for exceeding BOQ BOM limit..." : "Store issue remarks"} className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold ${fulfillRemarksRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "border-slate-200"}`} />
+                            </div>
+                            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                                <button type="button" onClick={() => setFulfillRequestTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+                                <button
+                                    type="button"
+                                    onClick={handleFulfillFromStore}
+                                    disabled={isFulfillingStore || isLoadingFulfillStore || !!precheckError}
+                                    className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {isFulfillingStore ? "Issuing..." : "Fulfill from Store"}
+                                </button>
+                            </div>
                         </div>
-                        <div>
-                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">Work Order (Optional)</label>
-                            <select value={fulfillWorkOrderId} onChange={e => setFulfillWorkOrderId(e.target.value ? Number(e.target.value) : "")} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold">
-                                <option value="">-- None --</option>
-                                {workOrders.map((wo: any) => <option key={wo.id} value={wo.id}>{wo.work_order_number || `WO-${wo.id}`}</option>)}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="text-xs font-bold uppercase text-slate-700 block mb-1">
-                                Remarks {fulfillRemarksRequired && <span className="text-rose-500">* (Required for BOM Overrun)</span>}
-                            </label>
-                            <input type="text" required={fulfillRemarksRequired} value={fulfillRemarks} onChange={e => setFulfillRemarks(e.target.value)} placeholder={fulfillRemarksRequired ? "Mandatory reason for exceeding BOQ BOM limit..." : "Store issue remarks"} className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold ${fulfillRemarksRequired ? "bg-amber-50 border-amber-400 ring-2 ring-amber-200" : "border-slate-200"}`} />
-                        </div>
-                        <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                            <button type="button" onClick={() => setFulfillRequestTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
-                            <button type="button" onClick={handleFulfillFromStore} disabled={isFulfillingStore} className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50">
-                                {isFulfillingStore ? "Issuing..." : "Fulfill from Store"}
-                            </button>
-                        </div>
-                    </div>
-                )}
+                    );
+                })()}
             </Modal>
         </div>
     );

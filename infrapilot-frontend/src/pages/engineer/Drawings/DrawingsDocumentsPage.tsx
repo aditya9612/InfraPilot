@@ -105,6 +105,8 @@ const DrawingsDocumentsPage = () => {
     const [currentParentId, setCurrentParentId] = useState<number | null>(null);
     const [folderPath, setFolderPath] = useState<{ id: number, name: string }[]>([]);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
+    const docCreateFileInputRef = React.useRef<HTMLInputElement>(null);
+    const docEditFileInputRef = React.useRef<HTMLInputElement>(null);
 
 
     const [approvalHistory, setApprovalHistory] = useState<any[]>([]);
@@ -127,6 +129,7 @@ const DrawingsDocumentsPage = () => {
     const [docCreateFormData, setDocCreateFormData] = useState<any>({
         project_id: 0, title: "", document_type: "", parent_id: "", remarks: "", file: null
     });
+    const [docCreateErrors, setDocCreateErrors] = useState<Record<string, string>>({});
 
     const { selectedProjectId, setSelectedProjectId } = useProject();
     const projectId = selectedProjectId || 0;
@@ -398,7 +401,7 @@ const DrawingsDocumentsPage = () => {
                 version: (formData.version || "").trim(),
                 date: formData.date || new Date().toISOString().split('T')[0],
                 remarks: (formData.remarks || "").trim(),
-                parent_id: formData.parent_id ? Number(formData.parent_id) : null,
+                parent_id: currentParentId || null,
                 file: photoFile || formData.file || "document.png"
             };
 
@@ -614,13 +617,16 @@ const DrawingsDocumentsPage = () => {
 
     const handleDocCreateSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        
-        const missingFields = [];
-        if (!docCreateFormData.title?.trim()) missingFields.push("Title");
-        if (!docCreateFormData.file) missingFields.push("File");
 
+        const newDocErrors: Record<string, string> = {};
+        if (!docCreateFormData.project_id) newDocErrors.project_id = "Project is required";
+        if (!docCreateFormData.title?.trim()) newDocErrors.title = "Document Title is required";
+        if (!docCreateFormData.file) newDocErrors.file = "File is required";
+        setDocCreateErrors(newDocErrors);
+
+        const missingFields = Object.values(newDocErrors);
         if (missingFields.length > 0) {
-            const errorMsg = `Mandatory fields required: ${missingFields.join(", ")}`;
+            const errorMsg = missingFields.join("; ");
             setFormNotification({ type: 'error', message: errorMsg });
             toast.error(errorMsg);
             return;
@@ -629,7 +635,7 @@ const DrawingsDocumentsPage = () => {
         setIsSubmitting(true);
         const toastId = toast.loading("Creating document...");
         try {
-            const finalTitle = (docCreateFormData.title || "").trim() || (docCreateFormData.file ? docCreateFormData.file.name.replace(/\.[^/.]+$/, '') : 'Document');
+            const finalTitle = docCreateFormData.title.trim();
             await documentService.uploadDocument({
                 project_id: docCreateFormData.project_id || projectId || 0,
                 title: finalTitle,
@@ -643,6 +649,8 @@ const DrawingsDocumentsPage = () => {
             setTimeout(() => {
                 setIsDocCreateModalOpen(false);
                 setDocCreateFormData({ project_id: projectId || 0, title: "", document_type: "", parent_id: "", remarks: "", file: null });
+                setDocCreateErrors({});
+                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
                 fetchDrawings();
             }, 1500);
         } catch (error) {
@@ -895,6 +903,8 @@ const DrawingsDocumentsPage = () => {
                                             remarks: "",
                                             file: null
                                         });
+                                        setDocCreateErrors({});
+                                        if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
                                         setFormNotification(null);
                                         setIsDocCreateModalOpen(true);
                                     }}
@@ -916,7 +926,7 @@ const DrawingsDocumentsPage = () => {
                                     Create Folder
                                 </button> */}
                                 <button
-                                    onClick={() => { setIsEditMode(false); setFormData(initialFormData); setErrors({}); setFormNotification(null); setIsFormModalOpen(true); }}
+                                    onClick={() => { setIsEditMode(false); setFormData(initialFormData); setPhotoFile(null); setPhotoPreview(null); setErrors({}); setFormNotification(null); setIsFormModalOpen(true); }}
                                     className="flex items-center justify-center gap-2 px-6 py-2 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 font-inter"
                                 >
                                     Upload Drawings
@@ -1423,13 +1433,6 @@ const DrawingsDocumentsPage = () => {
                             </div>
 
                             {!isEditMode && (
-                                <div className="font-inter md:col-span-2">
-                                    <label className={labelClasses}>Parent ID</label>
-                                    <input name="parent_id" type="number" value={formData.parent_id} onChange={handleInputChange} className={inputClasses(errors.parent_id)} placeholder="e.g., 101 or leave blank for root" />
-                                </div>
-                            )}
-
-                            {!isEditMode && (
                                 <div className="font-inter md:col-span-2 mt-4">
                                     <div className="flex items-center justify-between mb-2">
                                         <label className={labelClasses}>File <span className="text-rose-500">*</span></label>
@@ -1797,9 +1800,24 @@ const DrawingsDocumentsPage = () => {
                                 <input type="text" className={inputClasses()} value={docEditFormData.version} onChange={e => setDocEditFormData({ ...docEditFormData, version: e.target.value })} />
                             </div>
                             <div className="font-inter">
-                                <label className={labelClasses}>Update File</label>
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label className={`${labelClasses} !mb-0`}>Update File</label>
+                                    {docEditFormData.file && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDocEditFormData((prev: any) => ({ ...prev, file: null }));
+                                                if (docEditFileInputRef.current) docEditFileInputRef.current.value = "";
+                                            }}
+                                            className="text-rose-600 hover:text-rose-700 text-xs font-bold flex items-center gap-1"
+                                        >
+                                            <XIcon className="w-3.5 h-3.5" /> Remove
+                                        </button>
+                                    )}
+                                </div>
                                 <div className="relative">
                                     <input
+                                        ref={docEditFileInputRef}
                                         type="file"
                                         id="edit-doc-file-input"
                                         className="sr-only"
@@ -1853,7 +1871,7 @@ const DrawingsDocumentsPage = () => {
                         <button
                             type="submit"
                             form="doc-create-form"
-                            disabled={isSubmitting || !docCreateFormData.title || !docCreateFormData.file}
+                            disabled={isSubmitting}
                             className="h-10 px-6 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap flex items-center justify-center gap-2"
                         >
                             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Document"}
@@ -1888,17 +1906,35 @@ const DrawingsDocumentsPage = () => {
                                     label="Project Context"
                                     required
                                     value={docCreateFormData.project_id?.toString() || ""}
-                                    onChange={(val) => setDocCreateFormData({ ...docCreateFormData, project_id: Number(val) })}
+                                    onChange={(val) => {
+                                        setDocCreateFormData({ ...docCreateFormData, project_id: Number(val) });
+                                        if (docCreateErrors.project_id) setDocCreateErrors(prev => ({ ...prev, project_id: "" }));
+                                    }}
                                     options={projects.map((p: any) => ({
                                         id: (p.id || p.project_id).toString(),
                                         label: p.name || p.project_name || `Project #${p.id || p.project_id}`
                                     }))}
                                     placeholder="Select Project"
+                                    error={!!docCreateErrors.project_id}
                                 />
+                                {docCreateErrors.project_id && <p className="mt-1.5 text-[10px] text-rose-500 font-bold uppercase tracking-widest ml-1 font-inter">{docCreateErrors.project_id}</p>}
                             </div>
                             <div className="font-inter">
                                 <label className={labelClasses}>Document Title <span className="text-rose-500">*</span></label>
-                                <input type="text" className={inputClasses()} value={docCreateFormData.title} onChange={e => setDocCreateFormData({ ...docCreateFormData, title: e.target.value })} required placeholder="e.g., Site Contract" />
+                                <input
+                                    type="text"
+                                    className={inputClasses(docCreateErrors.title)}
+                                    value={docCreateFormData.title}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setDocCreateFormData({ ...docCreateFormData, title: val });
+                                        if (docCreateErrors.title && val.trim()) {
+                                            setDocCreateErrors(prev => ({ ...prev, title: "" }));
+                                        }
+                                    }}
+                                    placeholder="e.g., Site Contract"
+                                />
+                                {docCreateErrors.title && <p className="mt-1.5 text-[10px] text-rose-500 font-bold uppercase tracking-widest ml-1 font-inter">{docCreateErrors.title}</p>}
                             </div>
                             <div className="font-inter z-[65] relative">
                                 <CustomSelect
@@ -1920,9 +1956,24 @@ const DrawingsDocumentsPage = () => {
                             </div>
 
                             <div className="font-inter">
-                                <label className={labelClasses}>File <span className="text-rose-500">*</span></label>
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label className={`${labelClasses} !mb-0`}>File <span className="text-rose-500">*</span></label>
+                                    {docCreateFormData.file && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDocCreateFormData((prev: any) => ({ ...prev, file: null }));
+                                                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
+                                            }}
+                                            className="text-rose-600 hover:text-rose-700 text-xs font-bold flex items-center gap-1 font-inter"
+                                        >
+                                            <XIcon className="w-3.5 h-3.5" /> Remove
+                                        </button>
+                                    )}
+                                </div>
                                 <div className="relative">
                                     <input
+                                        ref={docCreateFileInputRef}
                                         type="file"
                                         id="upload-doc-file-input"
                                         className="sr-only"
@@ -1930,28 +1981,52 @@ const DrawingsDocumentsPage = () => {
                                             const f = e.target.files?.[0] || null;
                                             setDocCreateFormData((prev: any) => ({
                                                 ...prev,
-                                                file: f,
-                                                title: (prev.title && prev.title.trim()) ? prev.title : (f ? f.name.replace(/\.[^/.]+$/, '') : '')
+                                                file: f
                                             }));
+                                            if (f && docCreateErrors.file) {
+                                                setDocCreateErrors(prev => ({ ...prev, file: "" }));
+                                            }
                                         }}
-                                        required={!docCreateFormData.file}
                                     />
-                                    <label
-                                        htmlFor="upload-doc-file-input"
-                                        className={`w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm flex items-center justify-between cursor-pointer hover:bg-slate-100/60 transition-all font-inter ${
-                                            docCreateFormData.file ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20' : 'text-slate-400 font-medium'
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-2 truncate">
+                                    <div className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm flex items-center justify-between transition-all font-inter ${
+                                        docCreateErrors.file
+                                            ? 'border-rose-300 bg-rose-50/30 text-rose-500'
+                                            : docCreateFormData.file
+                                            ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20'
+                                            : 'border-slate-200 text-slate-400 font-medium'
+                                    }`}>
+                                        <label
+                                            htmlFor="upload-doc-file-input"
+                                            className="flex items-center gap-2 truncate flex-1 cursor-pointer min-w-0"
+                                        >
                                             <Upload className="w-4 h-4 text-slate-400 shrink-0" />
                                             <span className="truncate">
                                                 {docCreateFormData.file ? docCreateFormData.file.name : "Select a file..."}
                                             </span>
+                                        </label>
+                                        <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                            <label
+                                                htmlFor="upload-doc-file-input"
+                                                className="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 shadow-2xs cursor-pointer hover:bg-slate-100"
+                                            >
+                                                Choose File
+                                            </label>
+                                            {docCreateFormData.file && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setDocCreateFormData((prev: any) => ({ ...prev, file: null }));
+                                                        if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
+                                                    }}
+                                                    className="px-2.5 py-1 bg-rose-50 border border-rose-200 text-rose-600 rounded-lg text-xs font-bold hover:bg-rose-100 transition-colors"
+                                                    title="Clear selected file"
+                                                >
+                                                    Clear
+                                                </button>
+                                            )}
                                         </div>
-                                        <span className="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 shadow-2xs shrink-0 ml-2">
-                                            Choose File
-                                        </span>
-                                    </label>
+                                    </div>
+                                    {docCreateErrors.file && <p className="mt-1.5 text-[10px] text-rose-500 font-bold uppercase tracking-widest ml-1 font-inter">{docCreateErrors.file}</p>}
                                 </div>
                             </div>
                         </div>
