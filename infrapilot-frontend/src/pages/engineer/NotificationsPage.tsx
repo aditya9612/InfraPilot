@@ -1,0 +1,293 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import Navbar from "../../components/common/Navbar";
+import PageTransition from "../../components/common/PageTransition";
+import StatCard from "../../components/common/StatCard";
+import { Eye, Bell, CheckCheck, ArrowUpRight } from "lucide-react";
+import Pagination from "../../components/common/Pagination";
+import Modal from "../../components/common/Modal";
+import { notificationService, type Notification } from "../../services/notificationService";
+import { handleNotificationClick } from "../../utils/notificationNavigator";
+
+const EngineerNotificationsPage = () => {
+  const navigate = useNavigate();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [viewingNotif, setViewingNotif] = useState<Notification | null>(null);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Unread" | "Read" | "Approval">("All");
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, activeStatFilter]);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, []);
+
+  const fetchNotifications = async () => {
+    const data = await notificationService.getNotifications();
+    setNotifications(data);
+  };
+
+  const filteredNotifs = notifications.filter(n => {
+    const matchesSearch = 
+      n.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      n.type.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      n.description.toLowerCase().includes(searchTerm.toLowerCase());
+
+    if (!matchesSearch) return false;
+
+    if (activeStatFilter === "Unread" && n.read) return false;
+    if (activeStatFilter === "Read" && !n.read) return false;
+    if (activeStatFilter === "Approval" && n.type !== "Approval") return false;
+
+    return true;
+  });
+
+  const paginatedNotifs = filteredNotifs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const handleMarkAllRead = async () => {
+    await notificationService.markAllAsRead("SiteEngineer", notifications);
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  };
+
+  const handleNavigateToTarget = async (notif: Notification) => {
+    await handleNotificationClick(notif as any, navigate, "SiteEngineer", {
+      onMarkedRead: (id) => {
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+      },
+      onCloseDropdown: () => setIsViewModalOpen(false),
+    });
+  };
+
+  const handleViewDetails = async (notif: Notification) => {
+    setViewingNotif(notif);
+    setIsViewModalOpen(true);
+    if (!notif.read) {
+        await notificationService.markAsRead(notif.id);
+        setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, read: true } : n));
+    }
+  };
+
+  return (
+    <>
+      <Navbar title="My Notifications" breadcrumb={["Engineer", "Notifications"]} />
+      
+      <PageTransition className="p-6 bg-slate-50 min-h-[calc(100vh-64px)] overflow-y-auto pb-8 font-inter">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Notification Center</h1>
+            <p className="text-slate-500 text-sm">View all your alerts, approvals, and system messages.</p>
+          </div>
+          <div className="flex gap-2">
+            <button 
+              onClick={handleMarkAllRead}
+              className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+            >
+              <CheckCheck className="w-4 h-4" />
+              Mark All Read
+            </button>
+          </div>
+        </div>
+
+        {/* Notification Stats */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <div 
+            onClick={() => setActiveStatFilter("All")} 
+            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
+              activeStatFilter === "All" ? "ring-2 ring-primary ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
+            }`}
+          >
+            <StatCard title="Total Alerts" value={notifications.length.toString()} sub="All-time received" accent="text-primary" />
+          </div>
+          <div 
+            onClick={() => setActiveStatFilter("Read")} 
+            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
+              activeStatFilter === "Read" ? "ring-2 ring-emerald-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
+            }`}
+          >
+            <StatCard title="Read Messages" value={notifications.filter(n => n.read).length.toString()} sub="Processed messages" accent="text-emerald-500" />
+          </div>
+          <div 
+            onClick={() => setActiveStatFilter("Unread")} 
+            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
+              activeStatFilter === "Unread" ? "ring-2 ring-rose-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
+            }`}
+          >
+            <StatCard title="Unread Messages" value={notifications.filter(n => !n.read).length.toString()} sub="Require attention" accent="text-rose-500" />
+          </div>
+          <div 
+            onClick={() => setActiveStatFilter("Approval")} 
+            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
+              activeStatFilter === "Approval" ? "ring-2 ring-blue-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
+            }`}
+          >
+            <StatCard title="Approvals" value={notifications.filter(n => n.type === "Approval").length.toString()} sub="Material & Work Requests" accent="text-blue-500" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px]">
+          <div className="p-4 border-b border-slate-50">
+            <div className="relative flex-1 max-w-md">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </span>
+              <input
+                type="text"
+                placeholder="Search notifications..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-inter"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
+                  <th className="px-6 py-4 w-44">Type</th>
+                  <th className="px-6 py-4 min-w-[200px]">Title</th>
+                  <th className="px-6 py-4 min-w-[280px]">Message</th>
+                  <th className="px-6 py-4 w-28">Status</th>
+                  <th className="px-6 py-4 whitespace-nowrap">Date & Time</th>
+                  <th className="px-6 py-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {paginatedNotifs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-12 text-center text-slate-400 text-sm">
+                      <Bell className="w-8 h-8 mx-auto mb-2 opacity-30 text-slate-400" />
+                      No notifications found
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedNotifs.map((notif) => (
+                    <tr
+                      key={notif.id}
+                      onClick={() => handleNavigateToTarget(notif)}
+                      className={`hover:bg-slate-50/70 transition-colors group cursor-pointer ${!notif.read ? "bg-primary/[0.02]" : ""}`}
+                    >
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="relative">
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                              notif.type === "Alert" ? "bg-rose-50 text-rose-600" : notif.type === "Approval" ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-blue-600"
+                            }`}>
+                              <Bell className="w-4 h-4" />
+                            </div>
+                            {!notif.read && (
+                              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white rounded-full"></span>
+                            )}
+                          </div>
+                          <span className={`font-bold transition-colors group-hover:text-primary ${!notif.read ? "text-slate-900" : "text-slate-500"}`}>{notif.type}</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <p className={`text-sm group-hover:text-primary transition-colors ${!notif.read ? "text-slate-800 font-bold" : "text-slate-600 font-semibold"}`}>{notif.title}</p>
+                      </td>
+                      <td className="px-6 py-4">
+                        <p className="text-xs text-slate-500 max-w-lg line-clamp-2">{notif.description || (notif as any).message || "—"}</p>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2.5 py-1 text-[10px] font-bold rounded-lg uppercase tracking-widest ${notif.read
+                          ? "bg-slate-100 text-slate-500"
+                          : "bg-primary/10 text-primary"
+                          }`}>
+                          {notif.read ? "Read" : "Unread"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                          <p className="text-xs font-bold text-slate-600">{new Date(notif.timestamp).toLocaleDateString()}</p>
+                          <p className="text-[10px] font-bold text-slate-400 mt-0.5">{new Date(notif.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
+                      </td>
+                      <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleNavigateToTarget(notif)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-blue-600 rounded-lg shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                            title="Open Module"
+                          >
+                            <span>Open</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleViewDetails(notif)}
+                            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-all cursor-pointer whitespace-nowrap"
+                            title="Preview Message"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            currentPage={Math.max(0, currentPage - 1)}
+            totalItems={filteredNotifs.length}
+            pageSize={itemsPerPage}
+            onPageChange={(page) => setCurrentPage(page + 1)}
+            label="Notifications"
+          />
+          {filteredNotifs.length === 0 && (
+            <div className="p-20 text-center">
+              <Bell className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+              <p className="text-slate-400 font-bold text-lg">No Notifications</p>
+              <p className="text-slate-500 text-sm">You're all caught up!</p>
+            </div>
+          )}
+        </div>
+      </PageTransition>
+
+      <Modal
+        isOpen={isViewModalOpen}
+        onClose={() => setIsViewModalOpen(false)}
+        title="Notification Details"
+        maxWidth="max-w-md"
+      >
+        {viewingNotif && (
+            <div className="p-6 font-inter">
+                <div className="flex items-center gap-3 mb-6">
+                    <div className={`p-3 rounded-xl ${viewingNotif.type === 'Alert' ? 'bg-rose-100 text-rose-600' : viewingNotif.type === 'Approval' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
+                        <Bell className="w-6 h-6" />
+                    </div>
+                    <div>
+                        <h3 className="text-lg font-bold text-slate-800 leading-tight">{viewingNotif.title}</h3>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">{new Date(viewingNotif.timestamp).toLocaleString()}</p>
+                    </div>
+                </div>
+                <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl mb-6">
+                    <p className="text-sm text-slate-700 leading-relaxed font-medium">{viewingNotif.details}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => handleNavigateToTarget(viewingNotif)}
+                        className="flex-1 py-3 bg-primary hover:bg-blue-600 text-white font-bold rounded-xl transition-all uppercase tracking-widest text-xs flex items-center justify-center gap-1.5"
+                    >
+                        <span>Open Module</span>
+                        <ArrowUpRight className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => setIsViewModalOpen(false)} className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all uppercase tracking-widest text-xs">
+                        Dismiss
+                    </button>
+                </div>
+            </div>
+        )}
+      </Modal>
+    </>
+  );
+};
+
+export default EngineerNotificationsPage;
