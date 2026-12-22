@@ -1330,6 +1330,7 @@ export const FullDPRView: React.FC<FullDPRViewProps> = ({
         </SectionCard>
       )}
 
+
       {/* Site Photos */}
       {photos.length > 0 && (
         <SectionCard
