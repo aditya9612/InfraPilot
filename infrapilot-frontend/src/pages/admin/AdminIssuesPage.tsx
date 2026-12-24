@@ -730,7 +730,7 @@ const AdminIssuesPage = () => {
                                         label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
                                     }))
                                 ]}
-                                searchable={projectMembers.length > 6}
+                                // searchable={projectMembers.length > 6}
                                 placement="auto"
                                 maxHeight="max-h-44"
                                 portal
