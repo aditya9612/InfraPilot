@@ -829,9 +829,6 @@ const DocumentsPage = () => {
                               <p className="text-sm font-bold text-slate-800 group-hover:text-primary transition-colors break-words whitespace-normal leading-snug">
                                 {(doc.title || "").trim() || (mainTab === "Drawings" ? `Drawing #${doc.id}` : `Document #${doc.id}`)}
                               </p>
-                              {doc.remarks && mainTab !== "Drawings" && (
-                                <p className="text-[10px] text-slate-400 font-medium truncate max-w-[240px] mt-0.5">{doc.remarks}</p>
-                              )}
                             </div>
                           )}
                         </td>
