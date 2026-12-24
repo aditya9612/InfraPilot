@@ -499,12 +499,12 @@ const AdminIssuesPage = () => {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
-                                    <th className="px-6 py-4">Title & Category</th>
-                                    <th className="px-6 py-4">Description</th>
-                                    <th className="px-6 py-4">Priority</th>
-                                    <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4">Date</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
+                                    <th className="px-6 py-4 font-bold text-slate-800">Title & Category</th>
+                                    <th className="px-6 py-4 font-bold text-slate-800">Description</th>
+                                    <th className="px-6 py-4 font-bold text-slate-800">Priority</th>
+                                    <th className="px-6 py-4 font-bold text-slate-800">Status</th>
+                                    <th className="px-6 py-4 font-bold text-slate-800">Date</th>
+                                    <th className="px-6 py-4 font-bold text-slate-800 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50">
@@ -730,7 +730,7 @@ const AdminIssuesPage = () => {
                                         label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
                                     }))
                                 ]}
-                                searchable={projectMembers.length > 6}
+                                // searchable={projectMembers.length > 6}
                                 placement="auto"
                                 maxHeight="max-h-44"
                                 portal
