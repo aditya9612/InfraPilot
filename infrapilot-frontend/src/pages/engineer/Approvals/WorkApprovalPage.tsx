@@ -1029,26 +1029,49 @@ const WorkApprovalPage = () => {
                                         </td>
                                     </tr>
                                 ) : paginatedApprovals.length > 0 ? (
-                                    paginatedApprovals.map((approval) => {
-                                        const entityInfo = resolveEntityInfo(approval);
-                                        const requestedByDisplay = resolveUserDisplay(approval.requested_by, approval.requested_by_name);
-                                        const approvedByDisplay = resolveUserDisplay(approval.approved_by, approval.approved_by_name || approval.reviewer_name);
-                                        return (
-                                            <tr key={approval.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
-                                                <td className="px-6 py-4">
-                                                    <div className="flex flex-col font-inter">
-                                                        <span className="text-sm font-bold text-slate-800 uppercase font-inter">{formatEntityTypeLabel(approval.entity_type)}</span>
-                                                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">Auth Log</span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4">
-                                                    <span className="text-xs font-bold text-slate-700 block max-w-[220px] truncate" title={entityInfo.name}>
-                                                        {entityInfo.name}
-                                                    </span>
-                                                    {entityInfo.reference && (
-                                                        <span className="text-[10px] font-semibold text-slate-400 block max-w-[220px] truncate">
-                                                            {entityInfo.reference}
-                                                        </span>
+                                    paginatedApprovals.map((approval) => (
+                                        <tr key={approval.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
+                                            <td className="px-6 py-4">
+                                                <div className="flex flex-col font-inter">
+                                                    <span className="text-sm font-bold text-slate-800 uppercase font-inter">{approval.entity_type}</span>
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border ${getStatusStyle(approval.status)} font-inter`}>
+                                                    {approval.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <p className="text-[10px] font-bold text-slate-400 truncate max-w-[250px] font-inter">
+                                                    {approval.remarks || "No technical narrative narrated"}
+                                                </p>
+                                            </td>
+                                            <td className="px-6 py-4 text-right">
+                                                <div className="flex items-center justify-end gap-2 font-inter">
+                                                    <button
+                                                        onClick={() => setSelectedApproval(approval)}
+                                                        className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-xl transition-all font-inter"
+                                                        title="View Details"
+                                                    >
+                                                        <Eye className="w-4 h-4" />
+                                                    </button>
+                                                    {approval.status === "Pending" && (
+                                                        <div className="flex items-center gap-1 border-l border-slate-100 pl-2 font-inter">
+                                                            <button
+                                                                onClick={() => handleApprove(Number(approval.id))}
+                                                                className="p-2 text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all"
+                                                                title="Approve"
+                                                            >
+                                                                <Check className="w-4 h-4" />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleReject(Number(approval.id))}
+                                                                className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                                                                title="Reject"
+                                                            >
+                                                                <X className="w-4 h-4" />
+                                                            </button>
+                                                        </div>
                                                     )}
                                                 </td>
                                                 <td className="px-6 py-4">

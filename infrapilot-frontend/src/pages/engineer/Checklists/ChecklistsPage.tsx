@@ -855,14 +855,6 @@ const ChecklistsPage = () => {
                                         </div>
                                     </div>
 
-                                    <div className="space-y-6 mb-8 relative z-10 font-inter">
-                                        <div className="flex items-center justify-between font-inter">
-                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">Intelligence Domain</span>
-                                            <span className="text-[10px] font-bold text-slate-800 uppercase tracking-widest font-inter">VERIFIED VAULT</span>
-                                        </div>
-
-                                    </div>
-
                                     <div className="grid grid-cols-3 gap-3 relative z-10 font-inter">
                                         <button
                                             onClick={() => openManageItemsModal(cl)}
@@ -1004,7 +996,6 @@ const ChecklistsPage = () => {
                                                     <td className="px-6 py-4 text-right font-inter">
                                                         <div className="flex flex-col items-end font-inter">
                                                             <span className="text-xs font-bold text-slate-800 font-inter">{latestLog?.log_date || (latestLog?.created_at ? new Date(latestLog.created_at).toLocaleDateString() : "Not Audited")}</span>
-                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">{latestLog?.log_date ? "Log Date" : "Timestamp"}</span>
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-4 text-center font-inter">
