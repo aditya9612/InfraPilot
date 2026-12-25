@@ -1004,7 +1004,6 @@ const ChecklistsPage = () => {
                                                     <td className="px-6 py-4 text-right font-inter">
                                                         <div className="flex flex-col items-end font-inter">
                                                             <span className="text-xs font-bold text-slate-800 font-inter">{latestLog?.log_date || (latestLog?.created_at ? new Date(latestLog.created_at).toLocaleDateString() : "Not Audited")}</span>
-                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-inter">{latestLog?.log_date ? "Log Date" : "Timestamp"}</span>
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-4 text-center font-inter">
