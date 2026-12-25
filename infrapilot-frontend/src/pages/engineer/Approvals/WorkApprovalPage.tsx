@@ -700,7 +700,6 @@ const WorkApprovalPage = () => {
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-col font-inter">
                                                     <span className="text-sm font-bold text-slate-800 uppercase font-inter">{approval.entity_type}</span>
-                                                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">Auth Log</span>
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4">
