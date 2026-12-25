@@ -17,13 +17,25 @@ import {
     PackageCheck
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
-import { siteRequestService } from "../../../services/siteRequestService";
+import {
+    siteRequestService,
+    buildFulfillStoreDraftLines,
+    validateFulfillStoreLines,
+    buildFulfillStorePayload,
+} from "../../../services/siteRequestService";
 import { projectService } from "../../../services/projectService";
 import { masterService } from "../../../services/masterService";
 import { boqService } from "../../../services/boqService";
 import { workOrderService } from "../../../services/workOrderService";
 import { materialService } from "../../../services/materialService";
-import type { CreateSiteRequest, SiteRequestItemPayload } from "../../../services/siteRequestService";
+import { userService } from "../../../services/userService";
+import { broadcastSync, useRealtimeSync } from "../../../utils/realtimeSync";
+import type {
+    CreateSiteRequest,
+    SiteRequestItemPayload,
+    FulfillStoreDraftLine,
+    StoreMaterialOption,
+} from "../../../services/siteRequestService";
 import { useProject } from "../../../context/ProjectContext";
 
 // â”€â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -35,14 +47,18 @@ interface MaterialRequestRecord {
     quantity: number | string;
     unit?: string | null;
     material_master_id?: number | null;
+    material_master_name?: string | null;
     boq_item_id?: number | null;
     required_date?: string | null;
     remarks?: string | null;
     fulfillment_mode?: string | null;
     work_order_id?: number | null;
+    fulfilled_quantity?: number | null;
     items?: SiteRequestItemPayload[] | null;
     requested_by: string | number;
+    requested_by_name?: string | null;
     approved_by: string | number | null;
+    approved_by_name?: string | null;
     status: "Pending" | "Approved" | "Rejected" | "Converted" | "Fulfilled" | string;
 }
 
@@ -52,11 +68,12 @@ const MaterialRequestPage = () => {
     const [searchTerm, setSearchTerm] = useState("");
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const { selectedProjectId } = useProject();
+    const { selectedProjectId, assignedProjects } = useProject();
     const projectId = selectedProjectId || 0;
     const [currentPage, setCurrentPage] = useState(1);
     const [currentUserName, setCurrentUserName] = useState("Site Engineer");
     const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+    const [usersMap, setUsersMap] = useState<Record<number, string>>({});
     const [projects, setProjects] = useState<any[]>([]);
     const [itemsPerPage] = useState(10);
     const [formNotification, setFormNotification] = useState<{ type: 'success' | 'error', message: string, missingFields?: string[] } | null>(null);
@@ -72,7 +89,7 @@ const MaterialRequestPage = () => {
     }, [formNotification]);
 
 
-    const [activeFilter, setActiveFilter] = useState<"Select" | "Approved" | "Pending" | "Reject">("Select");
+    const [activeFilter, setActiveFilter] = useState<"Select" | "Approved" | "Pending" | "Converted" | "Fulfilled" | "Reject">("Select");
     const [resourceTypeFilter, setResourceTypeFilter] = useState<"All" | "Material" | "Equipment" | "Labour">("All");
     const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
 
@@ -95,11 +112,16 @@ const MaterialRequestPage = () => {
     const [convertOverrunRequired, setConvertOverrunRequired] = useState<boolean>(false);
     const [convertOverrunError, setConvertOverrunError] = useState<string>("");
     const [convertItems, setConvertItems] = useState<Array<{ site_request_item_id?: number; label: string; material_master_id: number | ""; rate: number | ""; quantity: number | "" }>>([]);
+    const [convertErrors, setConvertErrors] = useState<Record<string, string>>({});
     const [isConvertingPO, setIsConvertingPO] = useState(false);
 
     // Fulfill-from-Store Modal (POST /api/v1/site-requests/{id}/fulfill-from-store)
     const [fulfillTarget, setFulfillTarget] = useState<MaterialRequestRecord | null>(null);
     const [isFulfillingStore, setIsFulfillingStore] = useState(false);
+    const [fulfillStoreMaterials, setFulfillStoreMaterials] = useState<StoreMaterialOption[]>([]);
+    const [fulfillDraftLines, setFulfillDraftLines] = useState<FulfillStoreDraftLine[]>([]);
+    const [isLoadingFulfillStore, setIsLoadingFulfillStore] = useState(false);
+    const [fulfillErrorMsg, setFulfillErrorMsg] = useState("");
 
     const [formData, setFormData] = useState({
         project_id: "" as string | number,
@@ -156,25 +178,105 @@ const MaterialRequestPage = () => {
 
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    const fetchRequests = useCallback(async () => {
-        if (!projectId) return;
-        setIsLoading(true);
+    useEffect(() => {
+        let active = true;
+        const loadUsers = async () => {
+            const nextMap: Record<number, string> = {};
+            const [usersRes, membersRes] = await Promise.allSettled([
+                userService.getAllUsers(100, 0),
+                projectId ? projectService.getProjectMembers(projectId) : Promise.resolve([]),
+            ]);
+
+            if (usersRes.status === "fulfilled" && usersRes.value) {
+                const raw = usersRes.value;
+                const list = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.users || []);
+                list.forEach((u: any) => {
+                    const uid = u?.user_id ?? u?.id;
+                    const uName = u?.full_name || u?.name || (u?.first_name ? `${u.first_name} ${u.last_name || ""}`.trim() : "") || u?.username;
+                    if (uid != null && uName) nextMap[Number(uid)] = String(uName);
+                });
+            }
+
+            if (membersRes.status === "fulfilled" && membersRes.value) {
+                const raw = membersRes.value;
+                const list = Array.isArray(raw) ? raw : (raw?.items || raw?.data || []);
+                list.forEach((m: any) => {
+                    const u = m?.user || m || {};
+                    const uid = u?.id ?? m?.user_id ?? m?.userId;
+                    const uName = u?.full_name || m?.full_name || u?.name || m?.name || u?.username || m?.username;
+                    if (uid != null && uName && !nextMap[Number(uid)]) nextMap[Number(uid)] = String(uName);
+                });
+            }
+
+            if (active && Object.keys(nextMap).length > 0) {
+                setUsersMap(prev => ({ ...prev, ...nextMap }));
+            }
+        };
+        loadUsers();
+        return () => { active = false; };
+    }, [projectId]);
+
+    useEffect(() => {
+        const missingIds = new Set<number>();
+        requestData.forEach((r) => {
+            const reqId = Number(r.requested_by);
+            if (reqId && !isNaN(reqId) && !usersMap[reqId]) missingIds.add(reqId);
+            const appId = Number(r.approved_by);
+            if (appId && !isNaN(appId) && !usersMap[appId]) missingIds.add(appId);
+        });
+        if (missingIds.size === 0) return;
+
+        let active = true;
+        Promise.all(
+            Array.from(missingIds).map(async (uid) => {
+                try {
+                    const u = await userService.getUserById(uid);
+                    const uName = u?.full_name || u?.name || u?.username || u?.user?.full_name || u?.user?.name;
+                    return uName ? [uid, String(uName)] as const : null;
+                } catch {
+                    return null;
+                }
+            })
+        ).then((pairs) => {
+            if (!active) return;
+            const resolved: Record<number, string> = {};
+            pairs.forEach((p) => { if (p) resolved[p[0]] = p[1]; });
+            if (Object.keys(resolved).length > 0) {
+                setUsersMap(prev => ({ ...prev, ...resolved }));
+            }
+        });
+        return () => { active = false; };
+    }, [requestData, usersMap]);
+
+    const fetchRequests = useCallback(async (silent: any = false) => {
+        const isSilent = silent === true;
+        if (!isSilent) setIsLoading(true);
         try {
-            const results = await siteRequestService.getRequests(projectId);
-            const combinedData = Array.isArray(results) ? results : (results as any).items || [];
-            const sortedData = combinedData.sort((a: any, b: any) => Number(b.id) - Number(a.id));
+            let results: any[] = [];
+            if (projectId) {
+                results = await siteRequestService.getRequests(projectId);
+            } else if (assignedProjects.length > 0) {
+                const lists = await Promise.all(
+                    assignedProjects.map((p: any) => siteRequestService.getRequests(p.id).catch(() => []))
+                );
+                results = lists.flat();
+            }
+            const combinedData = Array.isArray(results) ? results : ((results as any)?.items || []);
+            const sortedData = [...combinedData].sort((a: any, b: any) => Number(b.id) - Number(a.id));
             setRequestData(sortedData);
         } catch (error) {
             console.error("Failed to fetch requests:", error);
-            toast.error("Failed to fetch requisition list.");
+            if (!isSilent) toast.error("Failed to fetch requisition list.");
         } finally {
-            setIsLoading(false);
+            if (!isSilent) setIsLoading(false);
         }
-    }, [projectId]);
+    }, [projectId, assignedProjects]);
 
     useEffect(() => {
         fetchRequests();
     }, [fetchRequests]);
+
+    useRealtimeSync("site-requests", () => fetchRequests(true), { intervalMs: 8000 });
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -265,10 +367,12 @@ const MaterialRequestPage = () => {
             toast.success("Requisition Created Successfully!", { id: toastId });
 
             // Only add to the list if the request was created for the current globally selected project
-            if (projectId === payload.project_id) {
-                setRequestData(prev => [{ ...newRecord, requested_by: currentUserId || 36 }, ...prev]);
+            if (!projectId || projectId === payload.project_id) {
+                setRequestData(prev => [{ ...newRecord, requested_by: currentUserId || newRecord?.requested_by || 36 }, ...prev]);
             }
             setIsFormModalOpen(false);
+            await fetchRequests(true);
+            broadcastSync("site-requests");
         } catch (error: any) {
             console.error("Submission Error:", error);
             const data = error.response?.data;
@@ -298,40 +402,52 @@ const MaterialRequestPage = () => {
         }
     };
 
-    const resolveUserName = (id: string | number | null) => {
-        if (!id) return null;
-        if (Number(id) === 1) return "Admin";
-        // Fallback to the current user's name for any other ID since this is the engineer's dashboard
-        return currentUserName !== "Engineer" ? currentUserName : "Site Engineer";
-    };
+    const resolveUserName = useCallback((id?: string | number | null, explicitName?: string | null, emptyFallback = "—"): string => {
+        if (explicitName && explicitName.trim() && !/^\d+$/.test(explicitName.trim())) {
+            return explicitName.trim();
+        }
+        if (id != null && String(id).trim() !== "") {
+            const rawStr = String(id).trim();
+            if (!/^\d+$/.test(rawStr)) return rawStr;
+            const numId = Number(rawStr);
+            if (usersMap[numId]) return usersMap[numId];
+            if (currentUserId && numId === currentUserId) return currentUserName;
+            return `User #${numId}`;
+        }
+        return emptyFallback;
+    }, [usersMap, currentUserId, currentUserName]);
 
     const handleApprove = async (id: string | number) => {
         const toastId = toast.loading("Approving requisition...");
         try {
-            await siteRequestService.approveRequest(id);
+            const updated = await siteRequestService.approveRequest(id);
             toast.success("Requisition Approved!", { id: toastId });
 
-            // Update local state immediately for real-time UI feedback
             setRequestData(prev => prev.map(req =>
-                req.id === id ? { ...req, status: "Approved" as const } : req
+                req.id === id ? { ...req, ...(updated || {}), status: updated?.status || "Approved", approved_by: updated?.approved_by ?? currentUserId ?? req.approved_by } : req
             ));
-        } catch (error) {
-            toast.error("Failed to approve requisition", { id: toastId });
+            await fetchRequests(true);
+            broadcastSync("site-requests");
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Failed to approve requisition", { id: toastId });
         }
     };
 
     const handleReject = async (id: string | number) => {
         const toastId = toast.loading("Rejecting requisition...");
         try {
-            await siteRequestService.rejectRequest(id);
+            const updated = await siteRequestService.rejectRequest(id);
             toast.success("Requisition Rejected", { id: toastId });
 
-            // Update local state immediately for real-time UI feedback
             setRequestData(prev => prev.map(req =>
-                req.id === id ? { ...req, status: "Rejected" as const } : req
+                req.id === id ? { ...req, ...(updated || {}), status: updated?.status || "Rejected", approved_by: updated?.approved_by ?? currentUserId ?? req.approved_by } : req
             ));
-        } catch (error) {
-            toast.error("Failed to reject requisition", { id: toastId });
+            await fetchRequests(true);
+            broadcastSync("site-requests");
+        } catch (error: any) {
+            const detail = error?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Failed to reject requisition", { id: toastId });
         }
     };
 
@@ -344,6 +460,7 @@ const MaterialRequestPage = () => {
         setConvertOverrunReason("");
         setConvertOverrunRequired(false);
         setConvertOverrunError("");
+        setConvertErrors({});
         const reqItems = Array.isArray(req.items) && req.items.length > 0 ? req.items : [];
         setConvertItems(
             reqItems.map((it) => ({
@@ -358,17 +475,44 @@ const MaterialRequestPage = () => {
 
     const handleConvertToPO = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!convertTarget || !convertSupplierId) {
-            toast.error("Please select a Supplier.");
-            return;
+        if (!convertTarget) return;
+
+        const nextErrors: Record<string, string> = {};
+        if (!convertSupplierId) {
+            nextErrors.supplier = "Supplier is required.";
         }
         const hasItems = convertItems.length > 0;
-        if (!hasItems && (convertRate === "" || Number(convertRate) <= 0)) {
-            toast.error("Please enter Rate greater than 0.");
-            return;
+        if (!hasItems) {
+            if (convertRate === "" || isNaN(Number(convertRate)) || Number(convertRate) <= 0) {
+                nextErrors.rate = "Rate is required and must be greater than 0.";
+            }
+            if (convertQuantity !== "" && (isNaN(Number(convertQuantity)) || Number(convertQuantity) <= 0)) {
+                nextErrors.quantity = "Quantity must be greater than 0.";
+            }
+        } else {
+            convertItems.forEach((it, idx) => {
+                const effectiveRate = it.rate !== "" ? Number(it.rate) : (convertRate !== "" ? Number(convertRate) : 0);
+                if (!effectiveRate || isNaN(effectiveRate) || effectiveRate <= 0) {
+                    nextErrors[`item_rate_${idx}`] = "Rate > 0 required";
+                }
+                const effectiveQty = it.quantity !== "" ? Number(it.quantity) : (convertQuantity !== "" ? Number(convertQuantity) : 0);
+                if (!effectiveQty || isNaN(effectiveQty) || effectiveQty <= 0) {
+                    nextErrors[`item_qty_${idx}`] = "Qty > 0 required";
+                }
+            });
+            if (Object.keys(nextErrors).some((k) => k.startsWith("item_rate_")) && convertRate === "") {
+                nextErrors.rate = "Enter a valid Rate (> 0) above or for each item.";
+            }
         }
         if (convertOverrunRequired && !convertOverrunReason.trim()) {
-            setConvertOverrunError("BOQ budget / BOM limit exceeded. Please enter Overrun Reason.");
+            nextErrors.overrun = "BOQ budget / BOM limit exceeded. Please enter Overrun Reason.";
+        }
+
+        setConvertErrors(nextErrors);
+        if (Object.keys(nextErrors).length > 0) {
+            const firstMsg = Object.values(nextErrors)[0];
+            if (nextErrors.overrun) setConvertOverrunError(nextErrors.overrun);
+            toast.error(firstMsg);
             return;
         }
         setConvertOverrunError("");
@@ -385,15 +529,16 @@ const MaterialRequestPage = () => {
                 payload.items = convertItems.map((it) => ({
                     site_request_item_id: it.site_request_item_id,
                     material_master_id: it.material_master_id ? Number(it.material_master_id) : undefined,
-                    rate: Number(it.rate || convertRate || 0),
-                    quantity: Number(it.quantity || convertQuantity || 0),
+                    rate: Number(it.rate !== "" ? it.rate : convertRate),
+                    quantity: Number(it.quantity !== "" ? it.quantity : convertQuantity),
                 }));
             }
             await siteRequestService.convertToPO(convertTarget.id, payload);
             toast.success("Site Request converted to Purchase Order!");
             setRequestData(prev => prev.map(r => r.id === convertTarget.id ? { ...r, status: "Converted" } : r));
             setConvertTarget(null);
-            fetchRequests();
+            await fetchRequests(true);
+            broadcastSync("site-requests");
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
             const msg = typeof detail === "string" ? detail : detail?.message || "Failed to convert site request to PO.";
@@ -407,18 +552,99 @@ const MaterialRequestPage = () => {
         }
     };
 
+    const seMasterMap = useMemo(() => {
+        const m: Record<number, string> = {};
+        masterMaterials.forEach((mat: any) => {
+            if (mat?.id) m[Number(mat.id)] = mat.name || mat.material_name || `Material #${mat.id}`;
+        });
+        return m;
+    }, [masterMaterials]);
+
+    const getMaterialMasterName = useCallback((req: MaterialRequestRecord): string => {
+        if (!req) return "—";
+        if (req.material_master_name) return String(req.material_master_name);
+        if (req.material_master_id && seMasterMap[Number(req.material_master_id)]) {
+            return seMasterMap[Number(req.material_master_id)];
+        }
+        if (Array.isArray(req.items) && req.items.length > 0) {
+            const names = req.items
+                .map((it: any) => it.material_master_name || (it.material_master_id ? seMasterMap[Number(it.material_master_id)] : "") || "")
+                .filter(Boolean);
+            if (names.length > 0) return Array.from(new Set(names)).join(", ");
+            const descs = req.items.map((it: any) => it.description).filter(Boolean);
+            if (descs.length > 0) return Array.from(new Set(descs)).join(", ");
+        }
+        return req.material_master_id ? `Material #${req.material_master_id}` : "—";
+    }, [seMasterMap]);
+
+    const getFulfilledQtyDisplay = useCallback((req: MaterialRequestRecord): string => {
+        const unitLabel = req.unit || req.items?.[0]?.unit || "Units";
+        if (Array.isArray(req.items) && req.items.length > 0) {
+            const sum = req.items.reduce((acc, it) => acc + Number(it.fulfilled_quantity ?? 0), 0);
+            return `${sum} ${unitLabel}`;
+        }
+        if (req.fulfilled_quantity !== undefined && req.fulfilled_quantity !== null) {
+            return `${req.fulfilled_quantity} ${unitLabel}`;
+        }
+        if (String(req.status || "").toLowerCase() === "fulfilled") {
+            return `${req.quantity} ${unitLabel}`;
+        }
+        return "—";
+    }, []);
+
+    const getFulfillmentModeBadge = (mode?: string | null) => {
+        const m = String(mode || "PURCHASE").toUpperCase();
+        if (m === "STORE_ISSUE") return "bg-indigo-50 text-indigo-700 border-indigo-200";
+        if (m === "MIXED") return "bg-amber-50 text-amber-700 border-amber-200";
+        return "bg-blue-50 text-blue-700 border-blue-200";
+    };
+
+    const openFulfillModal = useCallback(async (request: MaterialRequestRecord) => {
+        setFulfillTarget(request);
+        setFulfillErrorMsg("");
+        setFulfillStoreMaterials([]);
+        setFulfillDraftLines(buildFulfillStoreDraftLines(request, [], seMasterMap));
+        setIsLoadingFulfillStore(true);
+        try {
+            const projIdNum = Number(request.project_id || selectedProjectId || 0);
+            const mats = projIdNum ? await materialService.listMaterials(projIdNum, 0, 500) : [];
+            const storeList: StoreMaterialOption[] = Array.isArray(mats) ? mats : [];
+            setFulfillStoreMaterials(storeList);
+            setFulfillDraftLines(buildFulfillStoreDraftLines(request, storeList, seMasterMap));
+        } catch {
+            setFulfillStoreMaterials([]);
+            setFulfillErrorMsg("Could not load project store inventory. Please verify stock before issuing.");
+        } finally {
+            setIsLoadingFulfillStore(false);
+        }
+    }, [seMasterMap, selectedProjectId]);
+
     const handleFulfillFromStore = async () => {
-        if (!fulfillTarget) return;
+        if (!fulfillTarget || isLoadingFulfillStore) return;
+        const proj = projects.find((p: any) => Number(p.id || p.project_id) === Number(fulfillTarget.project_id));
+        const projLabel = proj?.name || proj?.project_name || `Project #${fulfillTarget.project_id}`;
+        const validationErr = validateFulfillStoreLines(fulfillDraftLines, fulfillStoreMaterials, projLabel);
+        if (validationErr) {
+            setFulfillErrorMsg(validationErr);
+            return;
+        }
+        setFulfillErrorMsg("");
         setIsFulfillingStore(true);
         try {
-            await siteRequestService.fulfillFromStore(fulfillTarget.id, {});
+            const payload = buildFulfillStorePayload(fulfillDraftLines, fulfillStoreMaterials, {
+                work_order_id: fulfillTarget.work_order_id || null,
+            });
+            await siteRequestService.fulfillFromStore(fulfillTarget.id, payload);
             toast.success("Site Request fulfilled from Store Stock (MIN created)!");
             setRequestData(prev => prev.map(r => r.id === fulfillTarget.id ? { ...r, status: "Fulfilled" } : r));
             setFulfillTarget(null);
-            fetchRequests();
+            await fetchRequests(true);
+            broadcastSync("site-requests");
         } catch (err: any) {
             const detail = err?.response?.data?.detail;
-            toast.error(typeof detail === "string" ? detail : "Failed to fulfill from store inventory.");
+            const msg = typeof detail === "string" ? detail : detail?.message || "Failed to fulfill from store inventory.";
+            setFulfillErrorMsg(msg);
+            toast.error(msg);
         } finally {
             setIsFulfillingStore(false);
         }
@@ -432,9 +658,13 @@ const MaterialRequestPage = () => {
         return requestData.filter(r =>
             (r.request_type && r.request_type.toLowerCase().includes(term)) ||
             (r.description && r.description.toLowerCase().includes(term)) ||
+            getMaterialMasterName(r).toLowerCase().includes(term) ||
+            (r.fulfillment_mode && r.fulfillment_mode.toLowerCase().includes(term)) ||
+            resolveUserName(r.requested_by, r.requested_by_name, "").toLowerCase().includes(term) ||
+            resolveUserName(r.approved_by, r.approved_by_name, "").toLowerCase().includes(term) ||
             (r.id && String(r.id).toLowerCase().includes(term))
         );
-    }, [requestData, searchTerm]);
+    }, [requestData, searchTerm, getMaterialMasterName, resolveUserName]);
 
     const filteredRequests = useMemo(() => {
         let data = [...baseFilteredRequests];
@@ -520,7 +750,7 @@ const MaterialRequestPage = () => {
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <button
-                            onClick={fetchRequests}
+                            onClick={() => fetchRequests(false)}
                             className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all"
                             title="Refetch Intelligence"
                         >
@@ -549,7 +779,7 @@ const MaterialRequestPage = () => {
                             }}
                             className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all"
                         >
-                            New Entry
+                            Add Resource Request
                         </button>
                     </div>
                 </div>
@@ -666,20 +896,26 @@ const MaterialRequestPage = () => {
                     </div>
 
                     <div className="flex-1 overflow-auto scrollbar-thin scrollbar-thumb-slate-200 font-inter">
-                        <table className="w-full text-left font-inter min-w-[820px]">
+                        <table className="w-full text-left font-inter min-w-[1250px]">
                             <thead>
                                 <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
-                                    <th className="px-6 py-4 font-extrabold font-inter min-w-[140px]">Type</th>
-                                    <th className="px-6 py-4 font-extrabold font-inter min-w-[240px]">Description</th>
-                                    <th className="px-6 py-4 font-extrabold font-inter">Operational Status</th>
-                                    <th className="px-6 py-4 font-extrabold font-inter">Volume / Quantity</th>
-                                    <th className="px-6 py-4 text-right font-extrabold font-inter">Actions</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Request Type</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Material Master Name</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter min-w-[200px]">Description</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Qty</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Fulfilled Qty</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Fulfillment Mode</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Required Date</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Requested By</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Approved By</th>
+                                    <th className="px-5 py-4 font-extrabold font-inter whitespace-nowrap">Status</th>
+                                    <th className="px-5 py-4 text-right font-extrabold font-inter whitespace-nowrap">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50 font-inter">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={5} className="px-6 py-20 text-center font-inter">
+                                        <td colSpan={11} className="px-6 py-20 text-center font-inter">
                                             <div className="flex flex-col items-center gap-3 font-inter">
                                                 <Loader2 className="w-8 h-8 text-primary animate-spin" />
                                                 <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-inter">Syncing requisition intelligence...</p>
@@ -689,33 +925,60 @@ const MaterialRequestPage = () => {
                                 ) : paginatedRequests.length > 0 ? (
                                     paginatedRequests.map((request) => (
                                         <tr key={request.id} className="hover:bg-slate-50/50 transition-colors group font-inter border-b border-slate-50/50">
-                                            <td className="px-6 py-4 font-inter">
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
                                                 <span className="text-sm font-bold text-slate-800 font-inter uppercase tracking-tight">
                                                     {request.request_type || "—"}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 font-inter">
-                                                <span className="text-xs text-slate-600 font-medium font-inter line-clamp-2 max-w-md">
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className="text-sm font-semibold text-slate-700 font-inter">
+                                                    {getMaterialMasterName(request)}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 font-inter">
+                                                <span className="text-xs text-slate-600 font-medium font-inter line-clamp-2 max-w-xs" title={request.description || ""}>
                                                     {request.description && String(request.description).toLowerCase() !== "null" ? request.description : "—"}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 font-inter">
-                                                <span className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest border font-inter shadow-sm ${getStatusStyle(request.status)}`}>
-                                                    {request.status}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4 font-inter">
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
                                                 <div className="flex items-center gap-2 font-inter">
                                                     <div className="p-1.5 bg-blue-50 rounded-lg shrink-0">
                                                         <Box className="w-3 h-3 text-blue-500" />
                                                     </div>
                                                     <span className="text-sm font-bold text-slate-800 tabular-nums font-inter">{request.quantity} {request.unit || "Units"}</span>
-                                                    {request.fulfillment_mode && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[9px] font-bold text-slate-600 uppercase">{request.fulfillment_mode.replace("_", " ")}</span>
-                                                    )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-right font-inter">
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className="text-xs font-bold text-slate-700 tabular-nums font-inter">
+                                                    {getFulfilledQtyDisplay(request)}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${getFulfillmentModeBadge(request.fulfillment_mode)}`}>
+                                                    {(request.fulfillment_mode || "PURCHASE").replace(/_/g, " ")}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className="text-xs font-semibold text-slate-600 tabular-nums font-inter">
+                                                    {request.required_date || "—"}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className="text-xs font-semibold text-slate-700 font-inter">
+                                                    {resolveUserName(request.requested_by, request.requested_by_name)}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className="text-xs font-semibold text-slate-700 font-inter">
+                                                    {resolveUserName(request.approved_by, request.approved_by_name)}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 font-inter whitespace-nowrap">
+                                                <span className={`px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest border font-inter shadow-sm ${getStatusStyle(request.status)}`}>
+                                                    {request.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 text-right font-inter whitespace-nowrap">
                                                 <div className="flex items-center justify-end gap-2 font-inter">
                                                     <button
                                                         onClick={() => setSelectedRequest(request)}
@@ -756,7 +1019,7 @@ const MaterialRequestPage = () => {
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => setFulfillTarget(request)}
+                                                                onClick={() => openFulfillModal(request)}
                                                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-all"
                                                                 title="POST /api/v1/site-requests/{id}/fulfill-from-store"
                                                             >
@@ -771,7 +1034,7 @@ const MaterialRequestPage = () => {
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan={5} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px] font-inter">
+                                        <td colSpan={11} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px] font-inter">
                                             No procurement requisitions discovered in the project vault.
                                         </td>
                                     </tr>
@@ -802,19 +1065,19 @@ const MaterialRequestPage = () => {
             >
                 {selectedRequest && (
                     <div className="p-6 font-inter">
-                        <div className={`rounded-2xl p-10 mb-8 text-white shadow-2xl relative overflow-hidden font-inter ${selectedRequest.status === 'Approved' ? 'bg-emerald-600' : selectedRequest.status === 'Pending' ? 'bg-amber-600' : 'bg-rose-600'}`}>
+                        <div className={`rounded-2xl p-10 mb-8 text-white shadow-2xl relative overflow-hidden font-inter ${["approved", "converted", "fulfilled"].includes((selectedRequest.status || "").toLowerCase()) ? 'bg-emerald-600' : (selectedRequest.status || "").toLowerCase() === 'pending' ? 'bg-amber-600' : 'bg-rose-600'}`}>
                             <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -mr-32 -mt-32 blur-3xl" />
                             <div className="relative z-10 font-inter">
                                 <p className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-60 mb-3 font-inter">Procurement Artifact Record</p>
                                 <h3 className="text-2xl font-bold tracking-tight leading-tight mb-8 font-inter">{selectedRequest.request_type}</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 font-inter">
                                     <div className="bg-white/15 backdrop-blur-xl rounded-2xl p-5 border border-white/10 font-inter">
-                                        <p className="text-[9px] font-bold uppercase tracking-widest opacity-60 mb-1.5 font-inter">Operational Status</p>
+                                        <p className="text-[9px] font-bold uppercase tracking-widest opacity-60 mb-1.5 font-inter">Status</p>
                                         <p className="text-xl font-bold font-inter tracking-widest">{selectedRequest.status.toUpperCase()}</p>
                                     </div>
                                     <div className="bg-white/15 backdrop-blur-xl rounded-2xl p-5 border border-white/10 font-inter">
-                                        <p className="text-[9px] font-bold uppercase tracking-widest opacity-60 mb-1.5 font-inter">Quantum Required</p>
-                                        <p className="text-xl font-bold font-inter">{selectedRequest.quantity} UNITS</p>
+                                        <p className="text-[9px] font-bold uppercase tracking-widest opacity-60 mb-1.5 font-inter">Qty Required</p>
+                                        <p className="text-xl font-bold font-inter">{selectedRequest.quantity} {selectedRequest.unit || "Units"}</p>
                                     </div>
                                 </div>
                             </div>
@@ -827,10 +1090,18 @@ const MaterialRequestPage = () => {
                                     "{selectedRequest.description}"
                                 </div>
                             </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                                    <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Material Master</p>
+                                    <p className="font-semibold text-slate-700 mt-1">{getMaterialMasterName(selectedRequest)}</p>
+                                </div>
                                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                                     <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Fulfillment Mode</p>
                                     <p className="font-normal text-slate-700 mt-1">{selectedRequest.fulfillment_mode || "PURCHASE"}</p>
+                                </div>
+                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                                    <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Fulfilled Qty</p>
+                                    <p className="font-normal text-slate-700 mt-1">{getFulfilledQtyDisplay(selectedRequest)}</p>
                                 </div>
                                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                                     <p className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider">Required Date</p>
@@ -863,20 +1134,20 @@ const MaterialRequestPage = () => {
                             )}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 font-inter">
                                 <div className="font-inter">
-                                    <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Originating Engineer</p>
-                                    <p className="text-sm font-normal text-slate-700 font-inter uppercase tracking-wider">{resolveUserName(selectedRequest.requested_by) || "SYST"}</p>
+                                    <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Requested By</p>
+                                    <p className="text-sm font-normal text-slate-700 font-inter uppercase tracking-wider">{resolveUserName(selectedRequest.requested_by, selectedRequest.requested_by_name)}</p>
                                 </div>
                                 <div className="font-inter">
-                                    <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Approving Authority</p>
-                                    <p className="text-sm font-normal text-blue-700 font-inter uppercase tracking-wider">{resolveUserName(selectedRequest.approved_by) || "Pending Review"}</p>
+                                    <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Approved By</p>
+                                    <p className="text-sm font-normal text-blue-700 font-inter uppercase tracking-wider">{resolveUserName(selectedRequest.approved_by, selectedRequest.approved_by_name, "Pending Review")}</p>
                                 </div>
                             </div>
                         </div>
 
                         <button
                             onClick={() => setSelectedRequest(null)}
-                            className={`w-full py-5 text-white rounded-xl text-[10px] font-bold uppercase tracking-[0.4em] transition-all shadow-2xl active:scale-95 font-inter mb-2 ${selectedRequest.status === 'Approved' ? 'bg-emerald-600 shadow-emerald-600/30 hover:bg-emerald-700' :
-                                selectedRequest.status === 'Pending' ? 'bg-amber-600 shadow-amber-600/30 hover:bg-amber-700' :
+                            className={`w-full py-5 text-white rounded-xl text-[10px] font-bold uppercase tracking-[0.4em] transition-all shadow-2xl active:scale-95 font-inter mb-2 ${["approved", "converted", "fulfilled"].includes((selectedRequest.status || "").toLowerCase()) ? 'bg-emerald-600 shadow-emerald-600/30 hover:bg-emerald-700' :
+                                (selectedRequest.status || "").toLowerCase() === 'pending' ? 'bg-amber-600 shadow-amber-600/30 hover:bg-amber-700' :
                                     'bg-rose-600 shadow-rose-600/30 hover:bg-rose-700'
                                 }`}
                         >
@@ -1009,42 +1280,54 @@ const MaterialRequestPage = () => {
                                 />
                                 {errors.quantity && <p className="mt-1.5 text-xs text-rose-500 font-medium ml-1">{errors.quantity}</p>}
                             </div>
-                            <div>
-                                <label className={labelClasses}>Material Master</label>
-                                <select
-                                    name="material_master_id"
-                                    value={formData.material_master_id}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        const mat = masterMaterials.find((m: any) => String(m.id) === val);
+                            <div className="relative">
+                                <CustomSelect
+                                    label="Material Master"
+                                    portal
+                                    placement="auto"
+                                    maxHeight="max-h-48"
+                                    searchable={false}
+                                    value={formData.material_master_id?.toString() || ""}
+                                    onChange={(val) => {
+                                        const valStr = val ? String(val) : "";
+                                        const mat = masterMaterials.find((m: any) => String(m.id) === valStr);
                                         setFormData(prev => ({
                                             ...prev,
-                                            material_master_id: val,
+                                            material_master_id: valStr,
                                             unit: mat?.unit || mat?.unit_name || prev.unit,
                                             description: prev.description || mat?.name || mat?.material_name || ""
                                         }));
                                     }}
-                                    className={inputClasses()}
-                                >
-                                    <option value="">-- Select Material --</option>
-                                    {masterMaterials.map((m: any) => (
-                                        <option key={m.id} value={m.id}>{m.name || m.material_name} ({m.unit || m.unit_name || "Unit"})</option>
-                                    ))}
-                                </select>
+                                    options={[
+                                        { id: "", label: "-- Select Material --" },
+                                        ...masterMaterials.map((m: any) => ({
+                                            id: String(m.id),
+                                            label: `${m.name || m.material_name} (${m.unit || m.unit_name || "Unit"})`,
+                                        })),
+                                    ]}
+                                    placeholder="-- Select Material --"
+                                    triggerClassName="px-4 py-2.5 h-[42px] bg-white border-slate-200 rounded-xl text-sm font-normal text-slate-700"
+                                />
                             </div>
-                            <div>
-                                <label className={labelClasses}>BOQ Item</label>
-                                <select
-                                    name="boq_item_id"
-                                    value={formData.boq_item_id}
-                                    onChange={handleInputChange}
-                                    className={inputClasses()}
-                                >
-                                    <option value="">-- Select BOQ --</option>
-                                    {boqItems.map((b: any) => (
-                                        <option key={b.id} value={b.id}>{b.item_name || b.name}</option>
-                                    ))}
-                                </select>
+                            <div className="relative">
+                                <CustomSelect
+                                    label="BOQ Item"
+                                    portal
+                                    placement="auto"
+                                    maxHeight="max-h-48"
+                                    searchable={false}
+                                    value={formData.boq_item_id?.toString() || ""}
+                                    onChange={(val) => handleInputChange({ target: { name: "boq_item_id", value: val ? String(val) : "" } } as any)}
+                                    options={[
+                                        { id: "", label: "-- Select BOQ --" },
+                                        ...boqItems.map((b: any) => ({
+                                            id: String(b.id),
+                                            label: b.item_name || b.name || `BOQ #${b.id}`,
+                                        })),
+                                    ]}
+                                    placeholder="-- Select BOQ --"
+                                    triggerClassName="px-4 py-2.5 h-[42px] bg-white border-slate-200 rounded-xl text-sm font-normal text-slate-700"
+                                />
                             </div>
                             <div>
                                 <label className={labelClasses}>Unit</label>
@@ -1082,34 +1365,42 @@ const MaterialRequestPage = () => {
                                     className={inputClasses()}
                                 />
                             </div>
-                            <div>
-                                <label className={labelClasses}>Fulfillment Mode</label>
-                                <select
-                                    name="fulfillment_mode"
+                            <div className="relative">
+                                <CustomSelect
+                                    label="Fulfillment Mode"
+                                    portal
+                                    placement="auto"
+                                    maxHeight="max-h-48"
+                                    searchable={false}
                                     value={formData.fulfillment_mode}
-                                    onChange={handleInputChange}
-                                    className={inputClasses()}
-                                >
-                                    <option value="PURCHASE">PURCHASE (PO)</option>
-                                    <option value="STORE_ISSUE">STORE ISSUE (MIN)</option>
-                                    <option value="MIXED">MIXED</option>
-                                </select>
+                                    onChange={(val) => handleInputChange({ target: { name: "fulfillment_mode", value: val } } as any)}
+                                    options={[
+                                        { id: "PURCHASE", label: "PURCHASE (PO)" },
+                                        { id: "STORE_ISSUE", label: "STORE ISSUE (MIN)" },
+                                        { id: "MIXED", label: "MIXED" },
+                                    ]}
+                                    triggerClassName="px-4 py-2.5 h-[42px] bg-white border-slate-200 rounded-xl text-sm font-normal text-slate-700"
+                                />
                             </div>
-                            <div>
-                                <label className={labelClasses}>Work Order</label>
-                                <select
-                                    name="work_order_id"
-                                    value={formData.work_order_id}
-                                    onChange={handleInputChange}
-                                    className={inputClasses()}
-                                >
-                                    <option value="">-- None --</option>
-                                    {workOrders.map((wo: any) => (
-                                        <option key={wo.id} value={wo.id}>
-                                            {wo.work_order_number || "WO"} - {wo.work_description?.slice(0, 28) || "Work Order"}
-                                        </option>
-                                    ))}
-                                </select>
+                            <div className="relative">
+                                <CustomSelect
+                                    label="Work Order"
+                                    portal
+                                    placement="auto"
+                                    maxHeight="max-h-48"
+                                    searchable={false}
+                                    value={formData.work_order_id?.toString() || ""}
+                                    onChange={(val) => handleInputChange({ target: { name: "work_order_id", value: val ? String(val) : "" } } as any)}
+                                    options={[
+                                        { id: "", label: "-- None --" },
+                                        ...workOrders.map((wo: any) => ({
+                                            id: String(wo.id),
+                                            label: `${wo.work_order_number || "WO"} - ${wo.work_description?.slice(0, 28) || "Work Order"}`,
+                                        })),
+                                    ]}
+                                    placeholder="-- None --"
+                                    triggerClassName="px-4 py-2.5 h-[42px] bg-white border-slate-200 rounded-xl text-sm font-normal text-slate-700"
+                                />
                             </div>
                         </div>
                     </div>
@@ -1145,10 +1436,14 @@ const MaterialRequestPage = () => {
                                     <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-white p-3 rounded-xl border border-slate-100">
                                         <div className="md:col-span-3">
                                             <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">Material Master</label>
-                                            <select
-                                                value={row.material_master_id || ""}
-                                                onChange={(e) => {
-                                                    const mid = e.target.value ? Number(e.target.value) : null;
+                                            <CustomSelect
+                                                portal
+                                                placement="auto"
+                                                maxHeight="max-h-48"
+                                                searchable={false}
+                                                value={row.material_master_id ? String(row.material_master_id) : ""}
+                                                onChange={(val) => {
+                                                    const mid = val ? Number(val) : null;
                                                     const mat = masterMaterials.find((m: any) => m.id === mid);
                                                     setDraftItems(prev => prev.map((it, i) => i === idx ? {
                                                         ...it,
@@ -1157,26 +1452,36 @@ const MaterialRequestPage = () => {
                                                         description: it.description || mat?.name || mat?.material_name || ""
                                                     } : it));
                                                 }}
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
-                                            >
-                                                <option value="">-- Material --</option>
-                                                {masterMaterials.map((m: any) => (
-                                                    <option key={m.id} value={m.id}>{m.name || m.material_name}</option>
-                                                ))}
-                                            </select>
+                                                options={[
+                                                    { id: "", label: "-- Material --" },
+                                                    ...masterMaterials.map((m: any) => ({
+                                                        id: String(m.id),
+                                                        label: m.name || m.material_name || `Material #${m.id}`,
+                                                    })),
+                                                ]}
+                                                placeholder="-- Material --"
+                                                triggerClassName="px-2.5 py-2 h-9 border-slate-200 rounded-lg text-xs font-normal text-slate-700"
+                                            />
                                         </div>
                                         <div className="md:col-span-2">
                                             <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">BOQ Item</label>
-                                            <select
-                                                value={row.boq_item_id || ""}
-                                                onChange={(e) => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, boq_item_id: e.target.value ? Number(e.target.value) : null } : it))}
-                                                className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-normal text-slate-700"
-                                            >
-                                                <option value="">-- BOQ --</option>
-                                                {boqItems.map((b: any) => (
-                                                    <option key={b.id} value={b.id}>{b.item_name || b.name}</option>
-                                                ))}
-                                            </select>
+                                            <CustomSelect
+                                                portal
+                                                placement="auto"
+                                                maxHeight="max-h-48"
+                                                searchable={false}
+                                                value={row.boq_item_id ? String(row.boq_item_id) : ""}
+                                                onChange={(val) => setDraftItems(prev => prev.map((it, i) => i === idx ? { ...it, boq_item_id: val ? Number(val) : null } : it))}
+                                                options={[
+                                                    { id: "", label: "-- BOQ --" },
+                                                    ...boqItems.map((b: any) => ({
+                                                        id: String(b.id),
+                                                        label: b.item_name || b.name || `BOQ #${b.id}`,
+                                                    })),
+                                                ]}
+                                                placeholder="-- BOQ --"
+                                                triggerClassName="px-2.5 py-2 h-9 border-slate-200 rounded-lg text-xs font-normal text-slate-700"
+                                            />
                                         </div>
                                         <div className="md:col-span-3">
                                             <label className="text-[11px] font-extrabold text-slate-900 uppercase block mb-1">Description <span className="text-rose-500">*</span></label>
@@ -1272,32 +1577,61 @@ const MaterialRequestPage = () => {
                                 <label className={labelClasses}>
                                     Supplier <span className="text-rose-500">*</span>
                                 </label>
-                                <select
-                                    required
-                                    value={convertSupplierId}
-                                    onChange={(e) => setConvertSupplierId(e.target.value ? Number(e.target.value) : "")}
-                                    className={inputClasses()}
-                                >
-                                    <option value="">-- Select Supplier --</option>
-                                    {suppliers.map((s: any) => (
-                                        <option key={s.id} value={s.id}>{s.name || s.supplier_name}</option>
-                                    ))}
-                                </select>
+                                <CustomSelect
+                                    portal={true}
+                                    placement="auto"
+                                    maxHeight="max-h-48"
+                                    searchable={false}
+                                    value={convertSupplierId ? String(convertSupplierId) : ""}
+                                    onChange={(val) => {
+                                        setConvertSupplierId(val ? Number(val) : "");
+                                        if (val && convertErrors.supplier) {
+                                            setConvertErrors((prev) => ({ ...prev, supplier: "" }));
+                                        }
+                                    }}
+                                    options={[
+                                        { id: "", label: "-- Select Supplier --" },
+                                        ...suppliers.map((s: any) => ({
+                                            id: String(s.id),
+                                            label: s.name || s.supplier_name || `Supplier #${s.id}`,
+                                        })),
+                                    ]}
+                                    placeholder="-- Select Supplier --"
+                                    error={!!convertErrors.supplier}
+                                    triggerClassName="h-10 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold"
+                                />
+                                {convertErrors.supplier && (
+                                    <p className="mt-1 text-[11px] font-bold text-rose-500">{convertErrors.supplier}</p>
+                                )}
                             </div>
                             <div>
                                 <label className={labelClasses}>
-                                    Rate (₹) {convertItems.length === 0 && <span className="text-rose-500">*</span>}
+                                    Rate (₹) <span className="text-rose-500">*</span>
                                 </label>
                                 <input
                                     type="number"
                                     min="0.01"
                                     step="any"
-                                    required={convertItems.length === 0}
                                     value={convertRate}
-                                    onChange={(e) => setConvertRate(e.target.value === "" ? "" : Number(e.target.value))}
+                                    onChange={(e) => {
+                                        const val = e.target.value === "" ? "" : Number(e.target.value);
+                                        setConvertRate(val);
+                                        if (val !== "" && Number(val) > 0) {
+                                            setConvertErrors((prev) => {
+                                                const next: Record<string, string> = { ...prev, rate: "" };
+                                                convertItems.forEach((it, idx) => {
+                                                    if (it.rate === "") next[`item_rate_${idx}`] = "";
+                                                });
+                                                return next;
+                                            });
+                                        }
+                                    }}
                                     placeholder="e.g. 410"
-                                    className={inputClasses()}
+                                    className={`${inputClasses(convertErrors.rate)}`}
                                 />
+                                {convertErrors.rate && (
+                                    <p className="mt-1 text-[11px] font-bold text-rose-500">{convertErrors.rate}</p>
+                                )}
                             </div>
                             <div>
                                 <label className={labelClasses}>Quantity</label>
@@ -1345,67 +1679,88 @@ const MaterialRequestPage = () => {
                                     <table className="w-full text-left text-xs">
                                         <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase border-b border-slate-200">
                                             <tr>
-                                                <th className="px-3 py-2 font-extrabold">Site Request Item</th>
-                                                <th className="px-3 py-2 font-extrabold">Material Master</th>
-                                                <th className="px-3 py-2 w-28 font-extrabold">Rate (₹)</th>
-                                                <th className="px-3 py-2 w-28 font-extrabold">Quantity</th>
+                                                <th className="px-3 py-2.5 min-w-[140px] font-extrabold">Site Request Item</th>
+                                                <th className="px-3 py-2.5 min-w-[200px] font-extrabold">Material Master</th>
+                                                <th className="px-3 py-2.5 w-32 font-extrabold">Rate (₹) <span className="text-rose-500">*</span></th>
+                                                <th className="px-3 py-2.5 w-24 font-extrabold">Quantity <span className="text-rose-500">*</span></th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {convertItems.map((it, idx) => (
                                                 <tr key={idx}>
-                                                    <td className="px-3 py-2 font-bold text-slate-800">{it.label}</td>
-                                                    <td className="px-3 py-2">
-                                                        <select
-                                                            value={it.material_master_id}
-                                                            onChange={(e) =>
+                                                    <td className="px-3 py-2.5 font-bold text-slate-800 align-top">{it.label}</td>
+                                                    <td className="px-3 py-2.5 align-top min-w-[200px]">
+                                                        <CustomSelect
+                                                            portal={true}
+                                                            placement="auto"
+                                                            maxHeight="max-h-48"
+                                                            searchable={false}
+                                                            value={it.material_master_id ? String(it.material_master_id) : ""}
+                                                            onChange={(val) =>
                                                                 setConvertItems((prev) =>
                                                                     prev.map((row, rIdx) =>
-                                                                        rIdx === idx ? { ...row, material_master_id: e.target.value ? Number(e.target.value) : "" } : row
+                                                                        rIdx === idx ? { ...row, material_master_id: val ? Number(val) : "" } : row
                                                                     )
                                                                 )
                                                             }
-                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-bold text-slate-800"
-                                                        >
-                                                            <option value="">-- Material --</option>
-                                                            {masterMaterials.map((m: any) => (
-                                                                <option key={m.id} value={m.id}>{m.name || m.material_name}</option>
-                                                            ))}
-                                                        </select>
+                                                            options={[
+                                                                { id: "", label: "-- Material --" },
+                                                                ...masterMaterials.map((m: any) => ({
+                                                                    id: String(m.id),
+                                                                    label: m.name || m.material_name || `Material #${m.id}`,
+                                                                })),
+                                                            ]}
+                                                            placeholder="-- Material --"
+                                                            triggerClassName="h-9 px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-xs font-bold text-slate-800"
+                                                        />
                                                     </td>
-                                                    <td className="px-3 py-2">
+                                                    <td className="px-3 py-2.5 align-top">
                                                         <input
                                                             type="number"
                                                             min="0.01"
                                                             step="any"
                                                             placeholder="Rate ₹"
                                                             value={it.rate}
-                                                            onChange={(e) =>
+                                                            onChange={(e) => {
+                                                                const val = e.target.value === "" ? "" : Number(e.target.value);
                                                                 setConvertItems((prev) =>
                                                                     prev.map((row, rIdx) =>
-                                                                        rIdx === idx ? { ...row, rate: e.target.value === "" ? "" : Number(e.target.value) } : row
+                                                                        rIdx === idx ? { ...row, rate: val } : row
                                                                     )
-                                                                )
-                                                            }
-                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                                                                );
+                                                                if (val !== "" && Number(val) > 0 && convertErrors[`item_rate_${idx}`]) {
+                                                                    setConvertErrors((prev) => ({ ...prev, [`item_rate_${idx}`]: "", rate: "" }));
+                                                                }
+                                                            }}
+                                                            className={`w-full h-9 px-2.5 py-1.5 border rounded-lg bg-white font-bold outline-none ${convertErrors[`item_rate_${idx}`] ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}
                                                         />
+                                                        {convertErrors[`item_rate_${idx}`] && (
+                                                            <p className="mt-1 text-[10px] font-bold text-rose-500">{convertErrors[`item_rate_${idx}`]}</p>
+                                                        )}
                                                     </td>
-                                                    <td className="px-3 py-2">
+                                                    <td className="px-3 py-2.5 align-top">
                                                         <input
                                                             type="number"
                                                             min="0.01"
                                                             step="any"
                                                             placeholder="Qty"
                                                             value={it.quantity}
-                                                            onChange={(e) =>
+                                                            onChange={(e) => {
+                                                                const val = e.target.value === "" ? "" : Number(e.target.value);
                                                                 setConvertItems((prev) =>
                                                                     prev.map((row, rIdx) =>
-                                                                        rIdx === idx ? { ...row, quantity: e.target.value === "" ? "" : Number(e.target.value) } : row
+                                                                        rIdx === idx ? { ...row, quantity: val } : row
                                                                     )
-                                                                )
-                                                            }
-                                                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                                                                );
+                                                                if (val !== "" && Number(val) > 0 && convertErrors[`item_qty_${idx}`]) {
+                                                                    setConvertErrors((prev) => ({ ...prev, [`item_qty_${idx}`]: "" }));
+                                                                }
+                                                            }}
+                                                            className={`w-full h-9 px-2.5 py-1.5 border rounded-lg bg-white font-bold outline-none ${convertErrors[`item_qty_${idx}`] ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}
                                                         />
+                                                        {convertErrors[`item_qty_${idx}`] && (
+                                                            <p className="mt-1 text-[10px] font-bold text-rose-500">{convertErrors[`item_qty_${idx}`]}</p>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -1423,53 +1778,144 @@ const MaterialRequestPage = () => {
                 isOpen={!!fulfillTarget}
                 onClose={() => setFulfillTarget(null)}
                 title="Fulfill Site Request From Store"
-                maxWidth="max-w-md"
+                maxWidth="max-w-lg"
                 footer={
-                    <>
-                        <button
-                            type="button"
-                            onClick={() => setFulfillTarget(null)}
-                            className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleFulfillFromStore}
-                            disabled={isFulfillingStore}
-                            className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-md transition-all disabled:opacity-50"
-                        >
-                            {isFulfillingStore ? "Issuing from Store..." : "Confirm Store Issue (MIN)"}
-                        </button>
-                    </>
+                    (() => {
+                        const proj = fulfillTarget ? projects.find((p: any) => Number(p.id || p.project_id) === Number(fulfillTarget.project_id)) : null;
+                        const projLabel = proj?.name || proj?.project_name || (fulfillTarget ? `Project #${fulfillTarget.project_id}` : "Project");
+                        const precheckError = fulfillTarget && !isLoadingFulfillStore
+                            ? validateFulfillStoreLines(fulfillDraftLines, fulfillStoreMaterials, projLabel)
+                            : null;
+                        return (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setFulfillTarget(null)}
+                                    className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleFulfillFromStore}
+                                    disabled={isFulfillingStore || isLoadingFulfillStore || !!precheckError}
+                                    className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {isFulfillingStore ? "Issuing from Store..." : "Confirm Store Issue (MIN)"}
+                                </button>
+                            </>
+                        );
+                    })()
                 }
             >
-                {fulfillTarget && (
-                    <div className="p-6 space-y-4 font-inter text-xs">
-                        <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-100 space-y-1.5">
-                            <p className="font-bold text-indigo-900 text-sm">{fulfillTarget.description}</p>
-                            <p className="text-indigo-700">
-                                Quantity: <strong>{fulfillTarget.quantity} {fulfillTarget.unit || "Units"}</strong>
-                            </p>
-                            <p className="text-slate-600 pt-1">
-                                Fulfills this Approved Material Site Request directly from existing site inventory (Store Issue / MIN) without creating a Purchase Order.
-                            </p>
-                        </div>
-                        {Array.isArray(fulfillTarget.items) && fulfillTarget.items.length > 0 && (
-                            <div className="space-y-1.5">
-                                <p className={labelClasses}>Line Items to Issue ({fulfillTarget.items.length})</p>
-                                <div className="space-y-1 max-h-40 overflow-y-auto">
-                                    {fulfillTarget.items.map((it, idx) => (
-                                        <div key={idx} className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-lg border border-slate-100">
-                                            <span className="font-bold text-slate-800">{it.description}</span>
-                                            <span className="font-semibold text-indigo-700">{it.quantity} {it.unit || ""}</span>
-                                        </div>
-                                    ))}
-                                </div>
+                {fulfillTarget && (() => {
+                    const proj = projects.find((p: any) => Number(p.id || p.project_id) === Number(fulfillTarget.project_id));
+                    const projLabel = proj?.name || proj?.project_name || `Project #${fulfillTarget.project_id}`;
+                    const precheckError = !isLoadingFulfillStore
+                        ? validateFulfillStoreLines(fulfillDraftLines, fulfillStoreMaterials, projLabel)
+                        : null;
+                    const inStockMaterials = fulfillStoreMaterials.filter(m => Number(m.remaining_stock ?? 0) > 0);
+
+                    return (
+                        <div className="p-6 space-y-4 font-inter text-xs">
+                            <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-100 space-y-1.5">
+                                <p className="font-bold text-indigo-900 text-sm">{fulfillTarget.description}</p>
+                                <p className="text-indigo-700">
+                                    Project: <strong>{projLabel}</strong> • Quantity: <strong>{fulfillTarget.quantity} {fulfillTarget.unit || "Units"}</strong>
+                                </p>
+                                <p className="text-slate-600 pt-1">
+                                    Fulfills this Approved Material Site Request directly from existing site inventory (Store Issue / MIN) without creating a Purchase Order.
+                                </p>
                             </div>
-                        )}
-                    </div>
-                )}
+
+                            {isLoadingFulfillStore ? (
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3 font-semibold text-slate-600">
+                                    <div className="w-4 h-4 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin shrink-0" />
+                                    Checking {projLabel} store inventory...
+                                </div>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center justify-between">
+                                        <p className={labelClasses}>Store Inventory Check ({fulfillDraftLines.length})</p>
+                                        <span className="text-[11px] font-semibold text-slate-500">
+                                            {inStockMaterials.length} in-stock item(s)
+                                        </span>
+                                    </div>
+                                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                                        {fulfillDraftLines.map((line, idx) => {
+                                            const selectedStoreMat = fulfillStoreMaterials.find(m => Number(m.id) === Number(line.selected_material_id));
+                                            const avail = Number(selectedStoreMat?.remaining_stock ?? 0);
+                                            const hasValidStock = !!selectedStoreMat && avail > 0 && Number(line.quantity) > 0 && Number(line.quantity) <= avail;
+                                            return (
+                                                <div key={idx} className={`p-3 rounded-xl border space-y-2 ${hasValidStock ? "bg-emerald-50/40 border-emerald-200" : "bg-amber-50/50 border-amber-200"}`}>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="font-bold text-slate-800">{line.expected_master_name || line.description}</span>
+                                                        <span className="font-semibold text-indigo-700 whitespace-nowrap">Req: {line.requested_quantity} {line.unit}</span>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                        <div className="sm:col-span-2">
+                                                            <select
+                                                                value={line.selected_material_id}
+                                                                onChange={(e) => {
+                                                                    const nextMatId = e.target.value ? Number(e.target.value) : "";
+                                                                    setFulfillErrorMsg("");
+                                                                    setFulfillDraftLines(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, selected_material_id: nextMatId } : row));
+                                                                }}
+                                                                className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-primary"
+                                                            >
+                                                                <option value="">-- Select Store Material --</option>
+                                                                {fulfillStoreMaterials.map(m => (
+                                                                    <option key={m.id} value={m.id} disabled={Number(m.remaining_stock ?? 0) <= 0}>
+                                                                        {m.material_name} (Avail: {m.remaining_stock ?? 0} {m.unit || "Units"})
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <input
+                                                            type="number"
+                                                            min="0.01"
+                                                            step="any"
+                                                            value={line.quantity}
+                                                            onChange={(e) => {
+                                                                const nextQty = e.target.value === "" ? "" : Number(e.target.value);
+                                                                setFulfillErrorMsg("");
+                                                                setFulfillDraftLines(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, quantity: nextQty } : row));
+                                                            }}
+                                                            className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-primary"
+                                                            placeholder="Qty"
+                                                        />
+                                                    </div>
+                                                    {selectedStoreMat && (
+                                                        <p className={`text-[11px] font-bold ${avail <= 0 || Number(line.quantity) > avail ? "text-rose-600" : "text-emerald-700"}`}>
+                                                            Available in Store: {avail} {selectedStoreMat.unit || line.unit}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {(fulfillErrorMsg || precheckError) && (
+                                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold space-y-2">
+                                    <p>{fulfillErrorMsg || precheckError}</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const req = fulfillTarget;
+                                            setFulfillTarget(null);
+                                            openConvertToPO(req);
+                                        }}
+                                        className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-blue-700 hover:bg-blue-50 text-[11px] font-bold transition-colors"
+                                    >
+                                        Convert to Purchase Order Instead
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
             </Modal>
         </>
     );

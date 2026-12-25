@@ -8,12 +8,13 @@ import ConfirmModal from "../../components/common/ConfirmModal";
 import Pagination from "../../components/common/Pagination";
 import toast from "react-hot-toast";
 import { useProject } from "../../context/ProjectContext";
-import { Plus, Search, Eye, Edit2, Trash2, RotateCcw, ChevronDown, Mail, ShieldCheck, User } from "lucide-react";
+import { Plus, Search, Eye, Edit2, Trash2, RotateCcw, ChevronDown, Mail, ShieldCheck, User, FileText } from "lucide-react";
 import ProjectSelector from "../../components/common/ProjectSelector";
-import { qcService } from "../../services/qcService";
+import { qcService, extractQcMediaFiles } from "../../services/qcService";
 import type { QcItem } from "../../services/qcService";
 import { projectService } from "../../services/projectService";
 import { dsrService } from "../../services/dsrService";
+import { userService } from "../../services/userService";
 
 const INSPECTION_TYPES = ["General", "Concrete", "Steel", "Electrical", "Plumbing", "Finishing"];
 const TEST_TYPES = ["Visual Check", "Cube Test", "Slump Test", "Load Test", "Compression Test"];
@@ -117,59 +118,124 @@ const ManagerQualityPage = () => {
         fetchTasks();
     }, [selectedProjectId]);
 
-    // ── Fetch engineers for selected project in form ─────────────
+    // ── Fetch engineers for selected project in form (with fallback to active engineers) ──
     useEffect(() => {
-        const fetchEngineers = async () => {
-            if (!formData.project_id) {
-                setEngineers([]);
-                return;
+        let active = true;
+        const normalizeRole = (roleVal: any): string =>
+            String(typeof roleVal === "string" ? roleVal : (roleVal?.name || ""))
+                .toLowerCase()
+                .replace(/[\s_-]+/g, "");
+
+        const isEngineerRole = (roleVal: any): boolean => {
+            const norm = normalizeRole(roleVal);
+            return norm === "siteengineer" || norm === "engineer" || norm === "se";
+        };
+
+        const extractName = (obj: any, fallbackObj?: any, fallbackId?: number): string => {
+            const candidates = [
+                obj?.full_name,
+                fallbackObj?.full_name,
+                obj?.user_name,
+                fallbackObj?.user_name,
+                obj?.name,
+                fallbackObj?.name,
+                obj?.username,
+                fallbackObj?.username,
+            ];
+            for (const c of candidates) {
+                if (typeof c === "string" && c.trim()) return c.trim();
             }
+            return fallbackId ? `User #${fallbackId}` : "";
+        };
+
+        const fetchEngineers = async () => {
             try {
-                const members = await projectService.getProjectMembers(Number(formData.project_id));
-                const list = Array.isArray(members) ? members : (members?.items || members?.data || []);
+                const projectIdNum = Number(formData.project_id);
+                const [membersRes, usersRes] = await Promise.allSettled([
+                    projectIdNum ? projectService.getProjectMembers(projectIdNum) : Promise.resolve([]),
+                    userService.getAllUsers(100, 0),
+                ]);
 
-                let mapped = list.filter((m: any) => {
-                    const u = m.user || m || {};
-                    const role = typeof m.role === 'string' ? m.role : typeof u.role === 'string' ? u.role : (u.role?.name || '');
-                    const normalizedRole = String(role).toLowerCase().replace(/\s+/g, '');
-                    return normalizedRole === 'siteengineer' || normalizedRole === 'engineer';
-                }).map((m: any) => {
-                    const u = m.user || {};
-                    const id = u.id || m.user_id || m.userId;
-                    const name = u.full_name || u.username || (u.name) || `User #${id}`;
-                    return { id, label: name };
-                }).filter((e: any) => e.id);
+                const rawUsers = usersRes.status === "fulfilled"
+                    ? (Array.isArray(usersRes.value) ? usersRes.value : ((usersRes.value as any)?.items || (usersRes.value as any)?.data || []))
+                    : [];
 
-                // Deduplicate by id
-                mapped = Array.from(new Map(mapped.map((item: any) => [item.id, item])).values());
+                const allUsersById = new Map<number, { id: number; label: string; role: any; isActive: boolean }>();
+                const globalEngineers: { id: number; label: string }[] = [];
 
-                // For any entries with generic labels like "User #<id>", attempt to fetch full user info
-                const needFetch = mapped.filter((m: any) => /^User #\d+$/.test(String(m.label)) || !m.label);
-                if (needFetch.length > 0) {
-                    // lazy-load actual names
-                    const { userService } = await import("../../services/userService");
-                    await Promise.all(needFetch.map(async (nf: any) => {
-                        try {
-                            const u = await userService.getUserById(Number(nf.id));
-                            if (u) {
-                                const realName = u.full_name || u.username || u.name || `User #${nf.id}`;
-                                const idx = mapped.findIndex((mm: any) => Number(mm.id) === Number(nf.id));
-                                if (idx > -1) mapped[idx].label = realName;
-                            }
-                        } catch (e) {
-                            // ignore individual failures
-                        }
-                    }));
+                rawUsers.forEach((u: any) => {
+                    const id = Number(u?.id || u?.user_id);
+                    if (!id || isNaN(id)) return;
+                    const isActive = u?.is_active !== false && String(u?.status || "").toLowerCase() !== "inactive";
+                    const label = extractName(u, undefined, id);
+                    allUsersById.set(id, { id, label, role: u?.role, isActive });
+                    if (isActive && isEngineerRole(u?.role)) {
+                        globalEngineers.push({ id, label });
+                    }
+                });
+
+                const rawMembers = membersRes.status === "fulfilled"
+                    ? (Array.isArray(membersRes.value) ? membersRes.value : ((membersRes.value as any)?.items || (membersRes.value as any)?.data || []))
+                    : [];
+
+                let mapped: { id: number; label: string }[] = rawMembers
+                    .filter((m: any) => {
+                        const u = m?.user || m || {};
+                        const id = Number(u?.id || m?.user_id || m?.userId || m?.id);
+                        const knownUser = id ? allUsersById.get(id) : undefined;
+                        if (knownUser && !knownUser.isActive) return false;
+                        const role = m?.role ?? u?.role ?? m?.user_role ?? knownUser?.role ?? "";
+                        return isEngineerRole(role);
+                    })
+                    .map((m: any) => {
+                        const u = m?.user || m || {};
+                        const id = Number(u?.id || m?.user_id || m?.userId || m?.id);
+                        const knownUser = id ? allUsersById.get(id) : undefined;
+                        const resolvedName = extractName(u, m, 0) || knownUser?.label || (id ? `User #${id}` : "");
+                        return { id, label: resolvedName };
+                    })
+                    .filter((e: any) => e.id && e.label);
+
+                // If project has no assigned Site Engineers (or All Projects is active), fall back to active global Site Engineers
+                if (mapped.length === 0) {
+                    mapped = globalEngineers.length > 0
+                        ? globalEngineers
+                        : rawUsers
+                            .filter((u: any) => u?.is_active !== false && normalizeRole(u?.role).includes("engineer"))
+                            .map((u: any) => ({ id: Number(u.id), label: extractName(u, undefined, Number(u.id)) }))
+                            .filter((e: any) => e.id);
                 }
 
-                setEngineers(mapped as { id: number; label: string }[]);
+                // Resolve any remaining "User #<id>" placeholders
+                const resolvedList = Array.from(new Map(mapped.map((item) => [item.id, item])).values());
+                const needFetch = resolvedList.filter((m) => /^User #\d+$/.test(String(m.label)) || !m.label);
+                if (needFetch.length > 0) {
+                    await Promise.all(
+                        needFetch.map(async (nf) => {
+                            try {
+                                const u = await userService.getUserById(Number(nf.id));
+                                if (u) {
+                                    nf.label = extractName(u, undefined, nf.id);
+                                }
+                            } catch {
+                                // ignore individual user fetch errors
+                            }
+                        })
+                    );
+                }
+
+                if (active) {
+                    setEngineers(resolvedList);
+                }
             } catch (err) {
                 console.error("Failed to fetch engineers:", err);
-                setEngineers([]);
+                if (active) setEngineers([]);
             }
         };
+
         fetchEngineers();
-    }, [formData.project_id]);
+        return () => { active = false; };
+    }, [formData.project_id, selectedProjectId]);
 
     // ── ACTIONS ───────────────────────────────────────────────────
     const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success', message?: string, fields?: string[] } | null>(null);
@@ -255,19 +321,30 @@ const ManagerQualityPage = () => {
         } catch { toast.error("Failed to delete"); } finally { setIsSubmitting(false); }
     };
 
-    const buildFileUrl = (file_url: string) => {
-        if (!file_url) return "";
-        const normalizedUrl = file_url.replace(/\\/g, '/');
-        if (normalizedUrl.startsWith('http')) return normalizedUrl;
-        const path = normalizedUrl.startsWith('/') ? normalizedUrl : `/${normalizedUrl}`;
-        let baseUrl = import.meta.env.VITE_API_URL || '';
-        baseUrl = baseUrl.replace(/\/api\/v1\/?$/, '');
-        return `${baseUrl}${path}`;
-    };
+    const [selectedFilePreview, setSelectedFilePreview] = useState<string>("");
+    useEffect(() => {
+        if (!selectedFile || !selectedFile.type.startsWith("image/")) {
+            setSelectedFilePreview("");
+            return;
+        }
+        const url = URL.createObjectURL(selectedFile);
+        setSelectedFilePreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [selectedFile]);
+
+    const engineerOptions = useMemo(() => {
+        const opts = engineers.map((e) => ({ value: e.id, label: e.label }));
+        const curName = (formData.engineer_name || "").trim();
+        if (curName && !opts.some((o) => o.label.trim().toLowerCase() === curName.toLowerCase())) {
+            opts.unshift({ value: -1, label: curName });
+        }
+        return opts;
+    }, [engineers, formData.engineer_name]);
 
     const resetForm = () => {
         setErrors({});
         setFormNotification(null);
+        setSelectedFile(null);
         setFormData({
             project_id: selectedProjectId || "", task_id: null, dsr_id: null,
             inspection_type: "", test_type: "",
@@ -514,6 +591,7 @@ const ManagerQualityPage = () => {
                                             <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Result</th>
                                             <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Standard Value</th>
                                             <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Auditor</th>
+                                            <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Photo</th>
                                             <th className="px-6 py-4 text-right font-extrabold text-slate-900 font-inter whitespace-nowrap">Actions</th>
                                         </tr>
                                     </thead>
@@ -543,12 +621,12 @@ const ManagerQualityPage = () => {
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap">
                                                     <span className="text-xs font-bold text-slate-800 font-inter">
-                                                        {qc.result !== undefined && qc.result !== null && qc.result !== "" ? qc.result : "—"}
+                                                        {qc.result !== undefined && qc.result !== null && String(qc.result) !== "" ? qc.result : "—"}
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap">
                                                     <span className="text-xs font-semibold text-slate-600 font-inter">
-                                                        {qc.standard_value !== undefined && qc.standard_value !== null && qc.standard_value !== "" ? qc.standard_value : "—"}
+                                                        {qc.standard_value !== undefined && qc.standard_value !== null && String(qc.standard_value) !== "" ? qc.standard_value : "—"}
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4">
@@ -556,6 +634,51 @@ const ManagerQualityPage = () => {
                                                         <User className="w-3.5 h-3.5 text-slate-400" />
                                                         <p className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">{qc.engineer_name}</p>
                                                     </div>
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    {(() => {
+                                                        const mediaFiles = extractQcMediaFiles(qc);
+                                                        if (mediaFiles.length === 0) {
+                                                            return <span className="text-xs font-semibold text-slate-400 font-inter">—</span>;
+                                                        }
+                                                        const first = mediaFiles[0];
+                                                        return (
+                                                            <div className="flex items-center gap-2">
+                                                                {first.isImage ? (
+                                                                    <a
+                                                                        href={first.url}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        title={first.name}
+                                                                        className="inline-flex items-center gap-1.5 group"
+                                                                    >
+                                                                        <img
+                                                                            src={first.url}
+                                                                            alt="QC Photo"
+                                                                            className="w-10 h-10 object-cover rounded-lg border border-slate-200 bg-slate-50 shadow-sm group-hover:scale-105 transition-transform"
+                                                                            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                                                                        />
+                                                                    </a>
+                                                                ) : (
+                                                                    <a
+                                                                        href={first.url}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors w-fit"
+                                                                        title={first.name}
+                                                                    >
+                                                                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                                                                        <span>{first.isPdf ? "View PDF" : "View Photo"}</span>
+                                                                    </a>
+                                                                )}
+                                                                {mediaFiles.length > 1 && (
+                                                                    <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                                        +{mediaFiles.length - 1}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="px-6 py-4 text-right">
                                                     <div className="flex items-center justify-end gap-2">
@@ -575,7 +698,7 @@ const ManagerQualityPage = () => {
                                             </tr>
                                         )) : (
                                             <tr>
-                                                <td colSpan={9} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
+                                                <td colSpan={10} className="px-6 py-20 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
                                                     No quality audits found.
                                                 </td>
                                             </tr>
@@ -805,13 +928,13 @@ const ManagerQualityPage = () => {
                             <label className={labelCls}>Engineer In-Charge <span className="text-rose-500">*</span></label>
                             <div className={errors.engineer_name ? "border-2 border-rose-500 rounded-xl bg-rose-50 p-0.5" : ""}>
                                 <CustomDropdown
-                                    value={engineers.find(e => e.label === formData.engineer_name)?.id || null}
+                                    value={engineerOptions.find(e => e.label.trim().toLowerCase() === (formData.engineer_name || "").trim().toLowerCase())?.value || null}
                                     onChange={val => {
-                                        const eng = engineers.find(e => e.id === val);
+                                        const eng = engineerOptions.find(e => e.value === val);
                                         setFormData(p => ({ ...p, engineer_name: eng ? eng.label : "" }));
                                         if (errors.engineer_name) setErrors(prev => ({ ...prev, engineer_name: false }));
                                     }}
-                                    options={engineers.map(e => ({ value: e.id, label: e.label }))}
+                                    options={engineerOptions}
                                     placeholder="Select Engineer"
                                     inputCls={inputCls}
                                 />
@@ -823,9 +946,9 @@ const ManagerQualityPage = () => {
                             <label className={labelCls}>Remarks</label>
                             <textarea value={formData.remarks} onChange={e => setFormData(p => ({ ...p, remarks: e.target.value }))} placeholder="Additional observations..." rows={3} className={inputCls + " resize-none"} />
                         </div>
-                        <div className="md:col-span-2">
-                            <label className={labelCls}>Report File</label>
-                            <div className="flex items-center gap-4">
+                        <div className="md:col-span-2 space-y-2.5">
+                            <label className={labelCls}>Photo</label>
+                            <div className="flex flex-wrap items-center gap-3">
                                 <input
                                     type="file"
                                     id="manager_report_file"
@@ -841,17 +964,32 @@ const ManagerQualityPage = () => {
                                     }}
                                 />
                                 <label htmlFor="manager_report_file" className="px-5 py-2.5 bg-white text-slate-700 text-sm font-bold rounded-xl cursor-pointer hover:bg-slate-50 transition-colors border-2 border-slate-300 hover:border-slate-400 font-inter shadow-sm flex items-center justify-center">
-                                    Choose File
+                                    Choose Photo / File
                                 </label>
-                                <span className="text-sm text-slate-500 font-medium truncate max-w-[200px]">
-                                    {formData.report_file || (selectedFile ? selectedFile.name : "No file chosen")}
+                                <span className="text-sm text-slate-500 font-medium truncate max-w-[240px]">
+                                    {(formData as any).report_file || (selectedFile ? selectedFile.name : (isEditModalOpen && selectedQc ? (extractQcMediaFiles(selectedQc)[0]?.name || "No photo chosen") : "No photo chosen"))}
                                 </span>
-                                {(selectedFile || formData.report_file) && (
-                                    <button type="button" onClick={() => { setSelectedFile(null); setFormData(p => ({ ...p, report_file: "" } as any)); }} className="p-1.5 hover:bg-rose-100 rounded-lg transition-colors text-rose-600 ml-2">
+                                {(selectedFile || (formData as any).report_file) && (
+                                    <button type="button" onClick={() => { setSelectedFile(null); setFormData(p => ({ ...p, report_file: "" } as any)); }} className="p-1.5 hover:bg-rose-100 rounded-lg transition-colors text-rose-600">
                                         <Trash2 className="w-4 h-4" />
                                     </button>
                                 )}
                             </div>
+                            {selectedFilePreview ? (
+                                <div className="mt-2 inline-block">
+                                    <img src={selectedFilePreview} alt="Selected Photo Preview" className="h-24 w-auto max-w-full object-contain rounded-xl border border-slate-200 bg-slate-50 p-1" />
+                                </div>
+                            ) : isEditModalOpen && selectedQc && !selectedFile ? (
+                                (() => {
+                                    const existingImg = extractQcMediaFiles(selectedQc).find(f => f.isImage);
+                                    if (!existingImg) return null;
+                                    return (
+                                        <div className="mt-2 inline-block">
+                                            <img src={existingImg.url} alt="Existing QC Photo" className="h-24 w-auto max-w-full object-contain rounded-xl border border-slate-200 bg-slate-50 p-1" />
+                                        </div>
+                                    );
+                                })()
+                            ) : null}
                         </div>
                     </div>
                 </form>
@@ -949,14 +1087,37 @@ const ManagerQualityPage = () => {
                                         <p className="text-sm font-medium text-slate-600 font-inter whitespace-pre-wrap">{selectedQc.remarks || 'N/A'}</p>
                                     </div>
                                     <div className="font-inter col-span-2">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 font-inter">Report File</p>
-                                        {(selectedQc as any).report_file_url || (selectedQc as any).report_file ? (
-                                            <a href={buildFileUrl((selectedQc as any).report_file_url || (selectedQc as any).report_file)} target="_blank" rel="noreferrer" className="text-sm font-bold text-primary hover:underline font-inter flex items-center gap-1 w-fit">
-                                                View Attached Report
-                                            </a>
-                                        ) : (
-                                            <span className="text-sm font-medium text-slate-600 font-inter">N/A</span>
-                                        )}
+                                        <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-2 font-inter">Photo</p>
+                                        {(() => {
+                                            const mediaFiles = extractQcMediaFiles(selectedQc);
+                                            if (mediaFiles.length === 0) {
+                                                return <span className="text-sm font-medium text-slate-600 font-inter">N/A</span>;
+                                            }
+                                            return (
+                                                <div className="flex flex-col gap-3">
+                                                    {mediaFiles.map((file, idx) => (
+                                                        <div key={idx} className="flex flex-col gap-2">
+                                                            {file.isImage && (
+                                                                <img
+                                                                    src={file.url}
+                                                                    alt={`QC Photo ${idx + 1}`}
+                                                                    className="w-full max-h-72 object-contain rounded-xl border border-slate-200 bg-slate-50"
+                                                                />
+                                                            )}
+                                                            <a
+                                                                href={file.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="text-sm font-bold text-primary hover:underline font-inter inline-flex items-center gap-1.5 w-fit bg-primary/5 px-3 py-1.5 rounded-lg"
+                                                            >
+                                                                <Eye className="w-4 h-4" />
+                                                                {file.isImage ? `Open Photo ${mediaFiles.length > 1 ? idx + 1 : ""} Full Size` : `View Attached Report ${mediaFiles.length > 1 ? idx + 1 : ""}`}
+                                                            </a>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
                             </div>

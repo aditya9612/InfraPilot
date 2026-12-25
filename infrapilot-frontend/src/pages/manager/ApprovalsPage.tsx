@@ -17,6 +17,7 @@ import { drawingService } from "../../services/drawingService";
 import { equipmentService } from "../../services/equipmentService";
 import { userService } from "../../services/userService";
 import { CustomSelect } from "../../components/common/CustomDropdown";
+import { broadcastSync, useRealtimeSync } from "../../utils/realtimeSync";
 
 const ApprovalsPage = () => {
     const location = useLocation();
@@ -175,12 +176,13 @@ const ApprovalsPage = () => {
         fetchEntityItems();
     }, [createForm.entity_type, isCreateModalOpen, selectedProjectId]);
 
-    const fetchApprovals = useCallback(async () => {
-        setIsLoading(true);
+    const fetchApprovals = useCallback(async (silent: any = false) => {
+        const isSilent = silent === true;
+        if (!isSilent) setIsLoading(true);
         try {
             const data = await approvalService.getApprovals();
             const filteredByProject = selectedProjectId
-                ? data.filter(a => a.project_id === selectedProjectId || !a.project_id)
+                ? data.filter(a => Number(a.project_id) === Number(selectedProjectId) || !a.project_id)
                 : data;
             setApprovals(filteredByProject);
 
@@ -189,15 +191,17 @@ const ApprovalsPage = () => {
             // Permanent fix: backend should include names directly in approvals response.
 
         } catch (error) {
-            toast.error("Cloud synchronization failed. Using local vault.");
+            if (!isSilent) toast.error("Cloud synchronization failed. Using local vault.");
         } finally {
-            setIsLoading(false);
+            if (!isSilent) setIsLoading(false);
         }
     }, [selectedProjectId]);
 
     useEffect(() => {
         fetchApprovals();
     }, [fetchApprovals]);
+
+    useRealtimeSync("approvals", () => fetchApprovals(true), { intervalMs: 8000 });
 
     useEffect(() => {
         const numericId = (value: any) => {
@@ -242,7 +246,7 @@ const ApprovalsPage = () => {
         const term = searchTerm.toLowerCase();
 
         const result = approvals.filter(a => {
-            const matchesStatus = activeTab === "All" || a.status === activeTab;
+            const matchesStatus = activeTab === "All" || (a.status || "").toLowerCase() === activeTab.toLowerCase();
             const matchesEntity = entityFilter === "all"
                 || (a.entity_type || "").toLowerCase() === entityFilter.toLowerCase();
             const matchesSearch =
@@ -269,21 +273,27 @@ const ApprovalsPage = () => {
 
     const handleApprove = async (id: number, remarks: string = "Approved by Project Manager") => {
         try {
-            await approvalService.approve(id, remarks);
+            const updated = await approvalService.approve(id, remarks);
             toast.success("Request authorized successfully.");
-            fetchApprovals();
-        } catch (err) {
-            toast.error("Authorization sync failed.");
+            setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...(updated || {}), status: updated?.status || "Approved" } : a));
+            await fetchApprovals(true);
+            broadcastSync("approvals");
+        } catch (err: any) {
+            const detail = err?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Authorization sync failed.");
         }
     };
 
     const handleReject = async (id: number, remarks: string = "Rejected by Project Manager") => {
         try {
-            await approvalService.reject(id, remarks);
+            const updated = await approvalService.reject(id, remarks);
             toast.error("Request rejected.");
-            fetchApprovals();
-        } catch (err) {
-            toast.error("Rejection sync failed.");
+            setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...(updated || {}), status: updated?.status || "Rejected" } : a));
+            await fetchApprovals(true);
+            broadcastSync("approvals");
+        } catch (err: any) {
+            const detail = err?.response?.data?.detail;
+            toast.error(typeof detail === "string" ? detail : "Rejection sync failed.");
         }
     };
 
@@ -300,7 +310,8 @@ const ApprovalsPage = () => {
             toast.success("Approval request created successfully!");
             setIsCreateModalOpen(false);
             setCreateForm({ entity_type: "boq", entity_id: "", remarks: "" });
-            fetchApprovals();
+            await fetchApprovals(true);
+            broadcastSync("approvals");
         } catch (error: any) {
             toast.error(error.response?.data?.detail || error.response?.data?.message || "Failed to create approval request");
         } finally {
@@ -362,8 +373,8 @@ const ApprovalsPage = () => {
                 {/* Approval Stats */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
                     <StatCard title="Total Approvals" value={approvals.length.toString()} sub="All requests" accent="text-blue-500" />
-                    <StatCard title="Approved" value={approvals.filter(a => a.status === "Approved").length.toString()} sub="Total historical" accent="text-emerald-500" />
-                    <StatCard title="Rejected" value={approvals.filter(a => a.status === "Rejected").length.toString()} sub="Total denied" accent="text-rose-500" />
+                    <StatCard title="Approved" value={approvals.filter(a => (a.status || "").toLowerCase() === "approved").length.toString()} sub="Total historical" accent="text-emerald-500" />
+                    <StatCard title="Rejected" value={approvals.filter(a => (a.status || "").toLowerCase() === "rejected").length.toString()} sub="Total denied" accent="text-rose-500" />
                     <StatCard title="Oversight Score" value="98.4%" sub="Site efficiency" accent="text-primary" />
                 </div>
 
@@ -458,7 +469,7 @@ const ApprovalsPage = () => {
                                                 {item.remarks || item.detail || "No details provided"}
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-widest uppercase ${item.status === "Approved" ? "bg-emerald-100 text-emerald-600" : item.status === "Pending" ? "bg-amber-100 text-amber-600" : "bg-rose-100 text-rose-600"}`}>
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-widest uppercase ${(item.status || "").toLowerCase() === "approved" ? "bg-emerald-100 text-emerald-600" : (item.status || "").toLowerCase() === "pending" ? "bg-amber-100 text-amber-600" : "bg-rose-100 text-rose-600"}`}>
                                                     {item.status}
                                                 </span>
                                             </td>
@@ -477,7 +488,7 @@ const ApprovalsPage = () => {
                                                     >
                                                         <Eye className="w-5 h-5" />
                                                     </button>
-                                                    {item.status === "Pending" && (
+                                                    {(item.status || "").toLowerCase() === "pending" && (
                                                         <>
                                                             <button
                                                                 onClick={() => handleApprove(item.id)}

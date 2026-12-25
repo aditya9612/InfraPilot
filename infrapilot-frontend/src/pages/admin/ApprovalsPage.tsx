@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
@@ -17,6 +17,7 @@ import { drawingService } from "../../services/drawingService";
 import { documentService } from "../../services/documentService";
 import { equipmentService } from "../../services/equipmentService";
 import { CustomSelect } from "../../components/common/CustomDropdown";
+import { broadcastSync, useRealtimeSync } from "../../utils/realtimeSync";
 
 const ApprovalsPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -143,7 +144,8 @@ const ApprovalsPage = () => {
       toast.success("Approval request created successfully!");
       setIsCreateModalOpen(false);
       setCreateForm({ entity_type: "boq", entity_id: "", remarks: "" });
-      fetchApprovals();
+      await fetchApprovals(true);
+      broadcastSync("approvals");
     } catch (error: any) {
       toast.error(error.response?.data?.detail || error.response?.data?.message || "Failed to create approval request");
     } finally {
@@ -151,17 +153,20 @@ const ApprovalsPage = () => {
     }
   };
 
-  const fetchApprovals = async () => {
-    setIsLoading(true);
+  const fetchApprovals = useCallback(async (silent: any = false) => {
+    const isSilent = silent === true;
+    if (!isSilent) setIsLoading(true);
     try {
       const data = await approvalService.getApprovals();
       setApprovals(data);
     } catch (error) {
-      toast.error("Failed to fetch approvals");
+      if (!isSilent) toast.error("Failed to fetch approvals");
     } finally {
-      setIsLoading(false);
+      if (!isSilent) setIsLoading(false);
     }
-  };
+  }, []);
+
+  useRealtimeSync("approvals", () => fetchApprovals(true), { intervalMs: 8000 });
 
   useEffect(() => {
     // Fetch users once to build an id→name lookup map
@@ -178,7 +183,7 @@ const ApprovalsPage = () => {
 
   useEffect(() => {
     fetchApprovals();
-  }, []);
+  }, [fetchApprovals]);
 
   // Reset to page 0 on filter changes
   useEffect(() => {
@@ -216,21 +221,27 @@ const ApprovalsPage = () => {
 
   const handleApprove = async (id: number) => {
     try {
-      await approvalService.approve(id, "Approved via Admin Dashboard");
-      setApprovals(prev => prev.map(a => a.id === id ? { ...a, status: "Approved" } : a));
+      const updated = await approvalService.approve(id, "Approved via Admin Dashboard");
+      setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...(updated || {}), status: updated?.status || "Approved" } : a));
       toast.success("Request approved successfully!");
-    } catch (error) {
-      toast.error("Failed to approve request");
+      await fetchApprovals(true);
+      broadcastSync("approvals");
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to approve request");
     }
   };
 
   const handleReject = async (id: number) => {
     try {
-      await approvalService.reject(id, "Rejected via Admin Dashboard");
-      setApprovals(prev => prev.map(a => a.id === id ? { ...a, status: "Rejected" } : a));
+      const updated = await approvalService.reject(id, "Rejected via Admin Dashboard");
+      setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...(updated || {}), status: updated?.status || "Rejected" } : a));
       toast.error("Request rejected.");
-    } catch (error) {
-      toast.error("Failed to reject request");
+      await fetchApprovals(true);
+      broadcastSync("approvals");
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to reject request");
     }
   };
 

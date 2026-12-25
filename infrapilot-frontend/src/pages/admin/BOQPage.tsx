@@ -953,6 +953,7 @@ const BOQPage = () => {
                     onClose={() => { setIsViewModalOpen(false); setViewingItem(null); }}
                     boqItem={viewingItem}
                     projectName={viewingItem ? projectMap[viewingItem.project_id] : ""}
+                    boqGroups={boqGroups}
                 />
             )}
 

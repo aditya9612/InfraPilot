@@ -65,23 +65,13 @@ export const approvalService = {
     },
 
     async approve(id: number | string, remarks: string) {
-        try {
-            const response = await api.put(`/approvals/${id}/approve`, { remarks });
-            return response.data;
-        } catch (error) {
-            console.warn(`Approval Service: Virtual approval for ${id}`);
-            return { success: true, id, status: "Approved" };
-        }
+        const response = await api.put(`/approvals/${id}/approve`, { remarks });
+        return response.data;
     },
 
     async reject(id: number | string, remarks: string) {
-        try {
-            const response = await api.put(`/approvals/${id}/reject`, { remarks });
-            return response.data;
-        } catch (error) {
-            console.warn(`Approval Service: Virtual rejection for ${id}`);
-            return { success: true, id, status: "Rejected" };
-        }
+        const response = await api.put(`/approvals/${id}/reject`, { remarks });
+        return response.data;
     },
 
     async exportApprovals(): Promise<Blob> {

@@ -924,6 +924,7 @@ const ManagerBOQPage = () => {
                             <ItemListView
                                 projectId={selectedProjectId !== null ? String(selectedProjectId) : null}
                                 boqGroups={boqGroups}
+                                projectMap={projectMap}
                             />
                         )}
                         {activeTab === "cost-tracking" && <CostTrackingView projectId={selectedProjectId !== null ? String(selectedProjectId) : null} selectedVersion={selectedVersion} />}
@@ -967,6 +968,7 @@ const ManagerBOQPage = () => {
                     onClose={() => { setIsViewModalOpen(false); setViewingItem(null); }}
                     boqItem={viewingItem}
                     projectName={viewingItem ? projectMap[viewingItem.project_id] : ""}
+                    boqGroups={boqGroups}
                 />
             )}
 
@@ -1261,10 +1263,12 @@ export default ManagerBOQPage;
    ════════════════════════════════════════════════════════════ */
 const ItemListView = ({
     projectId,
-    boqGroups
+    boqGroups,
+    projectMap = {}
 }: {
     projectId: string | null;
     boqGroups: any[];
+    projectMap?: Record<number, string>;
 }) => {
     const [items, setItems] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -1273,6 +1277,8 @@ const ItemListView = ({
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
     // Modals
+    const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+    const [itemToView, setItemToView] = useState<any | null>(null);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [itemToEdit, setItemToEdit] = useState<any | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -1388,7 +1394,21 @@ const ItemListView = ({
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-1.5 opacity-40 group-hover:opacity-100 transition-opacity">
-                                                {/* View button removed as per request */}
+                                                <button
+                                                    onClick={async () => {
+                                                        try {
+                                                            const details = await boqService.getBoqById(item.id);
+                                                            setItemToView({ ...item, ...details });
+                                                        } catch {
+                                                            setItemToView(item);
+                                                        }
+                                                        setIsViewModalOpen(true);
+                                                    }}
+                                                    className="p-1.5 text-slate-500 hover:text-slate-900 transition-colors"
+                                                    title="View Details"
+                                                >
+                                                    <Eye className="w-4 h-4" />
+                                                </button>
                                                 <button onClick={() => { setItemToEdit(item); setIsEditModalOpen(true); }} className="p-1.5 text-slate-500 hover:text-blue-600 transition-colors" title="Edit Item"><Pencil className="w-4 h-4" /></button>
                                                 <button onClick={() => { setItemToDelete(item.id); setIsDeleteModalOpen(true); }} className="p-1.5 text-slate-500 hover:text-red-500 transition-colors" title="Delete Item"><Trash2 className="w-4 h-4" /></button>
                                             </div>
@@ -1412,6 +1432,22 @@ const ItemListView = ({
                     </div>
                 )}
             </div>
+
+            {itemToView && (
+                <BOQDetailsModal
+                    isOpen={isViewModalOpen}
+                    onClose={() => { setIsViewModalOpen(false); setItemToView(null); }}
+                    boqItem={itemToView}
+                    projectName={projectMap[Number(itemToView.project_id ?? projectId)] || ""}
+                    boqGroupName={
+                        boqGroups?.find((g: any) => Number(g.true_group_id || g.boq_group_id || g.id) === Number(selectedGroupId))?.boq_group_name ||
+                        boqGroups?.find((g: any) => Number(g.true_group_id || g.boq_group_id || g.id) === Number(selectedGroupId))?.group_name ||
+                        boqGroups?.find((g: any) => Number(g.true_group_id || g.boq_group_id || g.id) === Number(selectedGroupId))?.item_name ||
+                        ""
+                    }
+                    boqGroups={boqGroups}
+                />
+            )}
 
             <EditBoqItemModal
                 isOpen={isEditModalOpen}

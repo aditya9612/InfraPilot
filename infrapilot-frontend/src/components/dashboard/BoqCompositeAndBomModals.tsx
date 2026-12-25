@@ -61,8 +61,8 @@ const createEmptyCompositeItem = (index = 1): CompositeItemDraft => ({
   item_name: "",
   description: "",
   category: BOQ_CATEGORIES?.[0] || "Civil",
-  quantity: 1,
-  unit: "cum",
+  quantity: "",
+  unit: "",
   unit_cost: "",
   rate_per_unit: "",
   activity_type_id: 0,
@@ -513,7 +513,7 @@ export const CompositeCreateBOQModal: React.FC<{
                       min={0.01}
                       step="any"
                       required
-                      placeholder="e.g. 1"
+                      placeholder="Enter quantity"
                       value={item.quantity}
                       onChange={(e) =>
                         updateItemField(itemIdx, "quantity", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))
@@ -528,7 +528,7 @@ export const CompositeCreateBOQModal: React.FC<{
                     <input
                       type="text"
                       required
-                      placeholder="e.g. cum"
+                      placeholder="Enter unit"
                       value={item.unit}
                       onChange={(e) => updateItemField(itemIdx, "unit", e.target.value)}
                       className={fieldInputClass}

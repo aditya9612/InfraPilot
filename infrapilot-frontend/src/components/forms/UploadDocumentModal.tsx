@@ -21,6 +21,7 @@ const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
     const [projects, setProjects] = useState<any[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const fileInputRef = React.useRef<HTMLInputElement>(null);
 
     const [formData, setFormData] = useState({
         project_id: "",
@@ -34,6 +35,8 @@ const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
 
     useEffect(() => {
         if (isOpen) {
+            setSelectedFile(null);
+            if (fileInputRef.current) fileInputRef.current.value = "";
             setFormData({
                 project_id: "",
                 title: "",
@@ -75,11 +78,12 @@ const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
             setSelectedFile(file);
-            if (!formData.title) {
-                const fileName = e.target.files[0].name.split('.').slice(0, -1).join('.');
-                setFormData(prev => ({ ...prev, title: fileName }));
-            }
         }
+    };
+
+    const handleClearFile = () => {
+        setSelectedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -267,57 +271,51 @@ const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                         </div>
 
                         {formData.document_type === "Drawing" && (
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
-                                        Date
-                                    </label>
-                                    <input
-                                        type="date"
-                                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all font-bold text-slate-800"
-                                        value={formData.date}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, date: e.target.value }))}
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
-                                        Parent ID
-                                    </label>
-                                    <input
-                                        type="text"
-                                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all font-bold text-slate-800"
-                                        value={formData.parent_id || ""}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, parent_id: e.target.value }))}
-                                    />
-                                </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
+                                    Date
+                                </label>
+                                <input
+                                    type="date"
+                                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all font-bold text-slate-800"
+                                    value={formData.date}
+                                    onChange={(e) => setFormData(prev => ({ ...prev, date: e.target.value }))}
+                                />
                             </div>
                         )}
 
-                        <div className="grid grid-cols-2 gap-4">
-                            {formData.document_type !== "Drawing" && (
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
-                                        Parent ID
-                                    </label>
-                                    <input
-                                        type="text"
-                                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all font-bold text-slate-800"
-                                        value={formData.parent_id || ""}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, parent_id: e.target.value }))}
-                                    />
-                                </div>
-                            )}
-
-                            <div className={`space-y-1.5 ${formData.document_type === "Drawing" ? "col-span-2" : ""}`}>
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
                                 <label className="text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
                                     File <span className="text-rose-500">*</span>
                                 </label>
+                                {selectedFile && (
+                                    <button
+                                        type="button"
+                                        onClick={handleClearFile}
+                                        className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1"
+                                    >
+                                        <X className="w-3.5 h-3.5" /> Remove
+                                    </button>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2">
                                 <input
+                                    ref={fileInputRef}
                                     id="file-upload-input"
                                     type="file"
                                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all font-bold text-slate-700 cursor-pointer"
                                     onChange={handleFileChange}
                                 />
+                                {selectedFile && (
+                                    <button
+                                        type="button"
+                                        onClick={handleClearFile}
+                                        className="px-3 py-2 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-xs font-bold hover:bg-rose-100 transition-colors shrink-0"
+                                    >
+                                        Clear
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -352,7 +350,7 @@ const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                         </button>
                         <button
                             type="submit"
-                            disabled={isSubmitting || !selectedFile || !formData.project_id || (formData.document_type === "Drawing" && !formData.title.trim())}
+                            disabled={isSubmitting || !selectedFile || !formData.project_id || !formData.title.trim()}
                             className="flex-1 px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                         >
                             {isSubmitting ? (

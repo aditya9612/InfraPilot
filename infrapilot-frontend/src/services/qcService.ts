@@ -154,3 +154,72 @@ export const qcService = {
         return response.data;
     }
 };
+
+export interface QcMediaFile {
+    url: string;
+    name: string;
+    isPdf: boolean;
+    isImage: boolean;
+}
+
+export function extractQcMediaFiles(qc: Partial<QcItem> | null | undefined, apiUrl: string = import.meta.env.VITE_API_URL || ""): QcMediaFile[] {
+    if (!qc) return [];
+    const anyQc = qc as any;
+    const rawCandidates: unknown[] = [
+        anyQc.report_file_urls,
+        anyQc.report_files,
+        anyQc.report_file_url,
+        anyQc.report_file,
+        anyQc.file_url,
+        anyQc["report file"],
+    ];
+
+    const collected: string[] = [];
+    const pushRaw = (val: unknown) => {
+        if (!val) return;
+        if (Array.isArray(val)) {
+            val.forEach(pushRaw);
+            return;
+        }
+        if (typeof val === "string") {
+            const trimmed = val.trim();
+            if (!trimmed) return;
+            if (trimmed.startsWith("[")) {
+                try {
+                    const parsed = JSON.parse(trimmed);
+                    if (Array.isArray(parsed)) {
+                        parsed.forEach(pushRaw);
+                        return;
+                    }
+                } catch {
+                    // fall through to comma split
+                }
+            }
+            trimmed
+                .split(",")
+                .map((s) => s.trim().replace(/^['"\[\]]+|['"\[\]]+$/g, ""))
+                .filter(Boolean)
+                .forEach((s) => collected.push(s));
+        }
+    };
+
+    rawCandidates.forEach(pushRaw);
+    const uniqueRaw = Array.from(new Set(collected));
+
+    const cleanBase = String(apiUrl || "")
+        .replace(/\/api\/v1\/?$/, "")
+        .replace(/\/+$/, "");
+
+    return uniqueRaw.map((raw, idx) => {
+        const normalized = raw.replace(/\\/g, "/");
+        let finalUrl = normalized;
+        if (!/^(https?:|blob:|data:)/i.test(normalized)) {
+            const path = normalized.startsWith("/") ? normalized : `/${normalized}`;
+            finalUrl = `${cleanBase}${path}`;
+        }
+        const isPdf = /\.pdf(\?.*)?$/i.test(finalUrl);
+        const isImage = /\.(jpeg|jpg|gif|png|webp|bmp|svg)(\?.*)?$/i.test(finalUrl);
+        const name = normalized.split("/").pop()?.split("?")[0] || `Photo ${idx + 1}`;
+        return { url: finalUrl, name, isPdf, isImage };
+    });
+}
