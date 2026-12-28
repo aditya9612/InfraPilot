@@ -785,15 +785,15 @@ const handleDownload = async (doc: Document) => {
             <table className="w-full text-left min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
-                  <th className="px-6 py-4 w-14">Type</th>
-                  <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Name" : "Document Name"}</th>
-                  <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Type" : "Category"}</th>
-                  <th className="hidden md:table-cell px-6 py-4">Project Link</th>
-                  <th className="px-6 py-4">Uploaded By</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Version</th>
-                  <th className="px-6 py-4">Date</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
+                  <th className="px-6 py-4 font-bold text-slate-800 w-14">Type</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">{mainTab === "Drawings" ? "Drawing Name" : "Document Name"}</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">{mainTab === "Drawings" ? "Drawing Type" : "Category"}</th>
+                  <th className="hidden md:table-cell px-6 py-4 font-bold text-slate-800">Project Link</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Uploaded By</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Status</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Version</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Date</th>
+                  <th className="px-6 py-4 font-bold text-slate-800 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
