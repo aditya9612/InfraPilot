@@ -939,7 +939,7 @@ const ChecklistsPage = () => {
                             <table className="w-full text-left font-inter min-w-[1000px]">
                                 <thead>
                                     <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
-                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Protocol Identity</th>
+                                        <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Descriptive Title</th>
                                         <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Project Name</th>
                                         <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Status</th>
                                         <th className="px-6 py-4 font-extrabold text-slate-900 font-inter">Compliance Profile</th>
