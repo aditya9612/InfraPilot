@@ -8,8 +8,20 @@ export interface SitePhoto {
     time: string;
     activity_tag: string;
     location_tag: string;
+    category?: string;
+    domain?: string;
     description: string;
     uploaded_by: string;
+    uploaded_by_id?: number | string | null;
+    uploaded_by_user_id?: number | string | null;
+    user_id?: number | string | null;
+    created_by_id?: number | string | null;
+    uploaded_by_name?: string | null;
+    user_name?: string | null;
+    created_by_name?: string | null;
+    uploaded_by_role?: string | null;
+    user_role?: string | null;
+    role?: string | null;
 }
 
 export interface UploadPhotoRequest {

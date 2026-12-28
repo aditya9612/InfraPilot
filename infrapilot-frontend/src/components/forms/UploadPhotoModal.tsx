@@ -362,12 +362,32 @@ const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({ isOpen, onClose, on
                             <CustomSelect
                                 label={<span>DSR <span className="normal-case text-slate-300">(optional)</span></span> as any}
                                 placement="bottom"
+                                maxHeight="max-h-48"
                                 value={formData.dsr_id?.toString() || ""}
                                 onChange={(val) => setFormData(prev => ({ ...prev, dsr_id: val }))}
-                                options={dsrs.map((d: any) => ({
-                                    id: d.id.toString(),
-                                    label: `DSR #${d.id}`
-                                }))}
+                                options={[
+                                    { id: "", label: "Select DSR..." },
+                                    ...dsrs.map((d: any) => {
+                                        let dateText = "";
+                                        if (d.report_date) {
+                                            const parsed = new Date(d.report_date);
+                                            dateText = !isNaN(parsed.getTime())
+                                                ? parsed.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+                                                : String(d.report_date);
+                                        }
+                                        const summaryRaw = String(d.site_location || d.today_work_summary || d.work_done || "").trim();
+                                        const summary = summaryRaw.length > 32 ? `${summaryRaw.slice(0, 32)}...` : summaryRaw;
+                                        const statusTag = d.status ? ` (${d.status})` : "";
+                                        const labelParts = [dateText || d.business_id, summary].filter(Boolean);
+                                        const descriptiveLabel = labelParts.length > 0
+                                            ? `${labelParts.join(" — ")}${statusTag}`
+                                            : `Daily Site Report${statusTag}`;
+                                        return {
+                                            id: d.id.toString(),
+                                            label: descriptiveLabel
+                                        };
+                                    })
+                                ]}
                                 placeholder="Select DSR..."
                                 searchable={false}
                             />

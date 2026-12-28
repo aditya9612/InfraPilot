@@ -63,8 +63,15 @@ export const rbacService = {
         return response.data;
     },
 
-    updateRolePermissions: async (role: string, permissions: any[]) => {
-        const response = await api.put(`/rbac/roles/${role}/permissions`, { permissions });
+    updateRolePermissions: async (role: string, permissions: string[]) => {
+        const cleanPermissions = Array.from(
+            new Set(
+                permissions
+                    .map((p) => (typeof p === 'string' ? p.trim() : ''))
+                    .filter(Boolean)
+            )
+        );
+        const response = await api.put(`/rbac/roles/${role}/permissions`, { permissions: cleanPermissions });
         return response.data;
     },
 

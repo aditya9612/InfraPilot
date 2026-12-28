@@ -23,6 +23,7 @@ import Pagination from "../../components/common/Pagination";
 
 import { sitePhotoService } from "../../services/sitePhotoService";
 import { projectService } from "../../services/projectService";
+import { userService } from "../../services/userService";
 import type { SitePhoto } from "../../types/sitePhoto";
 import { useProject } from "../../context/ProjectContext";
 
@@ -56,6 +57,8 @@ const SitePhotosPage = () => {
     const { selectedProjectId } = useProject();
     const projectId = selectedProjectId || 0;
     const [projects, setProjects] = useState<any[]>([]);
+    const [usersById, setUsersById] = useState<Record<string, { name: string; role?: string }>>({});
+    const [usersByName, setUsersByName] = useState<Record<string, { name: string; role?: string }>>({});
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(12); // Grid friendly number
 
@@ -76,13 +79,44 @@ const SitePhotosPage = () => {
         if (!projectId) return;
         setIsLoading(true);
         try {
-            const [response, projRes] = await Promise.all([
+            const [response, projRes, usersRes, membersRes] = await Promise.all([
                 sitePhotoService.getPhotos({ project_id: projectId }),
-                projectService.getProjects(100, 0).catch(() => [])
+                projectService.getProjects(100, 0).catch(() => []),
+                userService.getAllUsers(100, 0).catch(() => []),
+                projectService.getProjectMembers(projectId).catch(() => [])
             ]);
             setPhotos(response.items || []);
             const projList = Array.isArray(projRes) ? projRes : (projRes?.items || projRes?.data || []);
             setProjects(projList);
+
+            const idMap: Record<string, { name: string; role?: string }> = {};
+            const nameMap: Record<string, { name: string; role?: string }> = {};
+            const registerUser = (u: any) => {
+                if (!u || typeof u !== "object") return;
+                const uid = u.user_id ?? u.id;
+                const fullName = String(
+                    u.full_name ||
+                    u.name ||
+                    (u.first_name ? `${u.first_name} ${u.last_name || ""}`.trim() : "") ||
+                    u.username ||
+                    ""
+                ).trim();
+                const rawRole = String(u.role || u.role_name || u.user_role || "").trim();
+                if (!fullName && uid == null) return;
+                const entry = {
+                    name: fullName || `User #${uid}`,
+                    role: rawRole || undefined
+                };
+                if (uid != null) idMap[String(uid)] = entry;
+                if (fullName) nameMap[fullName.toLowerCase()] = entry;
+            };
+
+            const usersList = Array.isArray(usersRes) ? usersRes : ((usersRes as any)?.items || (usersRes as any)?.data || (usersRes as any)?.users || []);
+            const membersList = Array.isArray(membersRes) ? membersRes : ((membersRes as any)?.items || (membersRes as any)?.data || []);
+            usersList.forEach(registerUser);
+            membersList.forEach(registerUser);
+            setUsersById(idMap);
+            setUsersByName(nameMap);
         } catch (error) {
             console.error("Failed to fetch photos:", error);
             toast.error("Failed to sync evidence logs");
@@ -215,6 +249,85 @@ const SitePhotosPage = () => {
 
     const labelClasses = "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1 font-inter";
 
+    const cleanFieldText = (val: unknown): string => {
+        if (val === null || val === undefined) return "";
+        const str = String(val).trim();
+        if (!str || str.toLowerCase() === "null" || str.toLowerCase() === "undefined") return "";
+        return str;
+    };
+
+    const formatRoleDisplay = (rawRole?: string): string => {
+        const clean = cleanFieldText(rawRole);
+        if (!clean) return "";
+        return clean
+            .replace(/([a-z])([A-Z])/g, "$1 $2")
+            .replace(/[_-]+/g, " ")
+            .trim();
+    };
+
+    const getCategoryAndDomain = (photo: any) => {
+        const category = cleanFieldText(photo.activity_tag || photo.category || photo.tag || photo.work_type);
+        const domain = cleanFieldText(photo.location_tag || photo.domain || photo.location || photo.zone || photo.site_location);
+        return { category, domain };
+    };
+
+    const getUploaderInfo = (photo: any): { name: string; role: string; initials: string } => {
+        const userObj = (typeof photo.uploaded_by === "object" && photo.uploaded_by !== null)
+            ? photo.uploaded_by
+            : (photo.uploaded_by_user || photo.user || photo.created_by_user || null);
+
+        const rawUploadedBy = typeof photo.uploaded_by === "string" || typeof photo.uploaded_by === "number"
+            ? cleanFieldText(photo.uploaded_by)
+            : "";
+        const numericIdFromUploadedBy = rawUploadedBy && !isNaN(Number(rawUploadedBy)) ? rawUploadedBy : "";
+        const directNameFromUploadedBy = rawUploadedBy && isNaN(Number(rawUploadedBy)) ? rawUploadedBy : "";
+
+        const userId = cleanFieldText(
+            photo.uploaded_by_id ??
+            photo.uploaded_by_user_id ??
+            photo.user_id ??
+            photo.created_by_id ??
+            numericIdFromUploadedBy
+        );
+
+        const rawName = cleanFieldText(
+            photo.uploaded_by_name ||
+            photo.user_name ||
+            photo.created_by_name ||
+            photo.uploader_name ||
+            userObj?.full_name ||
+            userObj?.name ||
+            userObj?.username ||
+            directNameFromUploadedBy
+        );
+
+        const matchedById = userId ? usersById[userId] : undefined;
+        const matchedByName = rawName ? usersByName[rawName.toLowerCase()] : undefined;
+
+        const name = rawName || matchedById?.name || (userId ? `User #${userId}` : "N/A");
+        const rawRole = cleanFieldText(
+            photo.uploaded_by_role ||
+            photo.user_role ||
+            photo.role ||
+            userObj?.role ||
+            userObj?.role_name ||
+            matchedById?.role ||
+            matchedByName?.role
+        );
+        const role = formatRoleDisplay(rawRole);
+
+        const initials = name === "N/A"
+            ? "?"
+            : name
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0].toUpperCase())
+                .join("");
+
+        return { name, role, initials };
+    };
+
     return (
         <>
             <Navbar title="Site Evidence" breadcrumb={["Engineer", "Site Photos", "Gallery"]} />
@@ -223,7 +336,7 @@ const SitePhotosPage = () => {
                 {/* ── Header ──────────────────────────────────────────────── */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
                             Evidence Documentation Ledger
                         </h1>
                         <p className="text-slate-500 text-sm">
@@ -367,7 +480,11 @@ const SitePhotosPage = () => {
                         ) : filteredPhotos.length > 0 ? (
                             viewMode === "grid" ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 font-inter">
-                                    {paginatedPhotos.map(photo => (
+                                    {paginatedPhotos.map(photo => {
+                                        const { category } = getCategoryAndDomain(photo);
+                                        const descText = cleanFieldText(photo.description) || "N/A";
+                                        const uploader = getUploaderInfo(photo);
+                                        return (
                                         <div
                                             key={photo.id}
                                             className="group bg-white rounded-2xl border border-slate-100 overflow-hidden hover:shadow-2xl hover:shadow-primary/10 hover:-translate-y-2 transition-all duration-500 flex flex-col font-inter"
@@ -375,13 +492,13 @@ const SitePhotosPage = () => {
                                             <div className="aspect-[4/3] relative overflow-hidden bg-slate-100 font-inter">
                                                 <img
                                                     src={sitePhotoService.resolveUrl(photo.url || null) || ""}
-                                                    alt={photo.activity_tag}
+                                                    alt={category || "Site Photo"}
                                                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000 font-inter"
                                                 />
                                                 {/* Design System Overlays */}
                                                 <div className="absolute top-4 left-4 z-10 font-inter">
                                                     <span className="px-3 py-1 bg-white/90 backdrop-blur-md text-[10px] font-bold text-slate-800 rounded-lg uppercase tracking-widest shadow-sm border border-white/20 font-inter">
-                                                        {photo.activity_tag}
+                                                        {category || "N/A"}
                                                     </span>
                                                 </div>
 
@@ -403,15 +520,17 @@ const SitePhotosPage = () => {
                                                 </div>
 
                                                 <p className="text-[13px] font-bold text-slate-600 leading-relaxed line-clamp-3 mb-6 flex-1 font-inter uppercase tracking-tight">
-                                                    {photo.description}
+                                                    {descText}
                                                 </p>
 
                                                 <div className="flex items-center gap-3 pt-5 border-t border-slate-50 mt-auto font-inter">
                                                     <div className="w-10 h-10 rounded-2xl bg-primary text-white flex items-center justify-center text-[11px] font-bold border-2 border-white shadow-lg shrink-0 font-inter">
-                                                        {(photo.uploaded_by || "Infra Pilot").split(" ").map(n => n[0]).join("")}
+                                                        {uploader.initials}
                                                     </div>
                                                     <div className="overflow-hidden font-inter">
-                                                        <p className="text-xs font-bold text-slate-800 truncate uppercase tracking-widest font-inter">{photo.uploaded_by}</p>
+                                                        <p className="text-xs font-bold text-slate-800 truncate uppercase tracking-widest font-inter">
+                                                            {uploader.role ? `${uploader.name} (${uploader.role})` : uploader.name}
+                                                        </p>
                                                         <div className="flex items-center gap-1.5 text-slate-400 font-inter">
                                                             <Calendar className="w-3 h-3 shrink-0" />
                                                             <p className="text-[10px] font-bold uppercase tracking-widest truncate font-inter">{photo.time} • {photo.date}</p>
@@ -420,14 +539,15 @@ const SitePhotosPage = () => {
                                                 </div>
                                             </div>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             ) : (
                                 <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden font-inter">
                                     <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200">
                                         <table className="w-full text-left font-inter min-w-[1000px]">
                                             <thead>
-                                                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50 font-inter">
+                                                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
                                                     <th className="px-6 py-4 font-inter">Evidence</th>
                                                     <th className="px-6 py-4 font-inter">Project</th>
                                                     <th className="px-6 py-4 font-inter">Description</th>
@@ -437,7 +557,11 @@ const SitePhotosPage = () => {
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-50 font-inter">
-                                                {paginatedPhotos.map(photo => (
+                                                {paginatedPhotos.map(photo => {
+                                                    const { category, domain } = getCategoryAndDomain(photo);
+                                                    const descText = cleanFieldText(photo.description) || "N/A";
+                                                    const uploader = getUploaderInfo(photo);
+                                                    return (
                                                     <tr key={photo.id} className="hover:bg-slate-50/50 transition-colors group font-inter">
                                                         <td className="px-6 py-4 font-inter">
                                                             <div className="w-16 h-12 rounded-xl bg-slate-100 overflow-hidden border border-slate-200 shadow-sm group-hover:scale-105 transition-transform font-inter">
@@ -457,23 +581,43 @@ const SitePhotosPage = () => {
                                                         </td>
                                                         <td className="px-6 py-4 font-inter">
                                                             <div className="flex flex-col font-inter">
-                                                                <span className="text-sm font-bold text-slate-800 line-clamp-1 font-inter uppercase tracking-tight">{photo.description}</span>
+                                                                <span className={`text-sm font-bold line-clamp-1 font-inter uppercase tracking-tight ${descText === "N/A" ? "text-slate-400" : "text-slate-800"}`}>
+                                                                    {descText}
+                                                                </span>
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-4 font-inter">
                                                             <div className="flex flex-col font-inter">
-                                                                <span className="text-xs font-bold text-blue-600 uppercase tracking-widest font-inter">{photo.activity_tag}</span>
-                                                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest font-inter">{photo.location_tag}</span>
+                                                                <span className={`text-xs font-bold uppercase tracking-widest font-inter ${category ? "text-blue-600" : "text-slate-400"}`}>
+                                                                    {category || "N/A"}
+                                                                </span>
+                                                                {domain ? (
+                                                                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest font-inter">
+                                                                        {domain}
+                                                                    </span>
+                                                                ) : category ? (
+                                                                    <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest font-inter">
+                                                                        Domain: N/A
+                                                                    </span>
+                                                                ) : null}
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-4 font-inter">
-                                                            <div className="flex items-center gap-2 font-inter">
-                                                                <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold font-inter">
-                                                                    {(photo.uploaded_by || "IP").split(" ").map(n => n[0]).join("")}
+                                                            <div className="flex items-center gap-2.5 font-inter">
+                                                                <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold shrink-0 font-inter">
+                                                                    {uploader.initials}
                                                                 </div>
-                                                                <div className="flex flex-col font-inter">
-                                                                    <p className="text-[10px] font-bold text-slate-800 font-inter uppercase tracking-widest">{photo.uploaded_by}</p>
-                                                                    <p className="text-[10px] text-slate-400 font-bold font-inter">{photo.date}</p>
+                                                                <div className="flex flex-col font-inter min-w-0">
+                                                                    <p className="text-xs font-bold text-slate-800 font-inter truncate">
+                                                                        {uploader.name}
+                                                                    </p>
+                                                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-semibold font-inter">
+                                                                        {uploader.role && (
+                                                                            <span className="text-primary font-bold">{uploader.role}</span>
+                                                                        )}
+                                                                        {uploader.role && cleanFieldText(photo.date) && <span>•</span>}
+                                                                        <span>{cleanFieldText(photo.date) || "N/A"}</span>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         </td>
@@ -489,7 +633,8 @@ const SitePhotosPage = () => {
                                                             </div>
                                                         </td>
                                                     </tr>
-                                                ))}
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>
@@ -551,17 +696,24 @@ const SitePhotosPage = () => {
                             <div className="font-inter">
                                 <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-3')}>Observation Intelligence</p>
                                 <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 text-[13px] font-bold text-slate-600 leading-relaxed font-inter uppercase tracking-tight shadow-inner">
-                                    "{selectedPhoto?.description}"
+                                    {cleanFieldText(selectedPhoto?.description) || "N/A"}
                                 </div>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 font-inter">
                                 <div className="font-inter">
                                     <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Milestone Domain</p>
-                                    <p className="text-sm font-bold text-blue-600 uppercase tracking-widest font-inter">{selectedPhoto?.activity_tag}</p>
+                                    <p className="text-sm font-bold text-blue-600 uppercase tracking-widest font-inter">
+                                        {getCategoryAndDomain(selectedPhoto).category || "N/A"}
+                                    </p>
                                 </div>
                                 <div className="font-inter">
                                     <p className={labelClasses.replace('mb-1.5 ml-1', 'mb-1.5')}>Responsible Engineer</p>
-                                    <p className="text-sm font-bold text-slate-800 uppercase tracking-widest font-inter">{selectedPhoto?.uploaded_by}</p>
+                                    <p className="text-sm font-bold text-slate-800 uppercase tracking-widest font-inter">
+                                        {(() => {
+                                            const info = getUploaderInfo(selectedPhoto);
+                                            return info.role ? `${info.name} (${info.role})` : info.name;
+                                        })()}
+                                    </p>
                                 </div>
                             </div>
                         </div>

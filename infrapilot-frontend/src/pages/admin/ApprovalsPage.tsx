@@ -314,7 +314,7 @@ const ApprovalsPage = () => {
       <PageTransition className="p-6 bg-slate-50 min-h-screen">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Approval Requests</h1>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Approval Requests</h1>
             <p className="text-slate-500 text-sm">Review and authorize site requests across all categories with unified filtering.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -413,7 +413,7 @@ const ApprovalsPage = () => {
             )}
             <table className="w-full text-left">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
+                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
                   <th className="px-6 py-4">Entity Type</th>
                   <th className="px-6 py-4">Requested By</th>
                   <th className="px-6 py-4">Remarks / Details</th>

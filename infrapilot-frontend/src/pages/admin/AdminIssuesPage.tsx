@@ -51,6 +51,7 @@ const AdminIssuesPage = () => {
 
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
     const [projectMembers, setProjectMembers] = useState<any[]>([]);
+    const [resolutionError, setResolutionError] = useState("");
 
     const [formData, setFormData] = useState<CreateIssueRequest & UpdateIssueRequest>({
         project_id: selectedProjectId || 0,
@@ -140,6 +141,11 @@ const AdminIssuesPage = () => {
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
+        if (name === "resolution" && value.trim()) {
+            setResolutionError("");
+        } else if (name === "status" && value !== "Closed") {
+            setResolutionError("");
+        }
     };
 
     const handleCreate = async () => {
@@ -278,6 +284,13 @@ const AdminIssuesPage = () => {
             return;
         }
 
+        if (formData.status === "Closed" && !formData.resolution?.trim()) {
+            setResolutionError("Resolution is required to close the issue");
+            toast.error("Resolution is required to close the issue");
+            return;
+        }
+        setResolutionError("");
+
         setIsSubmitting(true);
         try {
             await issueService.updateIssue(selectedIssue.id, {
@@ -318,6 +331,7 @@ const AdminIssuesPage = () => {
 
     const openEditModal = (issue: IssueItem) => {
         setSelectedIssue(issue);
+        setResolutionError("");
         setFormData({
             project_id: issue.project_id,
             title: issue.title,
@@ -381,6 +395,13 @@ const AdminIssuesPage = () => {
         } catch (error) {
             console.error("Failed to fetch fresh issue details:", error);
         }
+    };
+
+    const getIssueProjectName = (projectId?: number | string | null, fallbackName?: string | null) => {
+        if (fallbackName && String(fallbackName).trim() !== "") return fallbackName;
+        if (!projectId) return "—";
+        const found = assignedProjects.find(p => Number(p.id) === Number(projectId));
+        return found ? (found.project_name || (found as any).name || `Project #${projectId}`) : `Project #${projectId}`;
     };
 
     const getPriorityColor = (priority: string) => {
@@ -501,6 +522,7 @@ const AdminIssuesPage = () => {
                                 <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-100">
                                     <th className="px-6 py-4">Title & Category</th>
                                     <th className="px-6 py-4">Description</th>
+                                    <th className="px-6 py-4">Project Name</th>
                                     <th className="px-6 py-4">Priority</th>
                                     <th className="px-6 py-4">Status</th>
                                     <th className="px-6 py-4">Date</th>
@@ -510,7 +532,7 @@ const AdminIssuesPage = () => {
                             <tbody className="divide-y divide-slate-50">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-20 text-center">
+                                        <td colSpan={7} className="px-6 py-20 text-center">
                                             <div className="inline-block w-6 h-6 border-2 border-t-transparent border-primary rounded-full animate-spin mb-2"></div>
                                             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Loading Issues...</p>
                                         </td>
@@ -526,6 +548,11 @@ const AdminIssuesPage = () => {
                                             </td>
                                             <td className="px-6 py-4">
                                                 <p className="text-xs text-slate-500 max-w-xs truncate">{item.description}</p>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold whitespace-nowrap">
+                                                    {getIssueProjectName(item.project_id, (item as any).project_name)}
+                                                </span>
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${getPriorityColor(item.priority)}`}>
@@ -558,7 +585,7 @@ const AdminIssuesPage = () => {
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-20 text-center">
+                                        <td colSpan={7} className="px-6 py-20 text-center">
                                             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-50 mb-4">
                                                 <AlertCircle className="w-8 h-8 text-slate-300" />
                                             </div>
@@ -673,12 +700,12 @@ const AdminIssuesPage = () => {
             {/* Edit Modal */}
             <Modal
                 isOpen={isEditModalOpen}
-                onClose={() => { setIsEditModalOpen(false); setSelectedIssue(null); }}
-                title="Modify Issue"
+                onClose={() => { setIsEditModalOpen(false); setSelectedIssue(null); setResolutionError(""); }}
+                title="Edit Issue"
                 maxWidth="max-w-2xl"
                 footer={
                     <>
-                        <button onClick={() => { setIsEditModalOpen(false); setSelectedIssue(null); }} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors disabled:opacity-50" disabled={isSubmitting}>Cancel</button>
+                        <button onClick={() => { setIsEditModalOpen(false); setSelectedIssue(null); setResolutionError(""); }} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors disabled:opacity-50" disabled={isSubmitting}>Cancel</button>
                         <button onClick={handleUpdate} disabled={isSubmitting} className="px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-70 flex items-center gap-2">
                             {isSubmitting && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
                             Save Changes
@@ -730,7 +757,7 @@ const AdminIssuesPage = () => {
                                         label: member.full_name || member.name || member.username || `User ${member.user_id || member.id}`
                                     }))
                                 ]}
-                                searchable={projectMembers.length > 6}
+                                searchable={false}
                                 placement="auto"
                                 maxHeight="max-h-44"
                                 portal
@@ -743,8 +770,20 @@ const AdminIssuesPage = () => {
                         </div>
                     </div>
                     <div>
-                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Resolution</label>
-                        <textarea name="resolution" value={formData.resolution || ""} onChange={handleInputChange} rows={2} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none" placeholder="Details of how the issue was resolved (if closed)..." />
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">
+                            Resolution {formData.status === "Closed" && <span className="text-rose-500">*</span>}
+                        </label>
+                        <textarea
+                            name="resolution"
+                            value={formData.resolution || ""}
+                            onChange={handleInputChange}
+                            rows={2}
+                            className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none ${resolutionError ? "border-rose-400 bg-rose-50/20" : "border-slate-200"}`}
+                            placeholder="Details of how the issue was resolved (if closed)..."
+                        />
+                        {resolutionError && (
+                            <p className="mt-1 text-xs font-semibold text-rose-500">{resolutionError}</p>
+                        )}
                     </div>
                 </div>
             </Modal>
@@ -753,7 +792,7 @@ const AdminIssuesPage = () => {
             <Modal
                 isOpen={isViewModalOpen}
                 onClose={() => { setIsViewModalOpen(false); setSelectedIssue(null); }}
-                title="Constraint Intelligence Insight"
+                title="Issue Details"
                 maxWidth="max-w-xl"
                 footer={null}
             >
@@ -855,7 +894,7 @@ const AdminIssuesPage = () => {
                         onClick={() => { setIsViewModalOpen(false); setSelectedIssue(null); }}
                         className="w-full mt-4 py-3.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all active:scale-[0.98] shadow-md shadow-blue-500/20"
                     >
-                        Dismiss
+                        Close
                     </button>
                 </div>
             </Modal>

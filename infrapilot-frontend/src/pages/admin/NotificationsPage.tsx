@@ -3,7 +3,7 @@ import Navbar from "../../components/common/Navbar";
 import PageTransition from "../../components/common/PageTransition";
 import StatCard from "../../components/common/StatCard";
 import Pagination from "../../components/common/Pagination";
-import { Eye, Bell, CheckCheck, Trash2 } from "lucide-react";
+import { Eye, Bell, Trash2 } from "lucide-react";
 import Modal from "../../components/common/Modal";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import CreateAlertModal from "../../components/forms/CreateAlertModal";
@@ -90,7 +90,7 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
       (activeStatFilter === "Read" && n.read) ||
       (activeStatFilter === "Approval" && n.type === "Approval");
 
-    const resolvedProj = resolveAlertProject(n).toLowerCase();
+    const resolvedProj = activeTab === "system" ? "" : resolveAlertProject(n).toLowerCase();
     const matchesSearch =
       !searchTerm.trim() ||
       (n.title || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -121,12 +121,6 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
   }, [notifications, isLoading]);
 
   const pagedNotifs = filteredNotifs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-
-  const handleMarkAllRead = async () => {
-    await notificationService.markAllAsRead("Admin", notifications);
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    emitNotificationUpdate(0);
-  };
 
   const handleViewDetails = async (notif: Notification) => {
     setViewingNotif(notif);
@@ -192,17 +186,10 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
       <PageTransition className="p-6 bg-slate-50 min-h-\[calc(100vh-64px)\] pb-8 font-inter">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Notification & Alert Center</h1>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Notification & Alert Center</h1>
             <p className="text-slate-500 text-sm">View all alerts, approvals, and system messages.</p>
           </div>
           <div className="flex gap-2">
-            <button
-              onClick={handleMarkAllRead}
-              className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2"
-            >
-              <CheckCheck className="w-4 h-4" />
-              Mark All Read
-            </button>
             {activeTab === "alerts" && (
               <button
                 onClick={() => setIsCreateModalOpen(true)}
@@ -229,7 +216,7 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                 setSelectedProjectId("All");
                 fetchNotifications(t.key);
               }}
-              className={`px-5 py-2 rounded-lg text-[11px] font-bold transition-all ${activeTab === t.key ? "bg-white text-primary shadow-sm" : "text-slate-500 hover:text-slate-700"
+              className={`px-5 py-2 rounded-lg text-xs transition-all ${activeTab === t.key ? "bg-white text-primary font-extrabold shadow-sm" : "text-slate-600 font-bold hover:text-slate-900"
                 }`}
             >
               {t.label}
@@ -359,11 +346,11 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
+                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
 
                   <th className="px-6 py-4 w-48">Type</th>
                   <th className="px-6 py-4">Title</th>
-                  <th className="px-6 py-4">Project</th>
+                  {activeTab === "alerts" && <th className="px-6 py-4">Project</th>}
                   <th className="px-6 py-4">Message</th>
                   <th className="px-6 py-4">Status</th>
                   <th className="px-6 py-4">Date & Time</th>
@@ -374,14 +361,14 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                 {isLoading ? (
                   Array(5).fill(0).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td colSpan={7} className="px-6 py-6">
+                      <td colSpan={activeTab === "alerts" ? 7 : 6} className="px-6 py-6">
                         <div className="h-4 bg-slate-100 rounded w-full" />
                       </td>
                     </tr>
                   ))
                 ) : filteredNotifs.length === 0 ? (
                   <tr>
-                    <td colSpan={7}>
+                    <td colSpan={activeTab === "alerts" ? 7 : 6}>
                       <div className="p-20 text-center">
                         <Bell className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                         <p className="text-slate-400 font-bold text-lg">No Notifications</p>
@@ -409,11 +396,13 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                       <td className="px-6 py-4">
                         <p className={`text-sm group-hover:text-primary transition-colors ${!notif.read ? "text-slate-800 font-bold" : "text-slate-600 font-semibold"}`}>{notif.title}</p>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap">
-                          {resolveAlertProject(notif)}
-                        </span>
-                      </td>
+                      {activeTab === "alerts" && (
+                        <td className="px-6 py-4">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap">
+                            {resolveAlertProject(notif)}
+                          </span>
+                        </td>
+                      )}
                       <td className="px-6 py-4">
                         <p className="text-xs text-slate-500 max-w-sm truncate">{(notif as any).message || notif.description}</p>
                       </td>
@@ -503,12 +492,12 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
             <div className="p-6 space-y-8">
               {/* Message Section */}
               <div>
-                <div className="flex items-center gap-2 mb-3 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div className="flex items-center gap-2 mb-3 text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  <svg className="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   Alert Message
                 </div>
                 <div className="p-5 bg-slate-50 border border-slate-100 rounded-3xl">
-                  <p className="text-sm text-slate-600 leading-relaxed font-semibold">
+                  <p className="text-sm text-slate-700 leading-relaxed font-medium">
                     {viewingNotif.details || viewingNotif.description || "No additional details provided."}
                   </p>
                 </div>
@@ -516,34 +505,36 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
 
               {/* Grid Section */}
               <div className="grid grid-cols-2 gap-x-8 gap-y-10">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
-                    Project
+                {activeTab !== "system" && viewingNotif.source !== "system" && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      <svg className="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                      Project
+                    </div>
+                    <p className="text-sm font-semibold text-slate-700 uppercase tracking-tight">
+                      {resolveAlertProject(viewingNotif)}
+                    </p>
                   </div>
-                  <p className="text-sm font-black text-slate-700 uppercase tracking-tight">
-                    {resolveAlertProject(viewingNotif)}
-                  </p>
-                </div>
+                )}
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                    <svg className="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     Timestamp
                   </div>
-                  <p className="text-xs font-bold text-slate-600">
+                  <p className="text-xs font-semibold text-slate-600">
                     {new Date(viewingNotif.timestamp).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: 'short', timeStyle: 'short' })}
                   </p>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                    <svg className="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     Acknowledgment
                   </div>
                   <div className="flex items-center gap-2">
                     <div className={`w-2 h-2 rounded-full ${viewingNotif.read ? "bg-emerald-500" : "bg-amber-500 animate-pulse"}`} />
-                    <p className="text-xs font-bold text-slate-600">
+                    <p className="text-xs font-semibold text-slate-600">
                       {viewingNotif.read ? "Marked as Read" : "Requires Attention"}
                     </p>
                   </div>
@@ -552,8 +543,8 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
 
               {/* Additional Data */}
               <div>
-                <div className="flex items-center gap-2 mb-3 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7C4 4.79 7.582 3 12 3s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" /></svg>
+                <div className="flex items-center gap-2 mb-3 text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  <svg className="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7C4 4.79 7.582 3 12 3s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" /></svg>
                   Additional Information
                 </div>
                 <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-center text-slate-400 italic text-xs font-bold uppercase tracking-widest">
@@ -565,7 +556,7 @@ const NotificationsPage = ({ filter }: NotificationsPageProps) => {
                 onClick={() => { setIsViewModalOpen(false); setViewingNotif(null); }}
                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl transition-all uppercase tracking-[0.2em] text-xs shadow-xl shadow-blue-600/20 active:scale-[0.98]"
               >
-                Dismiss
+                Close
               </button>
             </div>
           </div>

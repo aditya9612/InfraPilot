@@ -140,7 +140,7 @@ export const DPRDetailModal: React.FC<DPRDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-6 bg-white text-slate-700 border border-slate-200 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
+            className="h-10 px-6 bg-blue-600 text-white border border-blue-600 rounded-xl text-sm font-bold hover:bg-blue-700 shadow-md shadow-blue-600/20 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center"
           >
             Cancel
           </button>

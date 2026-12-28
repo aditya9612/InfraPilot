@@ -68,10 +68,21 @@ export const sitePhotoService = {
                 if (stored) savedUploads = JSON.parse(stored);
             } catch (e) { console.error("Failed to parse offline photos"); }
 
-            // Normalize photo_url to url for UI compatibility
+            // Normalize photo_url, category/domain, and uploader fields for UI compatibility
             const normalizedItems = items.map((p: any) => ({
                 ...p,
-                url: p.url || p.photo_url || ""
+                url: p.url || p.photo_url || "",
+                activity_tag: p.activity_tag || p.category || p.tag || p.work_type || "",
+                location_tag: p.location_tag || p.domain || p.location || p.zone || p.site_location || "",
+                uploaded_by:
+                    p.uploaded_by_name ||
+                    p.user_name ||
+                    p.created_by_name ||
+                    p.uploader_name ||
+                    (typeof p.uploaded_by === "object" && p.uploaded_by !== null
+                        ? (p.uploaded_by.full_name || p.uploaded_by.name || p.uploaded_by.username || "")
+                        : p.uploaded_by) ||
+                    ""
             }));
 
             console.log("GET /api/v1/site-photos - Processed Items:", normalizedItems.length);

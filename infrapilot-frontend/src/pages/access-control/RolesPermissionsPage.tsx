@@ -293,14 +293,88 @@ const RolesPermissionsPage = () => {
         }
     };
 
+    const serializeRolePermissions = (perms: Array<RBACPermission | string>, catalogModules: any[]): string[] => {
+        const catalogKeys = new Set<string>(
+            catalogModules
+                .map((m) => (typeof m === 'string' ? m.trim() : getPermId(m).trim()))
+                .filter((k) => k && k !== 'Unknown')
+        );
+        const rowIds = new Set<string>(
+            perms
+                .map((p) => getPermId(p).trim())
+                .filter((k) => k && k !== 'Unknown')
+        );
+        const granted = new Set<string>();
+
+        perms.forEach((p) => {
+            if (typeof p === 'string') {
+                const s = p.trim();
+                if (s && s !== 'Unknown') granted.add(s);
+                return;
+            }
+            const ident = getPermId(p).trim();
+            if (!ident || ident === 'Unknown') return;
+
+            const parts = ident.split('.');
+            const suffix = parts.length > 1 ? parts[parts.length - 1] : '';
+            const mappedSuffix = mapActionToken(suffix);
+
+            if (ident === '*' || ident === '*.*' || mappedSuffix === 'all') {
+                if (ACTIONS.some((a) => Boolean(p[a]))) {
+                    granted.add(ident);
+                }
+                return;
+            }
+
+            if (mappedSuffix) {
+                const prefix = parts.slice(0, -1).join('.');
+                if (p[mappedSuffix]) {
+                    granted.add(ident);
+                }
+                ACTIONS.forEach((action) => {
+                    if (action === mappedSuffix || !p[action]) return;
+                    const candidate = `${prefix}.${action}`;
+                    if (catalogKeys.has(candidate) && !rowIds.has(candidate)) {
+                        granted.add(candidate);
+                    }
+                });
+                return;
+            }
+
+            const anyChecked = ACTIONS.some((a) => Boolean(p[a]));
+            if (!anyChecked) return;
+
+            if (catalogKeys.has(ident)) {
+                granted.add(ident);
+            }
+            ACTIONS.forEach((action) => {
+                if (!p[action]) return;
+                const candidate = `${ident}.${action}`;
+                if (catalogKeys.size === 0 || catalogKeys.has(candidate)) {
+                    granted.add(candidate);
+                }
+            });
+        });
+
+        return Array.from(granted);
+    };
+
     const handleSave = async () => {
         if (!selectedRole) return;
+        const roleName = getRoleName(selectedRole);
+        const serializedPermissions = serializeRolePermissions(rolePermissions, modules);
         const toastId = toast.loading('Saving permissions...');
         try {
-            await rbacService.updateRolePermissions(getRoleName(selectedRole), rolePermissions);
+            await rbacService.updateRolePermissions(roleName, serializedPermissions);
+            const refreshed = await rbacService.getRolePermissions(roleName);
+            setRolePermissions(hydrateRolePermissions(refreshed, modules));
             toast.success('Permissions updated successfully', { id: toastId });
-        } catch {
-            toast.error('Failed to update permissions', { id: toastId });
+        } catch (err: any) {
+            const detail = err?.response?.data?.detail;
+            const errorMessage = Array.isArray(detail)
+                ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join(', ')
+                : (typeof detail === 'string' && detail.trim()) || 'Failed to update permissions';
+            toast.error(errorMessage, { id: toastId });
         }
     };
 

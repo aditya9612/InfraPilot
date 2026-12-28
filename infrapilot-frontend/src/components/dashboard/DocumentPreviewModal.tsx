@@ -286,6 +286,24 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         (typeof document.document_type === "string" && document.document_type.toLowerCase() === "drawing")
       );
 
+  const renderStatusBadge = (rawStatus?: string | null) => {
+    const label = String(rawStatus || "PENDING").trim() || "PENDING";
+    const normalized = label.toUpperCase().replace(/_/g, " ");
+    let badgeClasses = "bg-amber-100 text-amber-700 border-amber-200";
+    if (normalized === "APPROVED") {
+      badgeClasses = "bg-emerald-100 text-emerald-700 border-emerald-200";
+    } else if (normalized === "REJECTED") {
+      badgeClasses = "bg-rose-100 text-rose-700 border-rose-200";
+    } else if (normalized === "UNDER REVIEW" || normalized === "IN REVIEW") {
+      badgeClasses = "bg-blue-100 text-blue-700 border-blue-200";
+    }
+    return (
+      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border ${badgeClasses}`}>
+        {label.replace(/_/g, " ")}
+      </span>
+    );
+  };
+
   return (
     <Modal
       isOpen={isOpen}
@@ -327,7 +345,7 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             <Section icon={<Info size={16} />} title="File Metadata">
               <InfoItem label="File Type" value={document.type || document.document_type || (isDrawing ? "Drawing" : "Document")} />
               <InfoItem label="Linked Project" value={document.project || document.project_name || "General"} />
-              <InfoItem label="Status" value={document.status || document.approval_status || "PENDING"} />
+              <InfoItem label="Status" value={renderStatusBadge(document.status || document.approval_status)} />
               <InfoItem label="Remarks" value={document.remarks !== undefined && document.remarks !== null && String(document.remarks).trim() !== "" ? String(document.remarks) : (document.remarks === null ? "null" : "No remarks")} />
               <InfoItem label="Uploaded By" value={document.uploaded_by_name || document.user_name || (typeof document.uploaded_by === 'string' && isNaN(Number(document.uploaded_by)) ? document.uploaded_by : null) || (document.uploaded_by_user_id || document.uploaded_by ? `User #${document.uploaded_by_user_id || document.uploaded_by}` : "NA")} />
             </Section>
@@ -335,9 +353,9 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
           {/* Preview Section */}
           <div className="md:col-span-2 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-slate-400">
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-200 text-slate-800">
               <HardDrive size={16} />
-              <h4 className="text-xs font-black uppercase tracking-widest">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider">
                 Content Preview
               </h4>
             </div>
@@ -401,9 +419,9 @@ const Section: React.FC<{ icon: React.ReactNode; title: string; children: React.
   children,
 }) => (
   <div className="space-y-4">
-    <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-slate-400">
+    <div className="flex items-center gap-2 pb-2 border-b border-slate-200 text-slate-800">
       {icon}
-      <h4 className="text-xs font-black uppercase tracking-widest">
+      <h4 className="text-xs font-extrabold uppercase tracking-wider">
         {title}
       </h4>
     </div>
@@ -411,17 +429,21 @@ const Section: React.FC<{ icon: React.ReactNode; title: string; children: React.
   </div>
 );
 
-const InfoItem: React.FC<{ label: string; value: string }> = ({
+const InfoItem: React.FC<{ label: string; value: React.ReactNode }> = ({
   label,
   value,
 }) => (
   <div className="group">
-    <p className="text-[10px] font-black text-slate-400 uppercase tracking-tighter mb-0.5">
+    <p className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-1">
       {label}
     </p>
-    <p className="text-sm font-bold text-slate-800">
-      {value || "NA"}
-    </p>
+    {typeof value === "string" || typeof value === "number" ? (
+      <p className="text-sm font-normal text-slate-600">
+        {value || "NA"}
+      </p>
+    ) : (
+      <div>{value || <span className="text-sm font-normal text-slate-600">NA</span>}</div>
+    )}
   </div>
 );
 

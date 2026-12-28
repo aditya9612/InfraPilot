@@ -54,6 +54,7 @@ interface DrawingRecord {
     is_folder?: boolean;
     parent_id?: number | null;
     uploaded_at?: string;
+    updated_at?: string;
     uploaded_by_user_id?: number | string | null;
     uploaded_by_name?: string | null;
     uploaded_by?: string | number | null;
@@ -107,6 +108,7 @@ const DrawingsDocumentsPage = () => {
     const fileInputRef = React.useRef<HTMLInputElement>(null);
     const docCreateFileInputRef = React.useRef<HTMLInputElement>(null);
     const docEditFileInputRef = React.useRef<HTMLInputElement>(null);
+    const isDocSubmittingRef = React.useRef(false);
 
 
     const [approvalHistory, setApprovalHistory] = useState<any[]>([]);
@@ -615,13 +617,30 @@ const DrawingsDocumentsPage = () => {
         }
     };
 
+    const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
+    const ALLOWED_DOCUMENT_EXTENSIONS = ["pdf", "doc", "docx"];
+
+    const validateDocumentFile = (file: File | null): string | null => {
+        if (!file) return "File is required";
+        const ext = file.name.split(".").pop()?.toLowerCase() || "";
+        if (!ALLOWED_DOCUMENT_EXTENSIONS.includes(ext)) {
+            return "Only PDF, DOC, DOCX files are supported.";
+        }
+        if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
+            return "File size exceeds maximum limit of 5 MB.";
+        }
+        return null;
+    };
+
     const handleDocCreateSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isDocSubmittingRef.current || isSubmitting) return;
 
         const newDocErrors: Record<string, string> = {};
         if (!docCreateFormData.project_id) newDocErrors.project_id = "Project is required";
         if (!docCreateFormData.title?.trim()) newDocErrors.title = "Document Title is required";
-        if (!docCreateFormData.file) newDocErrors.file = "File is required";
+        const fileValidationError = validateDocumentFile(docCreateFormData.file);
+        if (fileValidationError) newDocErrors.file = fileValidationError;
         setDocCreateErrors(newDocErrors);
 
         const missingFields = Object.values(newDocErrors);
@@ -632,31 +651,73 @@ const DrawingsDocumentsPage = () => {
             return;
         }
 
+        isDocSubmittingRef.current = true;
         setIsSubmitting(true);
         const toastId = toast.loading("Creating document...");
         try {
+            const targetProjectId = Number(docCreateFormData.project_id || projectId || 0);
             const finalTitle = docCreateFormData.title.trim();
+            const normalizedTitle = finalTitle.toLowerCase();
+
+            // Check existing documents in the selected project to prevent duplicates
+            let existingDocs: any[] = drawingData.filter(
+                (d) => !d.is_folder && (targetProjectId === 0 || Number(d.project_id || 0) === targetProjectId)
+            );
+            try {
+                const fetchedDocs = await drawingService.getDocuments({
+                    project_id: targetProjectId,
+                    parent_id: currentParentId,
+                    limit: 100
+                });
+                const apiList = Array.isArray(fetchedDocs)
+                    ? fetchedDocs
+                    : ((fetchedDocs as any)?.items || (fetchedDocs as any)?.data || []);
+                if (Array.isArray(apiList) && apiList.length > 0) {
+                    existingDocs = apiList;
+                }
+            } catch {
+                // Fall back to loaded state if listing fails
+            }
+
+            const hasDuplicateTitle = existingDocs.some((d: any) => {
+                if (!d || d.is_folder) return false;
+                const docProjId = Number(d.project_id ?? targetProjectId);
+                if (targetProjectId && docProjId && docProjId !== targetProjectId) return false;
+                const existingName = String(d.title || d.drawing_name || "").trim().toLowerCase();
+                return existingName !== "" && existingName === normalizedTitle;
+            });
+
+            if (hasDuplicateTitle) {
+                setDocCreateErrors((prev) => ({ ...prev, title: "Document already exists." }));
+                setFormNotification({ type: 'error', message: 'Document already exists.' });
+                toast.error("Document already exists.", { id: toastId });
+                return;
+            }
+
             await documentService.uploadDocument({
-                project_id: docCreateFormData.project_id || projectId || 0,
+                project_id: targetProjectId,
                 title: finalTitle,
                 document_type: docCreateFormData.document_type || "Other",
                 parent_id: currentParentId || null,
                 remarks: docCreateFormData.remarks,
                 file: docCreateFormData.file
             });
-            setFormNotification({ type: 'success', message: 'Document created successfully!' });
+            setFormNotification(null);
             toast.success("Document created successfully", { id: toastId });
-            setTimeout(() => {
-                setIsDocCreateModalOpen(false);
-                setDocCreateFormData({ project_id: projectId || 0, title: "", document_type: "", parent_id: "", remarks: "", file: null });
-                setDocCreateErrors({});
-                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
-                fetchDrawings();
-            }, 1500);
-        } catch (error) {
-            setFormNotification({ type: 'error', message: 'Failed to create document. Please try again.' });
-            toast.error("Failed to create document", { id: toastId });
+            setIsDocCreateModalOpen(false);
+            setDocCreateFormData({ project_id: projectId || 0, title: "", document_type: "", parent_id: "", remarks: "", file: null });
+            setDocCreateErrors({});
+            if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
+            fetchDrawings();
+        } catch (error: any) {
+            const detail = String(error?.response?.data?.detail || error?.response?.data?.message || "").trim();
+            const message = detail.toLowerCase().includes("already exists")
+                ? "Document already exists."
+                : (detail || "Failed to create document. Please try again.");
+            setFormNotification({ type: 'error', message });
+            toast.error(message, { id: toastId });
         } finally {
+            isDocSubmittingRef.current = false;
             setIsSubmitting(false);
         }
     };
@@ -1857,12 +1918,27 @@ const DrawingsDocumentsPage = () => {
             </Modal>
 
             {/* ── Document Create Modal ────────────────────────────────────────────────────────── */}
-            <Modal isOpen={isDocCreateModalOpen} onClose={() => setIsDocCreateModalOpen(false)} title="Upload Document" maxWidth="max-w-4xl"
+            <Modal
+                isOpen={isDocCreateModalOpen}
+                onClose={() => {
+                    if (isSubmitting) return;
+                    isDocSubmittingRef.current = false;
+                    setIsDocCreateModalOpen(false);
+                    setDocCreateErrors({});
+                    setFormNotification(null);
+                }}
+                title="Upload Document"
+                maxWidth="max-w-4xl"
                 footer={
                     <div className="flex items-center justify-end gap-3 font-inter">
                         <button
                             type="button"
-                            onClick={() => setIsDocCreateModalOpen(false)}
+                            onClick={() => {
+                                isDocSubmittingRef.current = false;
+                                setIsDocCreateModalOpen(false);
+                                setDocCreateErrors({});
+                                setFormNotification(null);
+                            }}
                             disabled={isSubmitting}
                             className="h-10 px-6 bg-white text-slate-600 border border-slate-200 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap flex items-center justify-center disabled:opacity-50"
                         >
@@ -1976,14 +2052,19 @@ const DrawingsDocumentsPage = () => {
                                         ref={docCreateFileInputRef}
                                         type="file"
                                         id="upload-doc-file-input"
+                                        accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                                         className="sr-only"
                                         onChange={e => {
                                             const f = e.target.files?.[0] || null;
+                                            const errMsg = f ? validateDocumentFile(f) : null;
                                             setDocCreateFormData((prev: any) => ({
                                                 ...prev,
-                                                file: f
+                                                file: errMsg ? null : f
                                             }));
-                                            if (f && docCreateErrors.file) {
+                                            if (errMsg) {
+                                                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
+                                                setDocCreateErrors(prev => ({ ...prev, file: errMsg }));
+                                            } else if (f) {
                                                 setDocCreateErrors(prev => ({ ...prev, file: "" }));
                                             }
                                         }}
@@ -2026,7 +2107,10 @@ const DrawingsDocumentsPage = () => {
                                             )}
                                         </div>
                                     </div>
-                                    {docCreateErrors.file && <p className="mt-1.5 text-[10px] text-rose-500 font-bold uppercase tracking-widest ml-1 font-inter">{docCreateErrors.file}</p>}
+                                    <p className="mt-1.5 text-[11px] font-medium text-slate-500 font-inter">
+                                        Supported formats: PDF, DOC, DOCX (Max file size: 5 MB)
+                                    </p>
+                                    {docCreateErrors.file && <p className="mt-1 text-[10px] text-rose-500 font-bold uppercase tracking-widest ml-1 font-inter">{docCreateErrors.file}</p>}
                                 </div>
                             </div>
                         </div>

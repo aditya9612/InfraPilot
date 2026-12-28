@@ -148,7 +148,6 @@ export const generateIssueReportPDF = ({
     y += 4;
 
     const tableData = filtered.map((issue) => {
-        const idStr = issue.business_id || `ISS${String(issue.id).padStart(3, "0")}`;
         const dateStr = issue.reported_date || "-";
         const catStr = issue.category || "-";
         const titleStr = issue.title || "-";
@@ -159,13 +158,13 @@ export const generateIssueReportPDF = ({
             const member = members.find((m: any) => Number(m.user_id || m.id) === Number(issue.assigned_to));
             assignedStr = member?.full_name || member?.name || `User #${issue.assigned_to}`;
         }
-        return [idStr, dateStr, projectName, catStr, titleStr, prioStr, statusStr, assignedStr];
+        return [dateStr, projectName, catStr, titleStr, prioStr, statusStr, assignedStr];
     });
 
     autoTable(doc, {
         startY: y,
-        head: [["ID", "Date", "Project", "Category", "Title", "Priority", "Status", "Assigned To"]],
-        body: tableData.length > 0 ? tableData : [["-", "-", projectName, "-", "No issues matching filter criteria", "-", "-", "-"]],
+        head: [["Date", "Project", "Category", "Title", "Priority", "Status", "Assigned To"]],
+        body: tableData.length > 0 ? tableData : [["-", projectName, "-", "No issues matching filter criteria", "-", "-", "-"]],
         theme: "striped",
         headStyles: {
             fillColor: primaryColor,
@@ -179,17 +178,16 @@ export const generateIssueReportPDF = ({
             textColor: [30, 41, 59]
         },
         columnStyles: {
-            0: { fontStyle: "bold", cellWidth: 16 },
-            1: { cellWidth: 20 },
-            2: { cellWidth: 25 },
-            3: { cellWidth: 18 },
-            4: { cellWidth: 42 },
-            5: { halign: "center", cellWidth: 18, fontStyle: "bold" },
-            6: { halign: "center", cellWidth: 20, fontStyle: "bold" },
-            7: { cellWidth: 23 }
+            0: { cellWidth: 20 },
+            1: { cellWidth: 28 },
+            2: { cellWidth: 18 },
+            3: { cellWidth: 50 },
+            4: { halign: "center", cellWidth: 18, fontStyle: "bold" },
+            5: { halign: "center", cellWidth: 20, fontStyle: "bold" },
+            6: { cellWidth: 28 }
         },
         didParseCell: (data) => {
-            if (data.section === "body" && data.column.index === 5) {
+            if (data.section === "body" && data.column.index === 4) {
                 const val = String(data.cell.raw).toUpperCase();
                 if (val === "HIGH" || val === "CRITICAL") {
                     data.cell.styles.textColor = [225, 29, 72]; // Rose-600
@@ -199,7 +197,7 @@ export const generateIssueReportPDF = ({
                     data.cell.styles.textColor = [16, 185, 129]; // Emerald-600
                 }
             }
-            if (data.section === "body" && data.column.index === 6) {
+            if (data.section === "body" && data.column.index === 5) {
                 const val = String(data.cell.raw).toUpperCase();
                 if (val === "CLOSED" || val === "RESOLVED") {
                     data.cell.styles.textColor = [16, 185, 129]; // Emerald-600
