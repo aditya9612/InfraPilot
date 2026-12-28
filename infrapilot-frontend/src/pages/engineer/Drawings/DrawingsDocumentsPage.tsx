@@ -655,7 +655,7 @@ const DrawingsDocumentsPage = () => {
             }, 1500);
         } catch (error) {
             setFormNotification({ type: 'error', message: 'Failed to create document. Please try again.' });
-            toast.error("Failed to create document", { id: toastId });
+            toast.error("Only PDF files allowed.", { id: toastId });
         } finally {
             setIsSubmitting(false);
         }
@@ -1958,18 +1958,7 @@ const DrawingsDocumentsPage = () => {
                             <div className="font-inter">
                                 <div className="flex items-center justify-between mb-1.5">
                                     <label className={`${labelClasses} !mb-0`}>File <span className="text-rose-500">*</span></label>
-                                    {docCreateFormData.file && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setDocCreateFormData((prev: any) => ({ ...prev, file: null }));
-                                                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
-                                            }}
-                                            className="text-rose-600 hover:text-rose-700 text-xs font-bold flex items-center gap-1 font-inter"
-                                        >
-                                            <XIcon className="w-3.5 h-3.5" /> Remove
-                                        </button>
-                                    )}
+
                                 </div>
                                 <div className="relative">
                                     <input
