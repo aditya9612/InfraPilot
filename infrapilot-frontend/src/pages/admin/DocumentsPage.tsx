@@ -672,6 +672,13 @@ const DocumentsPage = () => {
             accent="text-indigo-500"
           />
           <StatCard
+            title="Total Approval"
+            icon={<Folder className="w-5 h-5 text-indigo-500" />}
+            value={stats ? stats.total_storage_bytes.toLocaleString() : "..."}
+            sub={mainTab === "Drawings" ? "Drawings awaiting review" : "Documents awaiting review"}
+            accent="text-indigo-500"
+          />
+          <StatCard
             title="Pending Approval"
             icon={<RefreshCcw className="w-5 h-5 text-amber-500" />}
             value={derivedPendingCount.toString()}
