@@ -1154,9 +1154,9 @@ const DrawingsDocumentsPage = () => {
                                     <thead className="bg-slate-100 border-b border-slate-200">
                                         <tr className="bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wider font-inter">
                                             <th className="px-6 py-4 font-inter text-slate-700">Asset</th>
-                                            <th className="px-6 py-4 font-inter text-slate-700">Engineering Asset</th>
+                                            <th className="px-6 py-4 font-inter text-slate-700">Drawing Name</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Project Name</th>
-                                            <th className="px-6 py-4 font-inter text-slate-700">Version Profile</th>
+                                            <th className="px-6 py-4 font-inter text-slate-700">Version</th>
                                             <th className="px-4 py-4 font-inter text-slate-700">Approval Status</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Uploaded By</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Updated At</th>
