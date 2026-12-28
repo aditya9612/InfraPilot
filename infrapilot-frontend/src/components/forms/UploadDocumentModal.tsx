@@ -289,15 +289,7 @@ const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                                 <label className="text-xs font-black text-slate-700 uppercase tracking-wider ml-1">
                                     File <span className="text-rose-500">*</span>
                                 </label>
-                                {selectedFile && (
-                                    <button
-                                        type="button"
-                                        onClick={handleClearFile}
-                                        className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1"
-                                    >
-                                        <X className="w-3.5 h-3.5" /> Remove
-                                    </button>
-                                )}
+                                
                             </div>
                             <div className="flex items-center gap-2">
                                 <input
