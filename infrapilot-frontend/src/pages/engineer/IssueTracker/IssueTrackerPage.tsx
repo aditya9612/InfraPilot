@@ -24,6 +24,7 @@ import { issueService } from "../../../services/issueService";
 import { reportService } from "../../../services/reportService";
 import { projectService } from "../../../services/projectService";
 import { userService } from "../../../services/userService";
+import { labourService, isInactiveLabour } from "../../../services/labourService";
 import type { IssueItem } from "../../../types/issue";
 import IssueFilterModal from "../../../components/dashboard/IssueFilterModal";
 import type { IssueFilterSelection } from "../../../components/dashboard/IssueFilterModal";
@@ -32,7 +33,7 @@ import { useProject } from "../../../context/ProjectContext";
 
 
 const PRIORITY_COLORS: Record<string, string> = {
-    Critical: "bg-rose-500 text-white border-rose-400 shadow-sm shadow-rose-500/10 font-bold",
+    Critical: "bg-rose-100 text-rose-700 border-rose-200",
     High: "bg-rose-50 text-rose-600 border-rose-100",
     Medium: "bg-amber-50 text-amber-600 border-amber-100",
     Low: "bg-emerald-50 text-emerald-600 border-emerald-100",
@@ -47,10 +48,10 @@ const STATUS_COLORS: Record<string, string> = {
 const INITIAL_FORM_DATA = {
     project_id: 0,
     title: "",
-    category: "Material",
+    category: "",
     description: "",
     reported_date: new Date().toISOString().split("T")[0],
-    priority: "Medium",
+    priority: "",
     assigned_to: "" as any,
     status: "Open",
     resolution: "",
@@ -70,6 +71,8 @@ const IssueTrackerPage = () => {
     const [projects, setProjects] = useState<any[]>([]);
     const [projectMembers, setProjectMembers] = useState<any[]>([]);
     const [usersMap, setUsersMap] = useState<Record<number, string>>({});
+    const [inactiveUserIds, setInactiveUserIds] = useState<Set<number>>(new Set());
+    const [inactiveLabourNames, setInactiveLabourNames] = useState<Set<string>>(new Set());
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(10);
     const [isExporting, setIsExporting] = useState(false);
@@ -108,23 +111,43 @@ const IssueTrackerPage = () => {
     useEffect(() => {
         const initializeProject = async () => {
             try {
-                const [res, usersRes] = await Promise.all([
+                const [res, usersRes, laboursRes] = await Promise.all([
                     projectService.getProjects(100, 0),
-                    userService.getAllUsers(100, 0).catch(() => [])
+                    userService.getAllUsers(100, 0).catch(() => []),
+                    labourService.getLabours(undefined, { limit: 500 }).catch(() => ({ items: [] }))
                 ]);
                 const projectsList = Array.isArray(res) ? res : (res.items || res.data || []);
                 setProjects(projectsList);
 
                 const usersList = Array.isArray(usersRes) ? usersRes : ((usersRes as any)?.items || (usersRes as any)?.data || (usersRes as any)?.users || []);
                 const map: Record<number, string> = {};
+                const nextInactiveIds = new Set<number>();
+                const nextInactiveNames = new Set<string>();
+
                 usersList.forEach((u: any) => {
                     const uid = Number(u.user_id ?? u.id);
                     const fullName = String(
                         u.full_name || u.name || (u.first_name ? `${u.first_name} ${u.last_name || ""}`.trim() : "") || u.username || ""
                     ).trim();
                     if (uid && fullName) map[uid] = fullName;
+                    if (uid && isInactiveLabour(u)) {
+                        nextInactiveIds.add(uid);
+                    }
                 });
+
+                const laboursList = Array.isArray(laboursRes) ? laboursRes : ((laboursRes as any)?.items || (laboursRes as any)?.data || []);
+                laboursList.forEach((l: any) => {
+                    if (isInactiveLabour(l)) {
+                        const uid = Number(l.user_id || 0);
+                        const normName = String(l.labour_name || l.name || l.full_name || "").toLowerCase().trim();
+                        if (uid > 0) nextInactiveIds.add(uid);
+                        if (normName) nextInactiveNames.add(normName);
+                    }
+                });
+
                 setUsersMap(map);
+                setInactiveUserIds(nextInactiveIds);
+                setInactiveLabourNames(nextInactiveNames);
             } catch (err) {
                 console.error("Failed to fetch projects list", err);
             }
@@ -136,13 +159,72 @@ const IssueTrackerPage = () => {
     useEffect(() => {
         const projectIdToFetch = selectedIssue?.project_id || formData.project_id;
         if (projectIdToFetch) {
-            projectService.getProjectMembers(projectIdToFetch)
-                .then((res: any) => setProjectMembers(Array.isArray(res) ? res : (res.items || [])))
-                .catch(() => setProjectMembers([]));
+            Promise.all([
+                projectService.getProjectMembers(projectIdToFetch).catch(() => []),
+                labourService.getLabours(projectIdToFetch, { limit: 500 }).catch(() => ({ items: [] }))
+            ]).then(([membersRes, projLaboursRes]) => {
+                const members = Array.isArray(membersRes) ? membersRes : ((membersRes as any)?.items || []);
+                setProjectMembers(members);
+
+                const projLabours = Array.isArray(projLaboursRes) ? projLaboursRes : ((projLaboursRes as any)?.items || (projLaboursRes as any)?.data || []);
+                if (projLabours.length > 0) {
+                    const addIds: number[] = [];
+                    const addNames: string[] = [];
+                    projLabours.forEach((l: any) => {
+                        if (isInactiveLabour(l)) {
+                            const uid = Number(l.user_id || 0);
+                            const normName = String(l.labour_name || l.name || l.full_name || "").toLowerCase().trim();
+                            if (uid > 0) addIds.push(uid);
+                            if (normName) addNames.push(normName);
+                        }
+                    });
+                    if (addIds.length > 0) {
+                        setInactiveUserIds(prev => {
+                            const next = new Set(prev);
+                            addIds.forEach(id => next.add(id));
+                            return next;
+                        });
+                    }
+                    if (addNames.length > 0) {
+                        setInactiveLabourNames(prev => {
+                            const next = new Set(prev);
+                            addNames.forEach(n => next.add(n));
+                            return next;
+                        });
+                    }
+                }
+            });
         } else {
             setProjectMembers([]);
         }
     }, [formData.project_id, selectedIssue?.project_id]);
+
+    const activeAssignableMembers = useMemo(() => {
+        return projectMembers.filter((member: any) => {
+            if (!member) return false;
+            if (isInactiveLabour(member)) return false;
+            if (member.user && isInactiveLabour(member.user)) return false;
+            if (member.labour && isInactiveLabour(member.labour)) return false;
+
+            const uid = Number(member.user?.id || member.user_id || member.id || 0);
+            if (uid > 0 && inactiveUserIds.has(uid)) return false;
+
+            const memberRole = String(
+                member.role?.name || member.role_name || member.role || member.user?.role || ""
+            ).toLowerCase().trim();
+            const memberName = String(
+                member.user?.full_name || member.full_name || member.name || member.username || ""
+            ).toLowerCase().trim();
+            if (
+                memberName &&
+                inactiveLabourNames.has(memberName) &&
+                (!memberRole || memberRole.includes("labour"))
+            ) {
+                return false;
+            }
+            return true;
+        });
+    }, [projectMembers, inactiveUserIds, inactiveLabourNames]);
 
     const openExportModal = (type: 'pdf' | 'excel') => {
         if (!projectId) {
@@ -588,9 +670,16 @@ const IssueTrackerPage = () => {
                                                     <span className="text-sm font-bold text-slate-800 font-inter">{issue.title}</span>
                                                 </td>
                                                 <td className="px-6 py-4 font-inter">
-                                                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold uppercase tracking-wider font-inter">
-                                                        {issue.category || "N/A"}
-                                                    </span>
+                                                    {(() => {
+                                                        const rawCat = issue.category && String(issue.category).trim() !== "" && String(issue.category).trim().toLowerCase() !== "null"
+                                                            ? String(issue.category).trim()
+                                                            : "N/A";
+                                                        return (
+                                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider font-inter ${rawCat === "N/A" ? "bg-slate-50 text-slate-400" : "bg-slate-100 text-slate-700"}`}>
+                                                                {rawCat}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="px-6 py-4 font-inter">
                                                     <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold whitespace-nowrap font-inter">
@@ -682,10 +771,18 @@ const IssueTrackerPage = () => {
                 onClose={() => setSelectedIssue(null)}
                 title="Constraint Intelligence Insight"
                 maxWidth="max-w-xl"
+                footer={
+                    <button
+                        onClick={() => setSelectedIssue(null)}
+                        className="w-full py-3.5 bg-primary hover:bg-blue-600 text-white rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 font-inter"
+                    >
+                        Close
+                    </button>
+                }
             >
                 {selectedIssue && (
                     <div className="p-6 font-inter">
-                        {/* â”€â”€ Profile Style Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+                        {/* ── Profile Style Header ────────────────── */}
                         <div className="bg-primary rounded-xl p-8 mb-8 text-white shadow-2xl relative overflow-hidden font-inter">
                             <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl" />
                             <div className="relative z-10 flex items-center gap-8 font-inter">
@@ -693,10 +790,10 @@ const IssueTrackerPage = () => {
                                     <span className="text-4xl font-bold font-inter">{selectedIssue.title.charAt(0)}</span>
                                     <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-500 border-4 border-slate-800 rounded-full animate-pulse" />
                                 </div>
-                                <div className="font-inter">
-                                    <div className="flex items-center gap-3 mb-2 font-inter">
+                                <div className="font-inter min-w-0 flex-1">
+                                    <div className="flex items-center gap-3 mb-2 font-inter flex-wrap">
                                         <h3 className="text-xl sm:text-2xl font-bold tracking-tight font-inter break-words leading-snug" title={selectedIssue.title}>{selectedIssue.title}</h3>
-                                        <span className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-widest ${selectedIssue.status === 'Closed' ? 'bg-emerald-500/20 text-emerald-100' : 'bg-amber-500/20 text-amber-100'}`}>
+                                        <span className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-widest shrink-0 ${selectedIssue.status === 'Closed' ? 'bg-emerald-500/20 text-emerald-100' : 'bg-amber-500/20 text-amber-100'}`}>
                                             {selectedIssue.status}
                                         </span>
                                     </div>
@@ -707,7 +804,7 @@ const IssueTrackerPage = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-8 px-2 mb-10 font-inter">
+                        <div className="space-y-8 px-2 mb-4 font-inter">
                             <div className="font-inter">
                                 <div className="flex items-center gap-2 mb-6 font-inter">
                                     <div className="p-2 bg-blue-50 rounded-xl font-inter border border-blue-100 shadow-sm">
@@ -718,32 +815,38 @@ const IssueTrackerPage = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-6 font-inter">
                                     <div>
                                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Project</p>
-                                        <p className="text-sm font-bold text-slate-800 uppercase tracking-widest break-words" title={projects.find(p => Number(p.id) === Number(selectedIssue.project_id))?.project_name || projects.find(p => Number(p.id) === Number(selectedIssue.project_id))?.name || `Project #${selectedIssue.project_id}`}>
-                                            {projects.find(p => Number(p.id) === Number(selectedIssue.project_id))?.project_name ||
-                                                projects.find(p => Number(p.id) === Number(selectedIssue.project_id))?.name ||
-                                                `Project #${selectedIssue.project_id}`}
+                                        <p className="text-sm font-bold text-slate-800 uppercase tracking-widest break-words" title={resolveProjectName(selectedIssue.project_id, (selectedIssue as any).project_name)}>
+                                            {resolveProjectName(selectedIssue.project_id, (selectedIssue as any).project_name)}
                                         </p>
                                     </div>
                                     <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Category</p><p className="text-sm font-bold text-slate-800 uppercase tracking-widest">{selectedIssue.category}</p></div>
                                     <div><p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Priority</p><p className="text-sm font-bold text-rose-500 uppercase tracking-widest">{selectedIssue.priority}</p></div>
                                     <div className="col-span-1 sm:col-span-3">
                                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">Description</p>
-                                        <div className="p-5 bg-slate-50 rounded-xl border border-slate-100 text-xs font-bold text-slate-600 leading-relaxed shadow-inner">"{selectedIssue.description}"</div>
-                                    </div>
-                                    <div className="col-span-1 sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-6">
-                                        <div>
-                                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Assigned To</p>
-                                            <p className="text-sm font-bold text-slate-800 uppercase tracking-widest">{selectedIssue.assigned_to ? (projectMembers.find(m => Number(m.user_id) === Number(selectedIssue.assigned_to) || Number(m.id) === Number(selectedIssue.assigned_to))?.full_name || projectMembers.find(m => Number(m.user_id) === Number(selectedIssue.assigned_to) || Number(m.id) === Number(selectedIssue.assigned_to))?.name || `ID: ${selectedIssue.assigned_to}`) : "Unassigned"}</p>
+                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-xs font-medium text-slate-700 leading-relaxed shadow-inner whitespace-pre-wrap break-words max-h-40 overflow-y-auto custom-scrollbar">
+                                            {selectedIssue.description && String(selectedIssue.description).trim() !== "" && String(selectedIssue.description).trim().toLowerCase() !== "null"
+                                                ? selectedIssue.description
+                                                : "—"}
                                         </div>
-                                        <div>
-                                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Resolution</p>
-                                            <p className="text-sm font-bold text-slate-800 uppercase tracking-widest">{selectedIssue.resolution || "Pending"}</p>
+                                    </div>
+                                    <div className="col-span-1 sm:col-span-3">
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Assigned To</p>
+                                        <p className="text-sm font-bold text-slate-800">
+                                            {resolveAssignedUserName(selectedIssue.assigned_to, (selectedIssue as any).assigned_to_name)}
+                                        </p>
+                                    </div>
+                                    <div className="col-span-1 sm:col-span-3">
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">Resolution</p>
+                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-xs font-medium text-slate-700 leading-relaxed shadow-inner whitespace-pre-wrap break-words max-h-48 overflow-y-auto custom-scrollbar">
+                                            {selectedIssue.resolution && String(selectedIssue.resolution).trim() !== "" && String(selectedIssue.resolution).trim().toLowerCase() !== "null"
+                                                ? selectedIssue.resolution
+                                                : "Pending"}
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             <div className="font-inter">
-                                <div className="flex items-center gap-2 mb-6 font-inter">
+                                <div className="flex items-center gap-2 mb-4 font-inter">
                                     <div className="p-2 bg-blue-50 rounded-xl border border-blue-100 shadow-sm"><Activity className="w-4 h-4 text-primary" /></div>
                                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">Sequence Audit</p>
                                 </div>
@@ -752,9 +855,6 @@ const IssueTrackerPage = () => {
                                 </div>
                             </div>
                         </div>
-                        <button onClick={() => setSelectedIssue(null)} className="w-full py-4 bg-primary text-white rounded-xl text-xs font-bold transition-all shadow-2xl active:scale-95 font-inter mb-2">
-                            Close
-                        </button>
                     </div>
                 )}
             </Modal>
@@ -828,6 +928,7 @@ const IssueTrackerPage = () => {
                                     label="Category"
                                     required
                                     searchable={false}
+                                    placeholder="-- Select Category --"
                                     value={formData.category}
                                     onChange={(val) => handleInputChange({ target: { name: 'category', value: val } } as any)}
                                     options={[
@@ -844,6 +945,7 @@ const IssueTrackerPage = () => {
                                     label="Priority"
                                     required
                                     searchable={false}
+                                    placeholder="-- Select Priority --"
                                     value={formData.priority}
                                     onChange={(val) => handleInputChange({ target: { name: 'priority', value: val } } as any)}
                                     options={[
@@ -875,7 +977,7 @@ const IssueTrackerPage = () => {
                                     }}
                                     options={[
                                         { id: '', label: '-- Unassigned --' },
-                                        ...projectMembers.map((member: any) => ({
+                                        ...activeAssignableMembers.map((member: any) => ({
                                             id: (member.user?.id || member.user_id || member.id).toString(),
                                             label: member.user?.full_name || member.name || member.full_name || `User #${member.user?.id || member.user_id || member.id}`
                                         }))

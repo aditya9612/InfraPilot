@@ -893,7 +893,7 @@ const EquipmentPage = () => {
     // Renders
     const renderList = () => (
         <table className="w-full text-left whitespace-nowrap">
-            <thead className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b sticky top-0 z-10">
+            <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
                 <tr>
                     <th className="px-6 py-4 min-w-[200px] max-w-[280px]">Equipment Name</th>
                     <th className="px-6 py-4">Project Name</th>
@@ -1633,7 +1633,7 @@ const EquipmentPage = () => {
                 {/* Header section */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Equipment & Machinery</h1>
+                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Equipment & Machinery</h1>
                         <p className="text-slate-500 text-sm">Full lifecycle tracking of all assets, usage, maintenance, and rentals.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -1747,7 +1747,7 @@ const EquipmentPage = () => {
                                 </div>
                             )}
                         </div>
-                        {activeTab !== "Maintenance" && activeTab !== "Usage & Tracking" && (
+                        {activeTab !== "Equipment List" && activeTab !== "Maintenance" && activeTab !== "Usage & Tracking" && (
                             <div className="text-xs font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">
                                 Total: {currentListData.length}
                             </div>

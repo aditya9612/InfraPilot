@@ -643,7 +643,7 @@ const CreateExpenseModal: React.FC<CreateExpenseModalProps> = ({
             className="px-10 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            {isSubmitting ? "Saving..." : (initialData ? "Update Record" : "Save Expense")}
+            {isSubmitting ? "Saving..." : (initialData ? "Save Changes" : "Save Expense")}
           </button>
         </div>
       </form>

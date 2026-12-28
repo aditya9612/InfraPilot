@@ -976,7 +976,7 @@ const SafetyManagementPage = () => {
                             disabled={isSubmitting}
                             className={`h-10 px-8 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all font-inter whitespace-nowrap inline-flex items-center justify-center gap-2 ${isSubmitting ? 'opacity-70 cursor-not-allowed' : 'active:scale-95'}`}
                         >
-                            {isSubmitting ? "Syncing..." : (isEditModalOpen ? "Edit Safety" : (activeTab === "Incident Report" ? "Create Report" : "Save Safety Audit"))}
+                            {isSubmitting ? "Syncing..." : (isEditModalOpen ? "Save Changes" : (activeTab === "Incident Report" ? "Create Report" : "Save Safety Audit"))}
                         </button>
                     </>
                 }
