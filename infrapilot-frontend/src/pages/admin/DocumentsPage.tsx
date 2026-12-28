@@ -471,43 +471,38 @@ const DocumentsPage = () => {
     }
   };
 
-  const handleDownload = async (doc: Document) => {
-    const toastId = toast.loading(`Preparing ${doc.title}...`);
-    try {
-      let finalName = doc.title || `document_${doc.id}`;
-      let extension = "";
+const handleDownload = async (doc: Document) => {
+  const toastId = toast.loading(`Preparing ${doc.title}...`);
 
-      const fileUrl = doc.file_url || "";
-      if (fileUrl) {
-        const parts = fileUrl.split('?')[0].split('.');
-        if (parts.length > 1) {
-          const ext = parts[parts.length - 1].toLowerCase();
-          if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'jpg', 'jpeg', 'png', 'dwg', 'dxf', 'zip'].includes(ext)) {
-            extension = `.${ext}`;
-          }
-        }
-      }
+  try {
+    let finalName = doc.title || `document_${doc.id}`;
 
-      if (!extension && doc.document_type) {
-        const type = doc.document_type.toLowerCase();
-        if (['pdf', 'doc', 'docx', 'xls', 'xlsx'].includes(type)) {
-          extension = `.${type}`;
-        } else if (type === 'drawing') {
-          extension = '.pdf';
-        }
-      }
+    const isDrawing =
+      doc.document_type?.toLowerCase() === "drawing" ||
+      doc.type?.toLowerCase() === "drawing";
 
-      if (extension && !finalName.toLowerCase().endsWith(extension)) {
-        finalName += extension;
-      }
-
-      await documentService.downloadDocument(doc.id, finalName);
-      toast.success("Download started", { id: toastId });
-    } catch (err: any) {
-      console.error("Download failed:", err);
-      toast.error(`Download failed: ${err.message}`, { id: toastId });
+    if (isDrawing) {
+      await drawingService.downloadDocument(
+        doc.id,
+        finalName,
+        doc.file_url
+      );
+    } else {
+      await documentService.downloadDocument(
+        doc.id,
+        finalName
+      );
     }
-  };
+
+    toast.success("Download started", { id: toastId });
+  } catch (err: any) {
+    console.error("Download failed:", err);
+    toast.error(`Download failed: ${err.message}`, {
+      id: toastId
+    });
+  }
+};
+
 
   const openPreview = async (doc: Document) => {
     setViewingDoc(doc);
