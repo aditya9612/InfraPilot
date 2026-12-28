@@ -970,7 +970,7 @@ const DrawingsDocumentsPage = () => {
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 mb-6 md:mb-8 font-inter">
                         <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
-                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">All Files</span>
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Drawings</span>
                             <div className="flex items-baseline gap-2">
                                 <span className="text-3xl font-black text-slate-800 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
                             </div>
@@ -982,6 +982,27 @@ const DrawingsDocumentsPage = () => {
                                 <span className="text-3xl font-black text-amber-500 tracking-tight">{stats.drawings}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">Images & CAD</span>
+                        </div>
+                         <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Approved</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-emerald-600 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
+                        </div>
+                         <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rejected</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-danger tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
+                        </div>
+                         <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Under Review</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-blue-700 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
                         </div>
                     </div>
                 )}
