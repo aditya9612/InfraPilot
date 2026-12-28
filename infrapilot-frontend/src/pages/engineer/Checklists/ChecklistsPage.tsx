@@ -1476,7 +1476,6 @@ const ChecklistsPage = () => {
                         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 font-inter">
                             <div>
                                 <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest font-inter">Active Protocol Execution</p>
-                                <p className="text-lg font-bold tracking-tight font-inter">{selectedChecklist?.name}</p>
                             </div>
                             <span className="text-[10px] font-bold bg-white/15 px-3 py-1 rounded-lg uppercase tracking-wider">
                                 {getProjectName(selectedChecklist?.project_id || projectId)}{selectedChecklist?.name ? ` · ${selectedChecklist.name}` : ""}
