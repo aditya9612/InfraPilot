@@ -349,7 +349,7 @@ const SettingsPage: React.FC = () => {
                                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Mass / Weight</label>
                                     <div className="grid grid-cols-3 gap-2">
                                         {unitOptions.mass.map(u => (
-                                            <button key={u} onClick={() => setMassUnit(u)} className={`py-2.5 rounded-xl text-[10px] font-black border transition-all ${massUnit === u ? "bg-primary text-white border-primary" : "bg-slate-50 text-slate-500 border-slate-200"}`}>{u.toUpperCase()}</button>
+                                            <button key={u} onClick={() => setMassUnit(u)} className={`py-2.5 rounded-xl text-[10px] font-black border transition-all ${massUnit === u ? "bg-slate-900 text-white border-primary" : "bg-slate-50 text-slate-500 border-slate-200"}`}>{u.toUpperCase()}</button>
                                         ))}
                                     </div>
                                 </div>
@@ -357,7 +357,7 @@ const SettingsPage: React.FC = () => {
                                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Length / Distance</label>
                                     <div className="grid grid-cols-3 gap-2">
                                         {unitOptions.length.map(u => (
-                                            <button key={u} onClick={() => setLengthUnit(u)} className={`py-2.5 rounded-xl text-[10px] font-black border transition-all ${lengthUnit === u ? "bg-primary text-white border-primary" : "bg-slate-50 text-slate-500 border-slate-200"}`}>{u.toUpperCase()}</button>
+                                            <button key={u} onClick={() => setLengthUnit(u)} className={`py-2.5 rounded-xl text-[10px] font-black border transition-all ${lengthUnit === u ? "bg-slate-900 text-white border-primary" : "bg-slate-50 text-slate-500 border-slate-200"}`}>{u.toUpperCase()}</button>
                                         ))}
                                     </div>
                                 </div>
