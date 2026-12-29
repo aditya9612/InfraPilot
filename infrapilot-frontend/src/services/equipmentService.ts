@@ -721,7 +721,10 @@ export const equipmentService = {
     async exportPdf(project_id?: number): Promise<void> {
         const params = project_id ? { project_id } : {};
         const response = await api.get('/equipment/reports/pdf', { params, responseType: 'blob' });
-        const url = window.URL.createObjectURL(new Blob([response.data as any]));
+        const blob = response.data instanceof Blob
+            ? response.data
+            : new Blob([response.data as any], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
         link.setAttribute('download', 'equipment_report.pdf');

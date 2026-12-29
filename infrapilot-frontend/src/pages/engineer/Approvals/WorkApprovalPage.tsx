@@ -16,7 +16,17 @@ import {
     Mail,
     Briefcase,
     Phone,
-    RotateCcw
+    RotateCcw,
+    Users,
+    Package,
+    Wrench,
+    PenTool,
+    ClipboardList,
+    Ruler,
+    Receipt,
+    ShoppingCart,
+    ClipboardCheck,
+    ShieldAlert
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
 import { approvalService } from "../../../services/approvalService";
@@ -71,13 +81,43 @@ const normalizeEntityTypeKey = (raw?: string | null): string => {
     if (key === "documents" || key === "doc") return "document";
     if (key === "ra_bill" || key === "bills") return "bill";
     if (key === "final_measurement" || key === "measurements") return "measurement";
-    if (key === "materials") return "material";
-    if (key === "purchase_orders" || key === "po") return "purchase_order";
+    if (key === "materials" || key === "material_request" || key === "site_request") return "material";
+    if (key === "purchase_orders" || key === "po" || key === "purchaseorder") return "purchase_order";
     if (key === "equipments") return "equipment";
     if (key === "labours" || key === "labor") return "labour";
     if (key === "qc_inspection" || key === "quality_control") return "qc";
     if (key === "safety_incident" || key === "safety_checklist") return "safety";
     return key;
+};
+
+const renderApprovalCategoryIcon = (entityType?: string | null) => {
+    const key = normalizeEntityTypeKey(entityType);
+    switch (key) {
+        case "labour":
+            return <Users className="w-10 h-10 text-white" />;
+        case "material":
+            return <Package className="w-10 h-10 text-white" />;
+        case "equipment":
+            return <Wrench className="w-10 h-10 text-white" />;
+        case "drawing":
+            return <PenTool className="w-10 h-10 text-white" />;
+        case "document":
+            return <FileText className="w-10 h-10 text-white" />;
+        case "boq":
+            return <ClipboardList className="w-10 h-10 text-white" />;
+        case "measurement":
+            return <Ruler className="w-10 h-10 text-white" />;
+        case "bill":
+            return <Receipt className="w-10 h-10 text-white" />;
+        case "purchase_order":
+            return <ShoppingCart className="w-10 h-10 text-white" />;
+        case "qc":
+            return <ClipboardCheck className="w-10 h-10 text-white" />;
+        case "safety":
+            return <ShieldAlert className="w-10 h-10 text-white" />;
+        default:
+            return <Briefcase className="w-10 h-10 text-white" />;
+    }
 };
 
 const formatEntityTypeLabel = (raw?: string | null): string => {
@@ -1139,9 +1179,8 @@ const WorkApprovalPage = () => {
                         {/* ── Profile Style Header ────────────────── */}
                         <div className={`${statusColors[selectedApproval.status as keyof typeof statusColors] || 'bg-primary'} rounded-2xl p-8 mb-8 text-white shadow-xl relative overflow-hidden font-inter`}>
                             <div className="relative z-10 flex items-center gap-6 font-inter text-white">
-                                <div className="w-24 h-24 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/20 relative font-inter">
-                                    <span className="text-4xl font-bold font-inter">{selectedApproval.entity_type.charAt(0).toUpperCase()}</span>
-                                    <div className={`absolute -bottom-1 -right-1 w-6 h-6 ${selectedApproval.status === 'Approved' ? 'bg-emerald-400' : 'bg-amber-400'} border-4 border-white/20 rounded-full animate-pulse`} />
+                                <div className="w-24 h-24 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/20 shrink-0 font-inter">
+                                    {renderApprovalCategoryIcon(selectedApproval.entity_type)}
                                 </div>
                                 <div className="font-inter">
                                     <div className="flex items-center gap-3 mb-2 font-inter">

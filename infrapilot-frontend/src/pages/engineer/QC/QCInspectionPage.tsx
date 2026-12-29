@@ -15,7 +15,7 @@ import {
     User,
     Activity,
     RotateCcw,
-    Mail
+    ClipboardCheck
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
 
@@ -125,18 +125,7 @@ const QCInspectionPage = () => {
         report_file: null
     });
     
-    const [errors, setErrors] = useState<Record<string, boolean>>({});
-    const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success'; message: string; fields?: string[] } | null>(null);
-
-    // Auto-hide form notification after 3 seconds
-    useEffect(() => {
-        if (formNotification) {
-            const timer = setTimeout(() => {
-                setFormNotification(null);
-            }, 2000);
-            return () => clearTimeout(timer);
-        }
-    }, [formNotification]);
+    const [errors, setErrors] = useState<Record<string, string>>({});
 
 
     // ──────────────────────────────── PROJECT RESOLUTION ────────────────────────────────
@@ -253,50 +242,51 @@ const QCInspectionPage = () => {
 
     // ──────────────────────────────── ACTIONS ────────────────────────────────
 
+    const clearFieldError = (field: string) => {
+        setErrors(prev => {
+            if (!prev[field]) return prev;
+            const next = { ...prev };
+            delete next[field];
+            return next;
+        });
+    };
+
     const validate = () => {
-        const newErrors: Record<string, boolean> = {};
-        const missingFields: string[] = [];
+        const newErrors: Record<string, string> = {};
 
         if (!formData.project_id) {
-            newErrors.project_id = true;
-            missingFields.push("Project");
+            newErrors.project_id = "Project is required";
         }
         if (!formData.inspection_type) {
-            newErrors.inspection_type = true;
-            missingFields.push("Inspection Type");
+            newErrors.inspection_type = "Inspection Type is required";
         }
         if (!formData.test_type) {
-            newErrors.test_type = true;
-            missingFields.push("Test Type");
+            newErrors.test_type = "Test Type is required";
         }
         if (formData.result === null || formData.result === undefined || formData.result === "") {
-            newErrors.result = true;
-            missingFields.push("Result");
+            newErrors.result = "Result is required";
+        } else if (isNaN(Number(formData.result)) || Number(formData.result) < 0) {
+            newErrors.result = "Result must be 0 or greater";
         }
         if (formData.standard_value === null || formData.standard_value === undefined || formData.standard_value === "") {
-            newErrors.standard_value = true;
-            missingFields.push("Standard Value");
+            newErrors.standard_value = "Standard Value is required";
+        } else if (isNaN(Number(formData.standard_value)) || Number(formData.standard_value) < 0) {
+            newErrors.standard_value = "Standard Value must be 0 or greater";
         }
         if (!formData.status) {
-            newErrors.status = true;
-            missingFields.push("Status");
+            newErrors.status = "Status is required";
+        }
+        if (!String(formData.engineer_name || "").trim()) {
+            newErrors.engineer_name = "Engineer Name is required";
         }
 
         setErrors(newErrors);
-        
-        if (Object.keys(newErrors).length > 0) {
-            setFormNotification({ type: 'error', message: `Mandatory fields required: ${missingFields.join(", ")}`, fields: missingFields });
-            return false;
-        }
-        
-        setFormNotification(null);
-        return true;
+        return Object.keys(newErrors).length === 0;
     };
 
     const handleCreateSubmit = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
 
-        setFormNotification(null);
         if (!validate()) return;
 
 
@@ -321,7 +311,6 @@ const QCInspectionPage = () => {
         if (e) e.preventDefault();
         if (!selectedQc) return;
 
-        setFormNotification(null);
         if (!validate()) return;
 
 
@@ -360,14 +349,13 @@ const QCInspectionPage = () => {
 
 
     const labelClasses = "block text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 ml-1 font-inter";
-    const inputClasses = (error?: boolean) => `
-        w-full px-4 py-2.5 bg-white border-2 
-        ${error ? 'border-rose-400 focus:ring-rose-200 ring-2 ring-rose-300' : 'border-slate-300 hover:border-slate-400 focus:ring-4 focus:ring-primary/10 focus:border-primary'} 
-        rounded-xl text-sm font-bold outline-none transition-all placeholder:text-slate-400 font-inter shadow-sm
+    const inputClasses = (error?: string) => `
+        w-full px-4 py-2.5 bg-white border
+        ${error ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 hover:border-slate-300 focus:ring-2 focus:ring-primary/20 focus:border-primary'}
+        rounded-xl text-sm font-medium text-slate-800 outline-none transition-all placeholder:text-slate-400 font-inter shadow-sm
     `;
 
     const resetForm = () => {
-        setFormNotification(null);
         setErrors({});
         setSelectedFile(null);
         let defaultEngineerName = "";
@@ -413,6 +401,7 @@ const QCInspectionPage = () => {
     };
 
     const openEdit = (qc: QcItem) => {
+        setErrors({});
         setSelectedQc(qc);
         setFormData({
             project_id: qc.project_id || projectId || 0,
@@ -539,45 +528,6 @@ const QCInspectionPage = () => {
 
     return (
         <>
-            {/* Top-Right Floating Toast (matches Drawing/Safety style) */}
-            {formNotification && (
-                <div
-                    style={{
-                        position: 'fixed',
-                        top: '18px',
-                        right: '18px',
-                        zIndex: 99999,
-                        minWidth: '260px',
-                        maxWidth: '380px',
-                        animation: 'slideDownIn 0.32s cubic-bezier(0.16,1,0.3,1)',
-                    }}
-                >
-                    <style>{`
-                        @keyframes slideDownIn {
-                            from { opacity: 0; transform: translateY(-16px); }
-                            to   { opacity: 1; transform: translateY(0); }
-                        }
-                    `}</style>
-                    <div
-                        className="bg-white rounded-2xl flex items-start gap-3 px-4 py-3.5 font-inter"
-                        style={{ boxShadow: '0 4px 24px rgba(0,0,0,0.13)', border: '1px solid #f1f5f9' }}
-                    >
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                            formNotification.type === 'error' ? 'bg-red-500' : 'bg-emerald-500'
-                        }`}>
-                            <span className="text-white text-xs font-bold">
-                                {formNotification.type === 'error' ? '×' : '✓'}
-                            </span>
-                        </div>
-                        <p className="text-sm font-semibold text-slate-800 flex-1 leading-snug">
-                            {formNotification.type === 'error'
-                                ? `Mandatory fields required: ${(formNotification.fields || []).join(', ')}`
-                                : formNotification.message}
-                        </p>
-                        <button type="button" onClick={() => setFormNotification(null)} className="text-slate-300 hover:text-slate-500 text-base leading-none ml-1 mt-0.5 transition-colors">×</button>
-                    </div>
-                </div>
-            )}
             <Navbar title="QC Inspection" breadcrumb={["Engineer", "Quality Control", "Inspection Vault"]} />
 
             <PageTransition className="p-6 bg-slate-50 min-h-screen font-inter">
@@ -726,12 +676,12 @@ const QCInspectionPage = () => {
                                     <thead>
                                         <tr className="bg-slate-100 text-slate-800 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 font-inter">
                                             <th className="px-6 py-4">Project</th>
-                                            <th className="px-6 py-4">Inspection Details</th>
-                                            <th className="px-6 py-4">Test Description</th>
+                                            <th className="px-6 py-4">Inspection Type</th>
+                                            <th className="px-6 py-4">Test Type</th>
                                             <th className="px-6 py-4">Status</th>
                                             <th className="px-6 py-4">Result</th>
                                             <th className="px-6 py-4">Standard Value</th>
-                                            <th className="px-6 py-4">Auditor</th>
+                                            <th className="px-6 py-4">Engineer Name</th>
                                             <th className="px-6 py-4 whitespace-nowrap">View Document</th>
                                             <th className="px-6 py-4 text-right">Actions</th>
                                         </tr>
@@ -943,30 +893,6 @@ const QCInspectionPage = () => {
                 }
             >
                 <div className="p-6 bg-slate-50/30 font-inter max-h-[70vh] overflow-y-auto scrollbar-thin">
-                    {/* Inline Validation Error Banner */}
-                    {formNotification && formNotification.type === 'error' && (
-                        <div className="flex items-start gap-3 px-4 py-3 mb-4 rounded-xl bg-red-50 border border-red-200">
-                            <svg className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                            </svg>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-sm font-bold text-red-600">Validation Error</p>
-                                <p className="text-xs text-red-500 mt-0.5">
-                                    Mandatory fields required: {(formNotification.fields || []).join(', ')}
-                                </p>
-                            </div>
-                            <button type="button" onClick={() => setFormNotification(null)} className="text-red-300 hover:text-red-500 text-base leading-none transition-colors">×</button>
-                        </div>
-                    )}
-                    {formNotification && formNotification.type === 'success' && (
-                        <div className="flex items-center gap-3 px-4 py-3 mb-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                            <svg className="w-4 h-4 text-emerald-500 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                            <p className="text-sm font-bold text-emerald-700 flex-1">{formNotification.message}</p>
-                            <button type="button" onClick={() => setFormNotification(null)} className="text-emerald-300 hover:text-emerald-500 text-base leading-none">×</button>
-                        </div>
-                    )}
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
                         <h3 className="text-sm font-bold text-slate-800 mb-4 border-b border-slate-50 pb-2">Inspection Details</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -975,16 +901,20 @@ const QCInspectionPage = () => {
                                     label="Project"
                                     required
                                     value={formData.project_id?.toString() || ""}
-                                    onChange={(val) => setFormData({ ...formData, project_id: Number(val) })}
+                                    onChange={(val) => {
+                                        const pid = val ? Number(val) : "";
+                                        setFormData({ ...formData, project_id: pid });
+                                        if (pid) clearFieldError("project_id");
+                                    }}
                                     options={projects.map(p => ({
                                         id: (p.project_id || p.id).toString(),
                                         label: p.project_name || p.name
                                     }))}
                                     placeholder="-- Select project --"
-                                    error={!!errors.project_id}
+                                    error={errors.project_id}
                                     searchable={false}
                                 />
-                                {errors.project_id && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
+                                {errors.project_id && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.project_id}</p>}
                             </div>
 
                             <div className="z-[65]">
@@ -1022,13 +952,16 @@ const QCInspectionPage = () => {
                                     label="Inspection Type"
                                     required
                                     value={formData.inspection_type}
-                                    onChange={(val) => setFormData({ ...formData, inspection_type: val })}
+                                    onChange={(val) => {
+                                        setFormData({ ...formData, inspection_type: val });
+                                        if (val) clearFieldError("inspection_type");
+                                    }}
                                     options={INSPECTION_TYPES.map(t => ({ id: t, label: t }))}
-                                    error={!!errors.inspection_type}
+                                    error={errors.inspection_type}
                                     placeholder="-- Select inspection type --"
                                     searchable={false}
                                 />
-                                {errors.inspection_type && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
+                                {errors.inspection_type && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.inspection_type}</p>}
                             </div>
 
                             <div className="z-[62]">
@@ -1036,13 +969,16 @@ const QCInspectionPage = () => {
                                     label="Test Type"
                                     required
                                     value={formData.test_type}
-                                    onChange={(val) => setFormData({ ...formData, test_type: val })}
+                                    onChange={(val) => {
+                                        setFormData({ ...formData, test_type: val });
+                                        if (val) clearFieldError("test_type");
+                                    }}
                                     options={TEST_TYPES.map(t => ({ id: t, label: t }))}
-                                    error={!!errors.test_type}
+                                    error={errors.test_type}
                                     placeholder="-- Select test type --"
                                     searchable={false}
                                 />
-                                {errors.test_type && <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider mt-1 ml-0.5">Required</p>}
+                                {errors.test_type && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.test_type}</p>}
                             </div>
 
                             <div>
@@ -1054,11 +990,15 @@ const QCInspectionPage = () => {
                                     value={formData.result}
                                     onChange={(e) => {
                                         const val = e.target.value;
-                                        setFormData({ ...formData, result: val === "" ? "" : Number(val) });
+                                        const parsed = val === "" ? "" : Number(val);
+                                        setFormData({ ...formData, result: parsed });
+                                        if (val !== "" && !isNaN(Number(val)) && Number(val) >= 0) {
+                                            clearFieldError("result");
+                                        }
                                     }}
                                     className={inputClasses(errors.result)}
                                 />
-                                {errors.result && <p className="mt-1 text-[10px] text-red-600 font-bold ml-1">{errors.result}</p>}
+                                {errors.result && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.result}</p>}
                             </div>
 
                             <div>
@@ -1070,11 +1010,15 @@ const QCInspectionPage = () => {
                                     value={formData.standard_value}
                                     onChange={(e) => {
                                         const val = e.target.value;
-                                        setFormData({ ...formData, standard_value: val === "" ? "" : Number(val) });
+                                        const parsed = val === "" ? "" : Number(val);
+                                        setFormData({ ...formData, standard_value: parsed });
+                                        if (val !== "" && !isNaN(Number(val)) && Number(val) >= 0) {
+                                            clearFieldError("standard_value");
+                                        }
                                     }}
                                     className={inputClasses(errors.standard_value)}
                                 />
-                                {errors.standard_value && <p className="mt-1 text-[10px] text-red-600 font-bold ml-1">{errors.standard_value}</p>}
+                                {errors.standard_value && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.standard_value}</p>}
                             </div>
 
                             <div className="relative z-[59] focus-within:z-[80]">
@@ -1082,17 +1026,20 @@ const QCInspectionPage = () => {
                                     label="Status"
                                     required
                                     value={formData.status}
-                                    onChange={(val) => setFormData({ ...formData, status: val })}
+                                    onChange={(val) => {
+                                        setFormData({ ...formData, status: val });
+                                        if (val) clearFieldError("status");
+                                    }}
                                     options={[
                                         { id: "Pass", label: "Pass" },
                                         { id: "Fail", label: "Fail" }
                                     ]}
-                                    error={!!errors.status}
+                                    error={errors.status}
                                     placeholder="-- Select status --"
                                     searchable={false}
                                     placement="bottom"
                                 />
-                                {errors.status && <p className="mt-1 text-[10px] text-red-600 font-bold ml-1">{errors.status}</p>}
+                                {errors.status && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.status}</p>}
                             </div>
 
                             <div className="relative z-[58] focus-within:z-[80]">
@@ -1100,14 +1047,19 @@ const QCInspectionPage = () => {
                                     label="Engineer Name"
                                     required
                                     value={formData.engineer_name}
-                                    onChange={(val) => setFormData({ ...formData, engineer_name: val })}
+                                    onChange={(val) => {
+                                        setFormData({ ...formData, engineer_name: val });
+                                        if (String(val || "").trim()) clearFieldError("engineer_name");
+                                    }}
                                     options={availableEngineers.map(eng => ({
                                         id: eng.full_name || eng.name,
                                         label: eng.full_name || eng.name
                                     }))}
-                                    placeholder="Enter auditor name..."
+                                    error={errors.engineer_name}
+                                    placeholder="Select engineer name..."
                                     placement="bottom"
                                 />
+                                {errors.engineer_name && <p className="mt-1 text-[11px] font-semibold text-rose-500 ml-1">{errors.engineer_name}</p>}
                             </div>
 
                             <div className="md:col-span-2">
@@ -1184,20 +1136,15 @@ const QCInspectionPage = () => {
                         <div className="bg-primary rounded-xl p-8 mb-8 text-white shadow-2xl relative overflow-hidden font-inter">
                             <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl" />
                             <div className="relative z-10 flex items-center gap-8 font-inter">
-                                <div className="w-24 h-24 bg-white/20 backdrop-blur-xl rounded-xl flex items-center justify-center border border-white/20 shadow-inner font-inter relative">
-                                    <span className="text-4xl font-bold font-inter">{selectedQc.test_type.charAt(0)}</span>
-                                    <div className={`absolute -bottom-1 -right-1 w-6 h-6 border-4 border-slate-800 rounded-full animate-pulse ${selectedQc.status === 'Pass' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                <div className="w-24 h-24 bg-white/20 backdrop-blur-xl rounded-xl flex items-center justify-center border border-white/20 shadow-inner font-inter shrink-0">
+                                    <ClipboardCheck className="w-10 h-10 text-white" />
                                 </div>
-                                <div className="font-inter">
-                                    <div className="flex items-center gap-3 mb-2 font-inter">
+                                <div className="font-inter min-w-0 flex-1">
+                                    <div className="flex items-center gap-3 mb-3 font-inter flex-wrap">
                                         <h3 className="text-2xl font-bold tracking-tight font-inter truncate max-w-[200px]">{selectedQc.test_type}</h3>
                                         <span className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-widest ${selectedQc.status === 'Pass' ? 'bg-emerald-500/20 text-emerald-100' : 'bg-rose-500/20 text-rose-100'}`}>
                                             {selectedQc.status}
                                         </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-white/60 mb-4 font-inter">
-                                        <Mail className="w-3 h-3" />
-                                        <span className="text-[10px] font-bold font-inter uppercase tracking-widest">qc.ref-#{selectedQc.id}</span>
                                     </div>
                                     <div className="px-4 py-1.5 bg-white/15 rounded-xl border border-white/10 inline-block font-inter shadow-sm">
                                         <span className="text-[9px] font-bold uppercase tracking-widest font-inter">INSPECTION: {selectedQc.inspection_type}</span>

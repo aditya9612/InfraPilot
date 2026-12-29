@@ -14,7 +14,15 @@ import {
     RotateCcw,
     HeartPulse,
     Briefcase,
-    Activity
+    Activity,
+    HardHat,
+    Wrench,
+    ShieldAlert,
+    Construction,
+    Flame,
+    Zap,
+    ShieldCheck,
+    AlertTriangle
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
 
@@ -40,6 +48,18 @@ const VIOLATION_TYPES = [
     "Fire Hazard",
     "Electrical Hazard",
 ];
+
+const renderSafetyCategoryIcon = (violationType?: string | null) => {
+    const normalized = String(violationType || "").toLowerCase().trim();
+    if (normalized.includes("helmet")) return <HardHat className="w-10 h-10 text-white" />;
+    if (normalized.includes("equipment")) return <Wrench className="w-10 h-10 text-white" />;
+    if (normalized.includes("harness")) return <ShieldAlert className="w-10 h-10 text-white" />;
+    if (normalized.includes("scaffolding")) return <Construction className="w-10 h-10 text-white" />;
+    if (normalized.includes("fire")) return <Flame className="w-10 h-10 text-white" />;
+    if (normalized.includes("electrical")) return <Zap className="w-10 h-10 text-white" />;
+    if (normalized.includes("ppe")) return <ShieldCheck className="w-10 h-10 text-white" />;
+    return <AlertTriangle className="w-10 h-10 text-white" />;
+};
 
 const SafetyManagementPage = () => {
     const navigate = useNavigate();
@@ -723,8 +743,8 @@ const SafetyManagementPage = () => {
                 {activeTab === "Safety Checklist" && (
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden mb-6 font-inter flex-1 flex flex-col min-h-0">
                         {/* Integrated Filter Bar */}
-                        <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center gap-3 bg-white font-inter w-full">
-                            <div className="relative flex-1 font-inter">
+                        <div className="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white font-inter w-full">
+                            <div className="relative w-full lg:w-auto flex-1 max-w-md font-inter">
                                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-inter">
                                     <Search className="w-4 h-4 font-inter" />
                                 </span>
@@ -733,15 +753,15 @@ const SafetyManagementPage = () => {
                                     placeholder="Search by description, person or violation..."
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
+                                    className="w-full h-10 pl-11 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 font-inter"
                                 />
                             </div>
-                            <div className="flex flex-wrap items-center gap-2.5 font-inter shrink-0">
+                            <div className="flex flex-wrap items-center gap-3 font-inter shrink-0">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap hidden sm:inline">Filter:</span>
                                 <select
                                     value={filterViolationType}
                                     onChange={(e) => setFilterViolationType(e.target.value)}
-                                    className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer shadow-sm focus:border-primary focus:ring-2 focus:ring-primary/20 font-inter"
+                                    className="h-10 bg-slate-50 border border-slate-200 rounded-xl px-4 text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer shadow-sm focus:border-primary focus:ring-2 focus:ring-primary/20 font-inter"
                                 >
                                     <option value="">All Violation Types</option>
                                     {VIOLATION_TYPES.map(vt => (
@@ -749,7 +769,7 @@ const SafetyManagementPage = () => {
                                     ))}
                                 </select>
                                 {activeStatFilter !== "All" && (
-                                    <button onClick={() => setActiveStatFilter("All")} className="p-2 text-slate-400 hover:text-rose-500 transition-colors font-inter bg-white border border-slate-200 rounded-xl shadow-sm" title="Clear Stat Filter">
+                                    <button onClick={() => setActiveStatFilter("All")} className="h-10 w-10 flex items-center justify-center text-slate-400 hover:text-rose-500 transition-colors font-inter bg-white border border-slate-200 rounded-xl shadow-sm" title="Clear Stat Filter">
                                         <RotateCcw className="w-4 h-4" />
                                     </button>
                                 )}
@@ -757,7 +777,7 @@ const SafetyManagementPage = () => {
                                 <select
                                     value={sortOrder}
                                     onChange={(e) => setSortOrder(e.target.value as "latest" | "oldest")}
-                                    className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer shadow-sm focus:border-primary focus:ring-2 focus:ring-primary/20 font-inter"
+                                    className="h-10 bg-slate-50 border border-slate-200 rounded-xl px-4 text-xs font-bold uppercase tracking-wider text-slate-700 outline-none cursor-pointer shadow-sm focus:border-primary focus:ring-2 focus:ring-primary/20 font-inter"
                                 >
                                     <option value="latest">Latest First</option>
                                     <option value="oldest">Oldest First</option>
@@ -775,10 +795,10 @@ const SafetyManagementPage = () => {
                                 <table className="w-full text-left font-inter min-w-[1000px]">
                                     <thead>
                                         <tr className="bg-slate-50/80 text-slate-800 text-[10px] font-bold uppercase tracking-widest border-b border-slate-200 font-inter">
-                                            <th className="px-6 py-4 font-inter">Incident Details</th>
+                                            <th className="px-6 py-4 font-inter">Date</th>
                                             <th className="px-6 py-4 font-inter">Project Name</th>
                                             <th className="px-6 py-4 font-inter">Task</th>
-                                            <th className="px-6 py-4 font-inter">Incident Summary</th>
+                                            <th className="px-6 py-4 font-inter">Description</th>
                                             <th className="px-6 py-4 font-inter">Violation Type</th>
                                             <th className="px-6 py-4 font-inter">Status</th>
                                             <th className="px-6 py-4 font-inter">Responsible Person</th>
@@ -1198,9 +1218,8 @@ const SafetyManagementPage = () => {
                         <div className="bg-primary rounded-xl p-8 mb-8 text-white shadow-2xl relative overflow-hidden font-inter">
                             <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl" />
                             <div className="relative z-10 flex items-center gap-8 font-inter">
-                                <div className="w-24 h-24 bg-white/20 backdrop-blur-xl rounded-xl flex items-center justify-center border border-white/20 shadow-inner font-inter relative">
-                                    <span className="text-4xl font-bold font-inter text-center leading-none px-2">{selectedIncident.violation_type.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
-                                    <div className={`absolute -bottom-1 -right-1 w-6 h-6 border-4 border-slate-800 rounded-full animate-pulse ${selectedIncident.safety_checklist_status === 'resolved' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                                <div className="w-24 h-24 bg-white/20 backdrop-blur-xl rounded-xl flex items-center justify-center border border-white/20 shadow-inner font-inter shrink-0">
+                                    {renderSafetyCategoryIcon(selectedIncident.violation_type)}
                                 </div>
                                 <div className="font-inter min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2.5 mb-3 font-inter">

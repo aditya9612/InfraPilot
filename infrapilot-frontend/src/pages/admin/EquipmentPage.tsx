@@ -1,4 +1,3 @@
-import { generateEquipmentReportPDF } from "../../utils/equipmentPDFGenerator";
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -700,9 +699,7 @@ const EquipmentPage = () => {
         if (costRaw === undefined || costRaw === null || costRaw === '' || isNaN(Number(costRaw)) || Number(costRaw) < 0) {
             nextErrors.cost = "Cost is required";
         }
-        if (!formData.next_maintenance_date) {
-            nextErrors.next_maintenance_date = "Next Maintenance Date is required";
-        } else if (formData.maintenance_date && formData.next_maintenance_date < formData.maintenance_date) {
+        if (formData.next_maintenance_date && formData.maintenance_date && formData.next_maintenance_date < formData.maintenance_date) {
             nextErrors.next_maintenance_date = "Next maintenance date cannot be earlier than maintenance date";
         }
 
@@ -721,7 +718,7 @@ const EquipmentPage = () => {
                     description: formData.description.trim(),
                     maintenance_date: formData.maintenance_date,
                     cost: Number(formData.cost),
-                    next_maintenance_date: formData.next_maintenance_date,
+                    next_maintenance_date: formData.next_maintenance_date || undefined,
                     project_id: derivedProjectId,
                     boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : undefined
                 });
@@ -730,7 +727,7 @@ const EquipmentPage = () => {
                     description: formData.description.trim(),
                     maintenance_date: formData.maintenance_date,
                     cost: Number(formData.cost),
-                    next_maintenance_date: formData.next_maintenance_date,
+                    next_maintenance_date: formData.next_maintenance_date || undefined,
                     project_id: derivedProjectId,
                     boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : undefined
                 });
@@ -1637,27 +1634,11 @@ const EquipmentPage = () => {
 
     const exportPdf = async () => {
         try {
-            const activeProject = projects.find(p => Number(p.id) === Number(selectedProjectId));
-            generateEquipmentReportPDF({
-                equipmentList: currentListData && currentListData.length > 0 ? currentListData : equipmentList,
-                projectMap,
-                projectName: activeProject?.project_name || (selectedProjectId ? `Project #${selectedProjectId}` : "All Projects"),
-                stats: {
-                    total: equipmentList.length,
-                    available: availableCount,
-                    allocated: allocatedCount,
-                    maintenance: maintenanceAlerts.length
-                }
-            });
+            await equipmentService.exportPdf(selectedProjectId || undefined);
             toast.success("PDF exported successfully");
         } catch (error) {
-            console.error("PDF generation error:", error);
-            try {
-                await equipmentService.exportPdf();
-                toast.success("PDF exported successfully");
-            } catch {
-                toast.error("Failed to export PDF");
-            }
+            console.error("PDF export error:", error);
+            toast.error("Failed to export PDF");
         }
     };
 
@@ -2005,20 +1986,22 @@ const EquipmentPage = () => {
 
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">LINK TO BOQ ITEM (OPTIONAL)</label>
-                        <select
-                            value={formData.boq_item_id || ''}
-                            onChange={(e) => setFormData({ ...formData, boq_item_id: e.target.value ? Number(e.target.value) : null })}
-                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300"
-                        >
-                            <option value="">-- No BOQ item linked --</option>
-                            {boqsList.map(boq => {
-                                const id = boq.id || boq.boq_item_id || boq.boq_id;
-                                const name = boq.item_name || boq.item_description || boq.description || boq.work_description || boq.name || `BOQ Item #${id}`;
-                                return (
-                                    <option key={id} value={id}>{name}</option>
-                                );
-                            })}
-                        </select>
+                        <CustomSelect
+                            value={formData.boq_item_id ? String(formData.boq_item_id) : ''}
+                            onChange={(val) => setFormData({ ...formData, boq_item_id: val ? Number(val) : null })}
+                            options={[
+                                { id: '', label: '-- No BOQ item linked --' },
+                                ...boqsList.map(boq => {
+                                    const id = boq.id || boq.boq_item_id || boq.boq_id;
+                                    const name = boq.item_name || boq.item_description || boq.description || boq.work_description || boq.name || `BOQ Item #${id}`;
+                                    return { id: String(id), label: name };
+                                })
+                            ]}
+                            placeholder="-- No BOQ item linked --"
+                            searchable={false}
+                            maxHeight="max-h-48"
+                            portal
+                        />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div>
@@ -2138,7 +2121,8 @@ const EquipmentPage = () => {
                                 }))
                             ]}
                             placeholder="-- Select Equipment --"
-                            searchable={modalEquipmentList.length > 5}
+                            searchable={false}
+                            portal
                             maxHeight="max-h-48"
                             error={Boolean(maintenanceErrors.equipment_id)}
                         />
@@ -2185,20 +2169,22 @@ const EquipmentPage = () => {
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">LINK TO BOQ ITEM (OPTIONAL)</label>
-                        <select
-                            value={formData.boq_item_id || ''}
-                            onChange={(e) => setFormData({ ...formData, boq_item_id: e.target.value ? Number(e.target.value) : null })}
-                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300"
-                        >
-                            <option value="">-- No BOQ item linked --</option>
-                            {boqsList.map(boq => {
-                                const id = boq.id || boq.boq_item_id || boq.boq_id;
-                                const name = boq.item_name || boq.item_description || boq.description || boq.work_description || boq.name || `BOQ Item #${id}`;
-                                return (
-                                    <option key={id} value={id}>{name}</option>
-                                );
-                            })}
-                        </select>
+                        <CustomSelect
+                            value={formData.boq_item_id ? String(formData.boq_item_id) : ''}
+                            onChange={(val) => setFormData({ ...formData, boq_item_id: val ? Number(val) : null })}
+                            options={[
+                                { id: '', label: '-- No BOQ item linked --' },
+                                ...boqsList.map(boq => {
+                                    const id = boq.id || boq.boq_item_id || boq.boq_id;
+                                    const name = boq.item_name || boq.item_description || boq.description || boq.work_description || boq.name || `BOQ Item #${id}`;
+                                    return { id: String(id), label: name };
+                                })
+                            ]}
+                            placeholder="-- No BOQ item linked --"
+                            searchable={false}
+                            maxHeight="max-h-48"
+                            portal
+                        />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div>
@@ -2240,14 +2226,14 @@ const EquipmentPage = () => {
                         </div>
                     </div>
                     <div>
-                        <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">NEXT MAINTENANCE DATE <span className="text-rose-500">*</span></label>
+                        <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">NEXT MAINTENANCE DATE (OPTIONAL)</label>
                         <input
                             type="date"
                             value={formData.next_maintenance_date || ''}
                             onChange={(e) => {
                                 const val = e.target.value;
                                 setFormData({ ...formData, next_maintenance_date: val });
-                                if (val && (!formData.maintenance_date || val >= formData.maintenance_date)) {
+                                if (!val || !formData.maintenance_date || val >= formData.maintenance_date) {
                                     setMaintenanceErrors(prev => { const next = { ...prev }; delete next.next_maintenance_date; return next; });
                                 }
                             }}
@@ -2259,7 +2245,7 @@ const EquipmentPage = () => {
                     </div>
                     <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => { setFormData({}); setMaintenanceErrors({}); setIsMaintenanceModalOpen(false); }} className="px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-amber-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all">Schedule</button>
+                        <button type="submit" className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95">Schedule</button>
                     </div>
                 </form>
             </Modal>
@@ -2295,7 +2281,8 @@ const EquipmentPage = () => {
                                 }))
                             ]}
                             placeholder="Select Equipment"
-                            searchable={globalEquipment.length > 5}
+                            searchable={false}
+                            portal
                             maxHeight="max-h-48"
                             error={formNotification?.fields?.some(f => f.toUpperCase().includes('EQUIPMENT'))}
                         />
@@ -2430,7 +2417,7 @@ const EquipmentPage = () => {
                     </div>
                     <div className="flex justify-end gap-3 mt-6">
                         <button type="button" onClick={() => { setFormData({}); setFormNotification(null); setIsRentalModalOpen(false); }} className="px-6 py-2.5 bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 rounded-xl text-sm font-bold transition-all shadow-sm">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-purple-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-500/20 hover:bg-purple-600 transition-all active:scale-95">Save Rental</button>
+                        <button type="submit" className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95">Save Rental</button>
                     </div>
                 </form>
             </Modal>
@@ -2757,7 +2744,7 @@ const EquipmentPage = () => {
                         </div>
 
                         <div className="flex gap-3">
-                            <button onClick={() => setIsLogsModalOpen(false)} className="flex-1 py-3 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-slate-50 transition-colors">Close</button>
+                            <button onClick={() => setIsLogsModalOpen(false)} className="w-full py-3.5 bg-primary hover:bg-blue-600 text-white rounded-xl text-xs font-bold uppercase tracking-widest shadow-lg shadow-primary/20 transition-all active:scale-95">Close</button>
                         </div>
                     </div>
                 )}

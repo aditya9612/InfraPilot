@@ -31,6 +31,13 @@ const conditionColors: Record<string, string> = {
     'MAINTENANCE': 'bg-blue-500 text-white',
 };
 
+const conditionCloseColors: Record<string, string> = {
+    'GOOD': 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/20',
+    'REPAIR': 'bg-orange-500 hover:bg-orange-600 shadow-orange-500/20',
+    'DAMAGED': 'bg-red-500 hover:bg-red-600 shadow-red-500/20',
+    'MAINTENANCE': 'bg-blue-500 hover:bg-blue-600 shadow-blue-500/20',
+};
+
 const conditionDisplay: Record<string, string> = {
     'GOOD': 'GOOD',
     'REPAIR': 'REPAIR',
@@ -2800,14 +2807,14 @@ const MachineryPage = () => {
             <Modal isOpen={isViewModalOpen} onClose={() => setIsViewModalOpen(false)} title="Equipment Details" maxWidth="max-w-xl">
                 {selectedEquipment && (
                     <div className="p-6 font-inter">
-                        <div className={`rounded-2xl p-6 mb-6 text-white shadow-lg relative overflow-hidden ${conditionColors[selectedEquipment.condition]?.split(' ')[0] || 'bg-primary'}`}>
+                        <div className={`rounded-2xl p-6 mb-6 text-white shadow-lg relative overflow-hidden ${conditionColors[String(selectedEquipment.condition || '').toUpperCase()]?.split(' ')[0] || 'bg-primary'}`}>
                             <div className="relative z-10">
                                 <div className="flex items-center gap-3 mb-1">
                                     <h3 className="text-2xl font-bold tracking-tight">{selectedEquipment.equipment_name}</h3>
                                     <span className="px-2 py-0.5 bg-white/20 rounded text-[10px] font-bold uppercase tracking-widest">{selectedEquipment.equipment_code}</span>
                                 </div>
                                 <span className="inline-block px-2.5 py-1 bg-white/20 rounded-lg text-[10px] font-bold uppercase tracking-widest mt-2">
-                                    Condition: {conditionDisplay[selectedEquipment.condition] || selectedEquipment.condition}
+                                    Condition: {conditionDisplay[String(selectedEquipment.condition || '').toUpperCase()] || selectedEquipment.condition}
                                 </span>
                             </div>
                         </div>
@@ -2854,7 +2861,12 @@ const MachineryPage = () => {
                         </div>
 
                         <div>
-                            <button onClick={() => setIsViewModalOpen(false)} className="w-full py-3.5 bg-primary text-white rounded-xl text-xs font-bold transition-all shadow-xl shadow-primary/20 hover:bg-blue-600 active:scale-95 font-inter">Close</button>
+                            <button
+                                onClick={() => setIsViewModalOpen(false)}
+                                className={`w-full py-3.5 text-white rounded-xl text-xs font-bold transition-all shadow-xl active:scale-95 font-inter ${conditionCloseColors[String(selectedEquipment.condition || '').toUpperCase()] || 'bg-primary hover:bg-blue-600 shadow-primary/20'}`}
+                            >
+                                Close
+                            </button>
                         </div>
                     </div>
                 )}

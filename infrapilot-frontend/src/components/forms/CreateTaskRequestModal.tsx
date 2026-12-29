@@ -103,22 +103,23 @@ export default function CreateTaskRequestModal({ isOpen, onClose, onSuccess, pro
     setErrors({});
     setIsSubmitting(true);
     try {
-      const payload: any = {
-        project_id: Number(formData.project_id),
-      };
-      if (formData.title) payload.title = formData.title;
-      if (formData.category) payload.category = formData.category;
-      if (formData.priority) payload.priority = formData.priority;
-      if (formData.description) payload.description = formData.description;
-      if (formData.assigned_to) payload.assigned_to = Number(formData.assigned_to);
-      if (attachmentFile) payload.attachment = attachmentFile;
+      const submitData = new FormData();
+      submitData.append("project_id", String(Number(formData.project_id)));
+      if (formData.title) submitData.append("title", formData.title);
+      if (formData.category) submitData.append("category", formData.category);
+      if (formData.priority) submitData.append("priority", formData.priority);
+      if (formData.description) submitData.append("description", formData.description);
+      if (formData.assigned_to) submitData.append("assigned_to", String(Number(formData.assigned_to)));
+      if (attachmentFile instanceof File) submitData.append("attachment", attachmentFile);
 
-      await projectService.createTaskRequest(Number(formData.project_id), payload);
+      await projectService.createTaskRequest(Number(formData.project_id), submitData);
       toast.success("Task Request created successfully!");
       onSuccess();
       onClose();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || err.response?.data?.detail?.[0]?.msg || "Failed to create task request");
+      const detail = err.response?.data?.detail;
+      const errMsg = err.response?.data?.message || (typeof detail === "string" ? detail : detail?.[0]?.msg) || "Failed to create task request";
+      toast.error(errMsg);
     } finally {
       setIsSubmitting(false);
     }

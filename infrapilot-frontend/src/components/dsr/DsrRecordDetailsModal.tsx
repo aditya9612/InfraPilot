@@ -105,7 +105,7 @@ const DsrRecordDetailsModal = ({ record, tasksMap = {}, onClose }: DsrRecordDeta
           onClick={onClose}
           className="w-full rounded-2xl bg-primary py-3.5 text-xs font-black uppercase tracking-widest text-white shadow-lg shadow-blue-600/20 transition-colors hover:bg-blue-700"
         >
-          Dismiss Report
+          Close
         </button>
       }
     >

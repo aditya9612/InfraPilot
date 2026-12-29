@@ -836,15 +836,18 @@ export const projectService = {
         payload.append('project_id', String(requestData.project_id || projectId));
         for (const [key, value] of Object.entries(requestData)) {
           if (value !== undefined && value !== null && key !== 'project_id' && value !== "") {
-            payload.append(key, typeof value === 'object' && !(value instanceof File) ? JSON.stringify(value) : String(value));
+            if (value instanceof File || value instanceof Blob) {
+              const targetKey = key === 'attachment_file' && !requestData.attachment ? 'attachment' : key;
+              payload.append(targetKey, value);
+            } else {
+              payload.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+            }
           }
         }
       }
 
       console.log(`Creating task request at: ${endpoint}`);
-      const response = await api.post(endpoint, payload, {
-        headers: { "Content-Type": "multipart/form-data" }
-      });
+      const response = await api.post(endpoint, payload);
       return response.data;
     } catch (error: any) {
       console.error("Create Task Request API Error:", {
