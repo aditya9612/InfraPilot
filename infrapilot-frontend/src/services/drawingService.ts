@@ -228,77 +228,102 @@ export const drawingService = {
      * Download Document
      * GET /api/v1/drawings/documents/download/{id}
      */
-    async downloadDocument(id: number | string, fileName?: string, originalUrl?: string) {
-        try {
-            console.log(`GET /api/v1/drawings/documents/download/${id}`);
-            const response = await api.get(`/drawings/documents/download/${id}`, {
-                responseType: 'blob'
-            });
+ async downloadDocument(
+  id: number | string,
+  fileName?: string,
+  originalUrl?: string
+) {
+  try {
+    const response = await api.get(
+      `/drawings/documents/download/${id}`,
+      { responseType: "blob" }
+    );
 
-            const contentType = response.data.type || String(response.headers['content-type'] || '');
-            let extension = 'pdf'; // Default
+    const blob = response.data;
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
 
-            // Determine from content type
-            if (contentType.includes('image/png')) extension = 'png';
-            else if (contentType.includes('image/jpeg') || contentType.includes('image/jpg')) extension = 'jpg';
-            else if (contentType.includes('spreadsheet') || contentType.includes('excel')) extension = 'xlsx';
-            else if (contentType.includes('word') || contentType.includes('document')) extension = 'docx';
-            // If content-type is generic, try to determine from original URL
-            else if (originalUrl) {
-                const lowerUrl = originalUrl.toLowerCase();
-                if (lowerUrl.endsWith('.png')) extension = 'png';
-                else if (lowerUrl.endsWith('.jpg') || lowerUrl.endsWith('.jpeg')) extension = 'jpg';
-            }
+    const contentType = String(
+      response.headers?.["content-type"] || blob.type || ""
+    ).toLowerCase();
 
-            const rawBlob = new Blob([response.data]);
+    let extension = "";
+    let mimeType = "";
 
-            // If it resolved to generic octet-stream, try sniffing magic bytes to catch images
-            if (contentType.includes('octet-stream') || contentType.includes('application/pdf')) {
-                const buffer = await rawBlob.arrayBuffer();
-                const bytes = new Uint8Array(buffer.slice(0, 4));
-                // PNG
-                if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
-                    extension = 'png';
-                }
-                // JPEG
-                else if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
-                    extension = 'jpg';
-                }
-                // GIF
-                else if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
-                    extension = 'gif';
-                }
-                // WEBP
-                else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
-                    extension = 'webp';
-                }
-            }
+    // Detect actual file format using its binary signature.
+    if (
+      bytes[0] === 0xFF &&
+      bytes[1] === 0xD8 &&
+      bytes[2] === 0xFF
+    ) {
+      extension = "jpg";
+      mimeType = "image/jpeg";
+    } else if (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4E &&
+      bytes[3] === 0x47
+    ) {
+      extension = "png";
+      mimeType = "image/png";
+    } else if (
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46
+    ) {
+      extension = "pdf";
+      mimeType = "application/pdf";
+    } else {
+      // Detect JSON or HTML error responses.
+      const text = new TextDecoder().decode(
+        buffer.slice(0, 500)
+      ).trimStart();
 
-            // Extract original filename from Content-Disposition header if available
-            let headerFileName = '';
-            const disposition = response.headers?.['content-disposition'];
-            if (disposition) {
-                const match = String(disposition).match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-                if (match && match[1]) {
-                    headerFileName = match[1].replace(/['"]/g, '').trim();
-                }
-            }
+      if (
+        text.startsWith("{") ||
+        text.startsWith("[") ||
+        text.startsWith("<")
+      ) {
+        throw new Error(
+          `API returned JSON/HTML instead of the actual file. Content-Type: ${contentType}`
+        );
+      }
 
-            const url = window.URL.createObjectURL(rawBlob);
-            const link = document.createElement('a');
-            link.href = url;
-            const resolvedBaseName = headerFileName || fileName;
-            const finalName = resolvedBaseName ? (resolvedBaseName.includes('.') ? resolvedBaseName : `${resolvedBaseName}.${extension}`) : `document_${id}.${extension}`;
-            link.setAttribute('download', finalName);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            return true;
-        } catch (error: any) {
-            console.error(`Download Document ${id} Failed:`, error?.message);
-            throw error;
-        }
-    },
+      throw new Error(
+        `Unable to identify downloaded file. Content-Type: ${contentType}`
+      );
+    }
+
+    const downloadBlob = new Blob([buffer], {
+      type: mimeType
+    });
+
+    const baseName = (fileName || `drawing_${id}`)
+      .replace(/\.[^/.]+$/, "");
+
+    const finalName = `${baseName}.${extension}`;
+
+    const url = window.URL.createObjectURL(downloadBlob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = finalName;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 1000);
+
+    return true;
+  } catch (error: any) {
+    console.error("Drawing download failed:", error);
+    throw error;
+  }
+},
 
     /**
      * Get a specific drawing document as a Blob (for secure preview)

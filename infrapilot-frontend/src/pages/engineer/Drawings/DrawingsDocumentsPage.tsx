@@ -239,7 +239,7 @@ const DrawingsDocumentsPage = () => {
                         .then(res => { versionsResult.value.push(...res); })
                         .catch(err => console.error("Failed getList:", err))
                 );
-                
+
                 promises.push(
                     drawingService.getVersions(activeProjectId, versionParams)
                         .then(res => { versionsResult.value.push(...res); })
@@ -297,7 +297,7 @@ const DrawingsDocumentsPage = () => {
             let combined = [...apiDrawings, ...apiDocs];
             combined = combined.filter((v, i, a) => a.findIndex(t => (t.id === v.id)) === i);
             combined.sort((a, b) => (b.id || 0) - (a.id || 0));
-            
+
             setDrawingData(combined);
 
 
@@ -369,7 +369,7 @@ const DrawingsDocumentsPage = () => {
 
         if (!isEditMode && !formData.project_id) newErrors.project_id = "Required";
         if (!isEditMode && !photoFile && !formData.file) newErrors.file = "Blueprint file is required";
-        
+
         setErrors(newErrors);
 
         if (Object.keys(newErrors).length > 0) {
@@ -379,8 +379,8 @@ const DrawingsDocumentsPage = () => {
             if (newErrors.version) missingFields.push(newErrors.version === "Required" ? "Version" : newErrors.version);
             if (newErrors.file) missingFields.push("File");
 
-            const errorMsg = missingFields.some(f => f.includes("exceed")) 
-                ? missingFields.join("; ") 
+            const errorMsg = missingFields.some(f => f.includes("exceed"))
+                ? missingFields.join("; ")
                 : `Mandatory fields required: ${missingFields.join(", ")}`;
             setFormNotification({ type: 'error', message: errorMsg });
             toast.error(errorMsg);
@@ -704,18 +704,16 @@ const DrawingsDocumentsPage = () => {
             });
             setFormNotification(null);
             toast.success("Document created successfully", { id: toastId });
-            setIsDocCreateModalOpen(false);
-            setDocCreateFormData({ project_id: projectId || 0, title: "", document_type: "", parent_id: "", remarks: "", file: null });
-            setDocCreateErrors({});
-            if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
-            fetchDrawings();
-        } catch (error: any) {
-            const detail = String(error?.response?.data?.detail || error?.response?.data?.message || "").trim();
-            const message = detail.toLowerCase().includes("already exists")
-                ? "Document already exists."
-                : (detail || "Failed to create document. Please try again.");
-            setFormNotification({ type: 'error', message });
-            toast.error(message, { id: toastId });
+            setTimeout(() => {
+                setIsDocCreateModalOpen(false);
+                setDocCreateFormData({ project_id: projectId || 0, title: "", document_type: "", parent_id: "", remarks: "", file: null });
+                setDocCreateErrors({});
+                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
+                fetchDrawings();
+            }, 1500);
+        } catch (error) {
+            setFormNotification({ type: 'error', message: 'Failed to create document. Please try again.' });
+            toast.error("Only PDF files allowed.", { id: toastId });
         } finally {
             isDocSubmittingRef.current = false;
             setIsSubmitting(false);
@@ -773,7 +771,7 @@ const DrawingsDocumentsPage = () => {
                 link.href = objectUrl;
 
                 const extension = (serverFileName || file_url).replace(/\\/g, '/').split('.').pop()?.split('?')[0] || 'pdf';
-                
+
                 // Priority: server original filename > document title > drawing name > 'document'
                 let chosenName = serverFileName;
                 if (!chosenName) {
@@ -873,7 +871,7 @@ const DrawingsDocumentsPage = () => {
                 } else {
                     docsCount++;
                 }
-                
+
                 const resolvedStatus = resolveApprovalStatus(d);
                 if (resolvedStatus === "PENDING" || resolvedStatus === "UNDER_REVIEW") {
                     pendingApprovals++;
@@ -1031,7 +1029,7 @@ const DrawingsDocumentsPage = () => {
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 mb-6 md:mb-8 font-inter">
                         <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
-                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">All Files</span>
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Drawings</span>
                             <div className="flex items-baseline gap-2">
                                 <span className="text-3xl font-black text-slate-800 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
                             </div>
@@ -1043,6 +1041,27 @@ const DrawingsDocumentsPage = () => {
                                 <span className="text-3xl font-black text-amber-500 tracking-tight">{stats.drawings}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">Images & CAD</span>
+                        </div>
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Approved</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-emerald-600 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
+                        </div>
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rejected</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-danger tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
+                        </div>
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Under Review</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-blue-700 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
                         </div>
                     </div>
                 )}
@@ -1162,8 +1181,7 @@ const DrawingsDocumentsPage = () => {
                                                         {(() => {
                                                             const st = resolveApprovalStatus(drawing);
                                                             return (
-                                                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest border w-fit font-inter ${
-                                                                    st === "APPROVED"
+                                                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest border w-fit font-inter ${st === "APPROVED"
                                                                         ? "bg-emerald-50 text-emerald-600 border-emerald-200"
                                                                         : st === "PENDING"
                                                                             ? "bg-amber-50 text-amber-600 border-amber-200"
@@ -1215,9 +1233,9 @@ const DrawingsDocumentsPage = () => {
                                     <thead className="bg-slate-100 border-b border-slate-200">
                                         <tr className="bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wider font-inter">
                                             <th className="px-6 py-4 font-inter text-slate-700">Asset</th>
-                                            <th className="px-6 py-4 font-inter text-slate-700">Engineering Asset</th>
+                                            <th className="px-6 py-4 font-inter text-slate-700">Drawing Name</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Project Name</th>
-                                            <th className="px-6 py-4 font-inter text-slate-700">Version Profile</th>
+                                            <th className="px-6 py-4 font-inter text-slate-700">Version</th>
                                             <th className="px-4 py-4 font-inter text-slate-700">Approval Status</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Uploaded By</th>
                                             <th className="px-6 py-4 font-inter text-slate-700">Updated At</th>
@@ -1325,8 +1343,7 @@ const DrawingsDocumentsPage = () => {
                                                         {(() => {
                                                             const st = resolveApprovalStatus(drawing);
                                                             return (
-                                                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest border w-fit font-inter ${
-                                                                    st === "APPROVED"
+                                                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest border w-fit font-inter ${st === "APPROVED"
                                                                         ? "bg-emerald-50 text-emerald-600 border-emerald-200"
                                                                         : st === "PENDING"
                                                                             ? "bg-amber-50 text-amber-600 border-amber-200"
@@ -1745,7 +1762,7 @@ const DrawingsDocumentsPage = () => {
                                     value={folderFormData.title}
                                     onChange={(e) => setFolderFormData({ ...folderFormData, title: e.target.value })}
                                     className={inputClasses()}
-                                   
+
                                 />
                             </div>
                             <div className="font-inter md:col-span-1">
@@ -1755,7 +1772,7 @@ const DrawingsDocumentsPage = () => {
                                     value={folderFormData.parent_id}
                                     onChange={(e) => setFolderFormData({ ...folderFormData, parent_id: e.target.value ? Number(e.target.value) : "" })}
                                     className={inputClasses()}
-                                   
+
                                 />
                             </div>
                         </div>
@@ -1886,9 +1903,8 @@ const DrawingsDocumentsPage = () => {
                                     />
                                     <label
                                         htmlFor="edit-doc-file-input"
-                                        className={`w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm flex items-center justify-between cursor-pointer hover:bg-slate-100/60 transition-all font-inter ${
-                                            docEditFormData.file ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20' : 'text-slate-400 font-medium'
-                                        }`}
+                                        className={`w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm flex items-center justify-between cursor-pointer hover:bg-slate-100/60 transition-all font-inter ${docEditFormData.file ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20' : 'text-slate-400 font-medium'
+                                            }`}
                                     >
                                         <div className="flex items-center gap-2 truncate">
                                             <Upload className="w-4 h-4 text-slate-400 shrink-0" />
@@ -2034,18 +2050,7 @@ const DrawingsDocumentsPage = () => {
                             <div className="font-inter">
                                 <div className="flex items-center justify-between mb-1.5">
                                     <label className={`${labelClasses} !mb-0`}>File <span className="text-rose-500">*</span></label>
-                                    {docCreateFormData.file && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setDocCreateFormData((prev: any) => ({ ...prev, file: null }));
-                                                if (docCreateFileInputRef.current) docCreateFileInputRef.current.value = "";
-                                            }}
-                                            className="text-rose-600 hover:text-rose-700 text-xs font-bold flex items-center gap-1 font-inter"
-                                        >
-                                            <XIcon className="w-3.5 h-3.5" /> Remove
-                                        </button>
-                                    )}
+
                                 </div>
                                 <div className="relative">
                                     <input
@@ -2069,13 +2074,12 @@ const DrawingsDocumentsPage = () => {
                                             }
                                         }}
                                     />
-                                    <div className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm flex items-center justify-between transition-all font-inter ${
-                                        docCreateErrors.file
+                                    <div className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm flex items-center justify-between transition-all font-inter ${docCreateErrors.file
                                             ? 'border-rose-300 bg-rose-50/30 text-rose-500'
                                             : docCreateFormData.file
-                                            ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20'
-                                            : 'border-slate-200 text-slate-400 font-medium'
-                                    }`}>
+                                                ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20'
+                                                : 'border-slate-200 text-slate-400 font-medium'
+                                        }`}>
                                         <label
                                             htmlFor="upload-doc-file-input"
                                             className="flex items-center gap-2 truncate flex-1 cursor-pointer min-w-0"

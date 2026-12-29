@@ -1275,7 +1275,7 @@ const MaterialRequestPage = () => {
                                     step="any"
                                     value={formData.quantity}
                                     onChange={handleInputChange}
-                                    placeholder={multiItemMode ? "Auto-summed from items" : "Qty"}
+                                    placeholder={multiItemMode ? "Auto-summed from items" : "Enter Quantity"}
                                     className={inputClasses(errors.quantity)}
                                 />
                                 {errors.quantity && <p className="mt-1.5 text-xs text-rose-500 font-medium ml-1">{errors.quantity}</p>}

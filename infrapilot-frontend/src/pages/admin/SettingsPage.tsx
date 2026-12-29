@@ -286,20 +286,20 @@ const SettingsPage: React.FC = () => {
                 <div className="flex items-center gap-1 bg-white/80 backdrop-blur-md p-1.5 rounded-2xl w-fit mb-10 border border-slate-200 shadow-sm transition-all">
                     <button
                         onClick={() => setActiveTab("general")}
-                        className={`px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeTab === "general" ? "bg-slate-900 text-white shadow-xl scale-105" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}
+                        className={`px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeTab === "general" ? "bg-primary text-white shadow-xl scale-105" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}
                     >
                         ⚙️ General Settings
                     </button>
                     <button
                         onClick={() => setActiveTab("personal")}
-                        className={`px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeTab === "personal" ? "bg-slate-900 text-white shadow-xl scale-105" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}
+                        className={`px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeTab === "personal" ? "bg-primary text-white shadow-xl scale-105" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}
                     >
                         👤 My Account
                     </button>
                     {isAdmin && (
                         <button
                             onClick={() => setActiveTab("company")}
-                            className={`px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeTab === "company" ? "bg-slate-900 text-white shadow-xl scale-105" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}
+                            className={`px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeTab === "company" ? "bg-primary text-white shadow-xl scale-105" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}
                         >
                             🏢 Company Settings
                         </button>
@@ -341,7 +341,7 @@ const SettingsPage: React.FC = () => {
                                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Unit System</label>
                                     <div className="grid grid-cols-2 gap-3">
                                         {unitOptions.system.map(u => (
-                                            <button key={u} onClick={() => setUnitSystem(u)} className={`py-3 rounded-xl text-xs font-bold border transition-all ${unitSystem === u ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 text-slate-500 border-slate-200"}`}>{u}</button>
+                                            <button key={u} onClick={() => setUnitSystem(u)} className={`py-3 rounded-xl text-xs font-bold border transition-all ${unitSystem === u ? "bg-primary text-white border-slate-900" : "bg-slate-50 text-slate-500 border-slate-200"}`}>{u}</button>
                                         ))}
                                     </div>
                                 </div>
@@ -616,7 +616,7 @@ const SettingsPage: React.FC = () => {
                                 <button
                                     onClick={handleCompanySave}
                                     disabled={isSaving}
-                                    className="px-10 py-4 bg-slate-900 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.1em] hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50"
+                                    className="px-10 py-4 bg-primary text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.1em] hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50"
                                 >
                                     {isSaving ? "Syncing..." : "Update Global Branding"}
                                 </button>

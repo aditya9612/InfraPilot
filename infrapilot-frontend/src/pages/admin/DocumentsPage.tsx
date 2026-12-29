@@ -471,43 +471,38 @@ const DocumentsPage = () => {
     }
   };
 
-  const handleDownload = async (doc: Document) => {
-    const toastId = toast.loading(`Preparing ${doc.title}...`);
-    try {
-      let finalName = doc.title || `document_${doc.id}`;
-      let extension = "";
+const handleDownload = async (doc: Document) => {
+  const toastId = toast.loading(`Preparing ${doc.title}...`);
 
-      const fileUrl = doc.file_url || "";
-      if (fileUrl) {
-        const parts = fileUrl.split('?')[0].split('.');
-        if (parts.length > 1) {
-          const ext = parts[parts.length - 1].toLowerCase();
-          if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'jpg', 'jpeg', 'png', 'dwg', 'dxf', 'zip'].includes(ext)) {
-            extension = `.${ext}`;
-          }
-        }
-      }
+  try {
+    let finalName = doc.title || `document_${doc.id}`;
 
-      if (!extension && doc.document_type) {
-        const type = doc.document_type.toLowerCase();
-        if (['pdf', 'doc', 'docx', 'xls', 'xlsx'].includes(type)) {
-          extension = `.${type}`;
-        } else if (type === 'drawing') {
-          extension = '.pdf';
-        }
-      }
+    const isDrawing =
+      doc.document_type?.toLowerCase() === "drawing" ||
+      doc.type?.toLowerCase() === "drawing";
 
-      if (extension && !finalName.toLowerCase().endsWith(extension)) {
-        finalName += extension;
-      }
-
-      await documentService.downloadDocument(doc.id, finalName);
-      toast.success("Download started", { id: toastId });
-    } catch (err: any) {
-      console.error("Download failed:", err);
-      toast.error(`Download failed: ${err.message}`, { id: toastId });
+    if (isDrawing) {
+      await drawingService.downloadDocument(
+        doc.id,
+        finalName,
+        doc.file_url
+      );
+    } else {
+      await documentService.downloadDocument(
+        doc.id,
+        finalName
+      );
     }
-  };
+
+    toast.success("Download started", { id: toastId });
+  } catch (err: any) {
+    console.error("Download failed:", err);
+    toast.error(`Download failed: ${err.message}`, {
+      id: toastId
+    });
+  }
+};
+
 
   const openPreview = async (doc: Document) => {
     setViewingDoc(doc);
@@ -672,6 +667,13 @@ const DocumentsPage = () => {
             accent="text-indigo-500"
           />
           <StatCard
+            title="Total Approval"
+            icon={<Folder className="w-5 h-5 text-indigo-500" />}
+            value={stats ? stats.total_storage_bytes.toLocaleString() : "..."}
+            sub={mainTab === "Drawings" ? "Drawings awaiting review" : "Documents awaiting review"}
+            accent="text-indigo-500"
+          />
+          <StatCard
             title="Pending Approval"
             icon={<RefreshCcw className="w-5 h-5 text-amber-500" />}
             value={derivedPendingCount.toString()}
@@ -783,15 +785,15 @@ const DocumentsPage = () => {
             <table className="w-full text-left min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
-                  <th className="px-6 py-4 w-14">Type</th>
-                  <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Name" : "Document Name"}</th>
-                  <th className="px-6 py-4">{mainTab === "Drawings" ? "Drawing Type" : "Category"}</th>
-                  <th className="hidden md:table-cell px-6 py-4">Project Link</th>
-                  <th className="px-6 py-4">Uploaded By</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Version</th>
-                  <th className="px-6 py-4">Uploaded</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
+                  <th className="px-6 py-4 font-bold text-slate-800 w-14">Type</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">{mainTab === "Drawings" ? "Drawing Name" : "Document Name"}</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">{mainTab === "Drawings" ? "Drawing Type" : "Category"}</th>
+                  <th className="hidden md:table-cell px-6 py-4 font-bold text-slate-800">Project Link</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Uploaded By</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Status</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Version</th>
+                  <th className="px-6 py-4 font-bold text-slate-800">Date</th>
+                  <th className="px-6 py-4 font-bold text-slate-800 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -829,9 +831,6 @@ const DocumentsPage = () => {
                               <p className="text-sm font-bold text-slate-800 group-hover:text-primary transition-colors break-words whitespace-normal leading-snug">
                                 {(doc.title || "").trim() || (mainTab === "Drawings" ? `Drawing #${doc.id}` : `Document #${doc.id}`)}
                               </p>
-                              {doc.remarks && mainTab !== "Drawings" && (
-                                <p className="text-[10px] text-slate-400 font-medium truncate max-w-[240px] mt-0.5">{doc.remarks}</p>
-                              )}
                             </div>
                           )}
                         </td>
