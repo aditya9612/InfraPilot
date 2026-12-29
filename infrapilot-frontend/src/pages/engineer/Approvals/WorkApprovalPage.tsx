@@ -1238,7 +1238,7 @@ const WorkApprovalPage = () => {
                             onClick={() => setSelectedApproval(null)}
                             className={`w-full py-4 ${statusColors[selectedApproval.status as keyof typeof statusColors] || 'bg-primary'} text-white rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-lg active:scale-95 shadow-primary/20 font-inter`}
                         >
-                            Dismiss Authorization Insight
+                            Close
                         </button>
                     </div>
                     );

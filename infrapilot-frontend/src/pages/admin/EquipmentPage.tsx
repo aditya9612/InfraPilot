@@ -99,6 +99,8 @@ const EquipmentPage = () => {
     const [currentPage, setCurrentPage] = useState(0);
     const PAGE_SIZE = 10;
     const [usageErrors, setUsageErrors] = useState<{ [key: string]: string }>({});
+    const [allocateError, setAllocateError] = useState<string>("");
+    const [maintenanceErrors, setMaintenanceErrors] = useState<{ [key: string]: string }>({});
 
     const [formNotification, setFormNotification] = useState<{ type: 'error' | 'success', message?: string, fields?: string[] } | null>(null);
 
@@ -514,22 +516,29 @@ const EquipmentPage = () => {
 
     const openAllocateModal = async (eq: any) => {
         setSelectedEquipment(eq);
+        setAllocateError("");
         setIsAllocateModalOpen(true);
         try {
             const alloc = await equipmentService.getAllocation(eq.id);
             setAllocationStatus(alloc);
-            setFormData({ project_id: alloc.project_id || selectedProjectId });
+            setFormData({ project_id: alloc.project_id || selectedProjectId || '' });
         } catch (e) {
             setAllocationStatus({ allocated: false, project_id: null });
-            setFormData({ project_id: selectedProjectId });
+            setFormData({ project_id: selectedProjectId || '' });
         }
     };
 
     const handleAllocate = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedEquipment) return;
+        const targetProj = formData.project_id || selectedProjectId;
+        if (!targetProj) {
+            setAllocateError("Please select a target project");
+            return;
+        }
+        setAllocateError("");
         try {
-            await equipmentService.allocateEquipment(selectedEquipment.id, formData.project_id || selectedProjectId);
+            await equipmentService.allocateEquipment(selectedEquipment.id, Number(targetProj));
             toast.success("Equipment allocated successfully!");
             setIsAllocateModalOpen(false);
             fetchData();
@@ -538,7 +547,7 @@ const EquipmentPage = () => {
             const msg = Array.isArray(detail)
                 ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(", ")
                 : (typeof detail === "string" ? detail : (error.message || "Failed to allocate equipment"));
-            toast.error(msg, { duration: 6000 });
+            setAllocateError(msg);
         }
     };
 
@@ -674,18 +683,43 @@ const EquipmentPage = () => {
 
     const handleSaveMaintenance = async (e: React.FormEvent) => {
         e.preventDefault();
+        const nextErrors: { [key: string]: string } = {};
         if (!formData.equipment_id) {
-            toast.error("Please select an equipment");
+            nextErrors.equipment_id = "Please select an equipment";
+        }
+        if (!formData.description?.trim()) {
+            nextErrors.description = "Description is required";
+        }
+        if (!formData.project_id) {
+            nextErrors.project_id = "Please select a project";
+        }
+        if (!formData.maintenance_date) {
+            nextErrors.maintenance_date = "Maintenance Date is required";
+        }
+        const costRaw = formData.cost;
+        if (costRaw === undefined || costRaw === null || costRaw === '' || isNaN(Number(costRaw)) || Number(costRaw) < 0) {
+            nextErrors.cost = "Cost is required";
+        }
+        if (!formData.next_maintenance_date) {
+            nextErrors.next_maintenance_date = "Next Maintenance Date is required";
+        } else if (formData.maintenance_date && formData.next_maintenance_date < formData.maintenance_date) {
+            nextErrors.next_maintenance_date = "Next maintenance date cannot be earlier than maintenance date";
+        }
+
+        if (Object.keys(nextErrors).length > 0) {
+            setMaintenanceErrors(nextErrors);
             return;
         }
+        setMaintenanceErrors({});
+
         try {
             const eqFromList = equipmentList.find(eq => eq.id === formData.equipment_id);
             const derivedProjectId = formData.project_id || allocationStatus?.project_id || selectedEquipment?.project_id || eqFromList?.project_id || undefined;
 
             if (formData.maintenance_id) {
                 await equipmentService.updateMaintenance(formData.equipment_id, formData.maintenance_id, {
-                    description: formData.description,
-                    maintenance_date: formData.maintenance_date || new Date().toISOString().split('T')[0],
+                    description: formData.description.trim(),
+                    maintenance_date: formData.maintenance_date,
                     cost: Number(formData.cost),
                     next_maintenance_date: formData.next_maintenance_date,
                     project_id: derivedProjectId,
@@ -693,15 +727,17 @@ const EquipmentPage = () => {
                 });
             } else {
                 await equipmentService.createMaintenance(formData.equipment_id, {
-                    description: formData.description,
-                    maintenance_date: formData.maintenance_date || new Date().toISOString().split('T')[0],
+                    description: formData.description.trim(),
+                    maintenance_date: formData.maintenance_date,
                     cost: Number(formData.cost),
                     next_maintenance_date: formData.next_maintenance_date,
                     project_id: derivedProjectId,
                     boq_item_id: formData.boq_item_id ? Number(formData.boq_item_id) : undefined
                 });
             }
+            toast.success(formData.maintenance_id ? "Maintenance updated successfully!" : "Maintenance scheduled successfully!");
             setIsMaintenanceModalOpen(false);
+            setMaintenanceErrors({});
             fetchData();
         } catch (error: any) {
             const errorMsg = error.response?.data?.detail || "Failed to save maintenance";
@@ -1881,9 +1917,9 @@ const EquipmentPage = () => {
 
             {/* Add New Modals From Engineer Module */}
             {/* 4. Allocate Equipment */}
-            <Modal isOpen={isAllocateModalOpen} onClose={() => setIsAllocateModalOpen(false)} title="Allocate Equipment" maxWidth="max-w-md">
+            <Modal isOpen={isAllocateModalOpen} onClose={() => { setAllocateError(""); setIsAllocateModalOpen(false); }} title="Allocate Equipment" maxWidth="max-w-md">
                 <div className="p-6 font-inter">
-                    <form onSubmit={handleAllocate} className="space-y-5">
+                    <form onSubmit={handleAllocate} noValidate className="space-y-5">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5 ml-1">EQUIPMENT NAME <span className="text-rose-500">*</span></label>
                             <input type="text" readOnly value={selectedEquipment?.equipment_name || ''} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none text-slate-500 font-medium cursor-not-allowed" />
@@ -1891,16 +1927,22 @@ const EquipmentPage = () => {
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5 ml-1">TARGET PROJECT <span className="text-rose-500">*</span></label>
                             <select
-                                required
                                 value={formData.project_id || ''}
-                                onChange={(e) => setFormData({ ...formData, project_id: e.target.value ? Number(e.target.value) : undefined })}
-                                className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300"
+                                onChange={(e) => {
+                                    const val = e.target.value ? Number(e.target.value) : undefined;
+                                    setFormData({ ...formData, project_id: val });
+                                    if (val) setAllocateError("");
+                                }}
+                                className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${allocateError ? "border-rose-500 bg-rose-50/30 ring-2 ring-rose-500/20" : "border-slate-200 focus:ring-primary/20 focus:border-primary"}`}
                             >
                                 <option value="">-- Select project to allocate --</option>
                                 {projects.map(p => (
                                     <option key={p.id} value={p.id}>{p.project_name || (p as any).name}</option>
                                 ))}
                             </select>
+                            {allocateError && (
+                                <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{allocateError}</p>
+                            )}
                         </div>
 
                         <div className="flex justify-end gap-3 mt-8">
@@ -1909,15 +1951,15 @@ const EquipmentPage = () => {
                                     <button
                                         type="button"
                                         onClick={handleDeallocate}
-                                        className="px-6 py-2.5 text-sm font-bold rounded-xl transition-colors text-rose-500 hover:bg-rose-50 border border-transparent"
+                                        className="px-6 py-2.5 text-sm font-bold rounded-xl transition-all bg-rose-600 text-white hover:bg-rose-700 shadow-md shadow-rose-600/20 active:scale-95"
                                     >
                                         Deallocate
                                     </button>
-                                    <button type="button" onClick={() => setIsAllocateModalOpen(false)} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors">Cancel</button>
+                                    <button type="button" onClick={() => { setAllocateError(""); setIsAllocateModalOpen(false); }} className="px-6 py-2.5 text-sm font-bold bg-slate-200 text-slate-800 hover:bg-slate-300 border border-slate-300 rounded-xl transition-all shadow-sm">Cancel</button>
                                 </>
                             ) : (
                                 <>
-                                    <button type="button" onClick={() => setIsAllocateModalOpen(false)} className="px-6 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-xl transition-colors">Cancel</button>
+                                    <button type="button" onClick={() => { setAllocateError(""); setIsAllocateModalOpen(false); }} className="px-6 py-2.5 text-sm font-bold bg-slate-200 text-slate-800 hover:bg-slate-300 border border-slate-300 rounded-xl transition-all shadow-sm">Cancel</button>
                                     <button type="submit" className="px-8 py-2.5 bg-primary text-white text-sm font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-blue-600 transition-all flex items-center gap-2 active:scale-95">Allocate</button>
                                 </>
                             )}
@@ -2067,8 +2109,8 @@ const EquipmentPage = () => {
             </Modal>
 
             {/* 6. Schedule Maintenance */}
-            <Modal isOpen={isMaintenanceModalOpen} onClose={() => { setFormData({}); setIsMaintenanceModalOpen(false); }} title="Schedule Maintenance" maxWidth="max-w-md">
-                <form onSubmit={handleSaveMaintenance} className="p-6 font-inter space-y-4">
+            <Modal isOpen={isMaintenanceModalOpen} onClose={() => { setFormData({}); setMaintenanceErrors({}); setIsMaintenanceModalOpen(false); }} title="Schedule Maintenance" maxWidth="max-w-md">
+                <form onSubmit={handleSaveMaintenance} noValidate className="p-6 font-inter space-y-4">
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">EQUIPMENT <span className="text-rose-500">*</span></label>
                         <CustomSelect
@@ -2078,6 +2120,14 @@ const EquipmentPage = () => {
                                 const selectedEq = modalEquipmentList.find(e => e.id === eqId);
                                 const pId = selectedEq?.project_id || formData.project_id || null;
                                 setFormData({ ...formData, equipment_id: eqId, project_id: pId, boq_item_id: null });
+                                if (eqId) {
+                                    setMaintenanceErrors(prev => {
+                                        const next = { ...prev };
+                                        delete next.equipment_id;
+                                        if (pId) delete next.project_id;
+                                        return next;
+                                    });
+                                }
                             }}
                             options={[
                                 { id: '', label: '-- Select Equipment --' },
@@ -2090,25 +2140,48 @@ const EquipmentPage = () => {
                             placeholder="-- Select Equipment --"
                             searchable={modalEquipmentList.length > 5}
                             maxHeight="max-h-48"
+                            error={Boolean(maintenanceErrors.equipment_id)}
                         />
+                        {maintenanceErrors.equipment_id && (
+                            <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{maintenanceErrors.equipment_id}</p>
+                        )}
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">DESCRIPTION <span className="text-rose-500">*</span></label>
-                        <input type="text" required value={formData.description || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                        <input
+                            type="text"
+                            value={formData.description || ''}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setFormData({ ...formData, description: val });
+                                if (val.trim()) setMaintenanceErrors(prev => { const next = { ...prev }; delete next.description; return next; });
+                            }}
+                            placeholder="Enter maintenance description"
+                            className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${maintenanceErrors.description ? "border-rose-500 bg-rose-50/30 ring-2 ring-rose-500/20" : "border-slate-200 focus:ring-primary/20 focus:border-primary"}`}
+                        />
+                        {maintenanceErrors.description && (
+                            <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{maintenanceErrors.description}</p>
+                        )}
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">PROJECT <span className="text-rose-500">*</span></label>
                         <select
-                            required
                             value={formData.project_id || ''}
-                            onChange={(e) => setFormData({ ...formData, project_id: e.target.value ? Number(e.target.value) : null, boq_item_id: null })}
-                            className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300"
+                            onChange={(e) => {
+                                const val = e.target.value ? Number(e.target.value) : null;
+                                setFormData({ ...formData, project_id: val, boq_item_id: null });
+                                if (val) setMaintenanceErrors(prev => { const next = { ...prev }; delete next.project_id; return next; });
+                            }}
+                            className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${maintenanceErrors.project_id ? "border-rose-500 bg-rose-50/30 ring-2 ring-rose-500/20" : "border-slate-200 focus:ring-primary/20 focus:border-primary"}`}
                         >
                             <option value="">-- Select Project --</option>
                             {projects.map(p => (
                                 <option key={p.id} value={p.id}>{p.project_name}</option>
                             ))}
                         </select>
+                        {maintenanceErrors.project_id && (
+                            <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{maintenanceErrors.project_id}</p>
+                        )}
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">LINK TO BOQ ITEM (OPTIONAL)</label>
@@ -2130,20 +2203,63 @@ const EquipmentPage = () => {
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">MAINTENANCE DATE <span className="text-rose-500">*</span></label>
-                            <input type="date" required value={formData.maintenance_date || ''} onChange={(e) => setFormData({ ...formData, maintenance_date: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                            <input
+                                type="date"
+                                value={formData.maintenance_date || ''}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setFormData({ ...formData, maintenance_date: val });
+                                    if (val) setMaintenanceErrors(prev => { const next = { ...prev }; delete next.maintenance_date; return next; });
+                                }}
+                                className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${maintenanceErrors.maintenance_date ? "border-rose-500 bg-rose-50/30 ring-2 ring-rose-500/20" : "border-slate-200 focus:ring-primary/20 focus:border-primary"}`}
+                            />
+                            {maintenanceErrors.maintenance_date && (
+                                <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{maintenanceErrors.maintenance_date}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">COST (₹) <span className="text-rose-500">*</span></label>
-                            <input type="number" min="0" required value={formData.cost || ''} onChange={(e) => setFormData({ ...formData, cost: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                            <input
+                                type="number"
+                                min="0"
+                                value={formData.cost ?? ''}
+                                onChange={(e) => {
+                                    const raw = e.target.value;
+                                    const val = raw === '' ? '' : Number(raw);
+                                    setFormData({ ...formData, cost: val });
+                                    if (raw !== '' && !isNaN(Number(raw)) && Number(raw) >= 0) {
+                                        setMaintenanceErrors(prev => { const next = { ...prev }; delete next.cost; return next; });
+                                    }
+                                }}
+                                placeholder="0"
+                                className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${maintenanceErrors.cost ? "border-rose-500 bg-rose-50/30 ring-2 ring-rose-500/20" : "border-slate-200 focus:ring-primary/20 focus:border-primary"}`}
+                            />
+                            {maintenanceErrors.cost && (
+                                <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{maintenanceErrors.cost}</p>
+                            )}
                         </div>
                     </div>
                     <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">NEXT MAINTENANCE DATE <span className="text-rose-500">*</span></label>
-                        <input type="date" required value={formData.next_maintenance_date || ''} onChange={(e) => setFormData({ ...formData, next_maintenance_date: e.target.value })} className="w-full px-4 py-2.5 bg-white border border-slate-200 focus:ring-primary/20 focus:border-primary rounded-xl text-sm outline-none transition-all placeholder:text-slate-300" />
+                        <input
+                            type="date"
+                            value={formData.next_maintenance_date || ''}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setFormData({ ...formData, next_maintenance_date: val });
+                                if (val && (!formData.maintenance_date || val >= formData.maintenance_date)) {
+                                    setMaintenanceErrors(prev => { const next = { ...prev }; delete next.next_maintenance_date; return next; });
+                                }
+                            }}
+                            className={`w-full px-4 py-2.5 bg-white border rounded-xl text-sm outline-none transition-all placeholder:text-slate-300 ${maintenanceErrors.next_maintenance_date ? "border-rose-500 bg-rose-50/30 ring-2 ring-rose-500/20" : "border-slate-200 focus:ring-primary/20 focus:border-primary"}`}
+                        />
+                        {maintenanceErrors.next_maintenance_date && (
+                            <p className="text-[11px] font-semibold text-rose-500 mt-1 ml-1">{maintenanceErrors.next_maintenance_date}</p>
+                        )}
                     </div>
                     <div className="flex justify-end gap-3 mt-6">
-                        <button type="button" onClick={() => { setFormData({}); setIsMaintenanceModalOpen(false); }} className="px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-bold">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-amber-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-amber-500/20">Schedule</button>
+                        <button type="button" onClick={() => { setFormData({}); setMaintenanceErrors({}); setIsMaintenanceModalOpen(false); }} className="px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 transition-all">Cancel</button>
+                        <button type="submit" className="px-6 py-2.5 bg-amber-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-amber-500/20 hover:bg-amber-600 transition-all">Schedule</button>
                     </div>
                 </form>
             </Modal>

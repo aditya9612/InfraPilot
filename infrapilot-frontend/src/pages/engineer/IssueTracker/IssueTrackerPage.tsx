@@ -16,7 +16,11 @@ import {
     Briefcase,
     FileDown,
     FileText,
-    Trash2
+    Trash2,
+    Package,
+    ShieldAlert,
+    Clock,
+    AlertTriangle
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
 
@@ -311,7 +315,17 @@ const IssueTrackerPage = () => {
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
-        if (errors[name]) setErrors(prev => ({ ...prev, [name]: "" }));
+        if (errors[name]) {
+            if (name === "title") {
+                const len = value.trim().length;
+                setErrors(prev => ({
+                    ...prev,
+                    title: len === 0 ? "Title is required" : len < 3 ? "Title must be at least 3 characters" : ""
+                }));
+            } else {
+                setErrors(prev => ({ ...prev, [name]: "" }));
+            }
+        }
     };
 
     const handleDeleteClick = (id: number) => {
@@ -365,9 +379,13 @@ const IssueTrackerPage = () => {
             newErrors.project_id = "Project is required";
             missingFields.push("Project");
         }
-        if (!formData.title.trim()) {
+        const trimmedTitle = formData.title.trim();
+        if (!trimmedTitle) {
             newErrors.title = "Title is required";
             missingFields.push("Title");
+        } else if (trimmedTitle.length < 3) {
+            newErrors.title = "Title must be at least 3 characters";
+            missingFields.push("Title (min 3 characters)");
         }
         if (!formData.category) {
             newErrors.category = "Category is required";
@@ -502,6 +520,14 @@ const IssueTrackerPage = () => {
         }
         if (usersMap[Number(assignedId)]) return usersMap[Number(assignedId)];
         return `User #${assignedId}`;
+    };
+
+    const renderIssueCategoryIcon = (category?: string) => {
+        const normalized = String(category || "").toLowerCase().trim();
+        if (normalized === "material") return <Package className="w-10 h-10 text-white" />;
+        if (normalized === "safety") return <ShieldAlert className="w-10 h-10 text-white" />;
+        if (normalized === "delay") return <Clock className="w-10 h-10 text-white" />;
+        return <AlertTriangle className="w-10 h-10 text-white" />;
     };
 
     const labelClasses = "block text-sm font-semibold text-slate-700 mb-1.5 ml-1 font-inter";
@@ -786,9 +812,8 @@ const IssueTrackerPage = () => {
                         <div className="bg-primary rounded-xl p-8 mb-8 text-white shadow-2xl relative overflow-hidden font-inter">
                             <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl" />
                             <div className="relative z-10 flex items-center gap-8 font-inter">
-                                <div className="w-24 h-24 bg-white/20 backdrop-blur-xl rounded-xl flex items-center justify-center border border-white/20 shadow-inner font-inter relative">
-                                    <span className="text-4xl font-bold font-inter">{selectedIssue.title.charAt(0)}</span>
-                                    <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-500 border-4 border-slate-800 rounded-full animate-pulse" />
+                                <div className="w-24 h-24 bg-white/20 backdrop-blur-xl rounded-xl flex items-center justify-center border border-white/20 shadow-inner font-inter relative shrink-0">
+                                    {renderIssueCategoryIcon(selectedIssue.category)}
                                 </div>
                                 <div className="font-inter min-w-0 flex-1">
                                     <div className="flex items-center gap-3 mb-2 font-inter flex-wrap">
@@ -920,8 +945,8 @@ const IssueTrackerPage = () => {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="md:col-span-2">
                                 <label className={labelClasses}>Title <span className="text-red-600">*</span></label>
-                                <input name="title" value={formData.title} onChange={handleInputChange} className={inputClasses(errors.title)} />
-                                {errors.title && <p className="mt-1 text-[10px] text-red-600 font-bold ml-1">{errors.title}</p>}
+                                <input name="title" minLength={3} value={formData.title} onChange={handleInputChange} placeholder="Enter issue title (min 3 characters)" className={inputClasses(errors.title)} />
+                                {errors.title && <p className="mt-1 text-xs text-red-600 font-semibold ml-1">{errors.title}</p>}
                             </div>
                             <div className="z-[65] relative">
                                 <CustomSelect

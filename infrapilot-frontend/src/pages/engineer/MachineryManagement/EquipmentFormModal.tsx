@@ -3,7 +3,6 @@ import Modal from "../../../components/common/Modal";
 import { Building2 } from "lucide-react";
 import { CustomSelect } from "../../../components/common/CustomDropdown";
 import { projectService } from "../../../services/projectService";
-import { normalizeEquipmentCostUnit } from "../../../services/equipmentService";
 import { formatApiDetail } from "../../../utils/apiError";
 
 interface EquipmentFormModalProps {
@@ -77,8 +76,6 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
 
     const getDefaultFormData = () => ({
         project_id: selectedProjectId || undefined,
-        cost_unit: 'PER_MONTH',
-        unit: 'PER_MONTH',
     });
 
     const handleClose = () => {
@@ -97,19 +94,9 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
     useEffect(() => {
         if (isOpen) {
             // If adding new equipment, default the project_id to the currently selected project
-            const rawUnit = String(initialData?.cost_unit || initialData?.unit || initialData?.rental_cost_unit || '').toUpperCase();
-            const normalizedUnit = normalizeEquipmentCostUnit(rawUnit);
             const defaultData = initialData && Object.keys(initialData).length > 0
-                ? {
-                    ...initialData,
-                    cost_unit: normalizedUnit,
-                    unit: normalizedUnit,
-                  }
-                : {
-                    project_id: selectedProjectId || undefined,
-                    cost_unit: 'PER_MONTH',
-                    unit: 'PER_MONTH',
-                  };
+                ? { ...initialData }
+                : { project_id: selectedProjectId || undefined };
             setFormData(defaultData);
             setFieldErrors({});
             setSubmitError(null);
@@ -161,12 +148,10 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
         setFieldErrors({});
         setSubmitError(null);
         try {
-            const selectedUnit = normalizeEquipmentCostUnit(formData.cost_unit || formData.unit);
-            await onSave({
-                ...formData,
-                cost_unit: selectedUnit,
-                unit: selectedUnit,
-            });
+            const payload = { ...formData };
+            delete payload.cost_unit;
+            delete payload.unit;
+            await onSave(payload);
             handleClose();
         } catch (error: any) {
             const msg = getEquipmentSaveErrorMessage(error);
@@ -285,29 +270,10 @@ const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({ isOpen, onClose
                             {fieldErrors.condition && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.condition}</p>}
                         </div>
 
-                        <div className="flex gap-2">
-                            <div className="flex-1">
-                                <label className={labelClasses}>Rental Cost (₹) <span className="text-rose-500">*</span></label>
-                                <input type="number" min="0" required placeholder="0.00" value={formData.rental_cost ?? ''} onChange={(e) => { const raw = e.target.value; const val = raw === '' ? '' : Number(raw); setFormData({ ...formData, rental_cost: val }); clearValidationField("rental_cost", raw !== '' && !isNaN(Number(raw)) && Number(raw) >= 0); }} className={`${inputClasses} ${fieldErrors.rental_cost ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
-                                {fieldErrors.rental_cost && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.rental_cost}</p>}
-                            </div>
-                            <div className="w-[150px]">
-                                <label className={labelClasses}>Unit</label>
-                                <CustomSelect
-                                    value={normalizeEquipmentCostUnit(formData.cost_unit || formData.unit)}
-                                    onChange={(val) => setFormData({ ...formData, cost_unit: String(val), unit: String(val) })}
-                                    options={[
-                                        { id: 'PER_MONTH', label: 'Per Month' },
-                                        { id: 'PER_DAY', label: 'Per Day' },
-                                        { id: 'PER_WEEK', label: 'Per Week' },
-                                        { id: 'PER_HOUR', label: 'Per Hour' },
-                                        { id: 'LUMP_SUM', label: 'Lump Sum' },
-                                    ]}
-                                    disabled={isViewOnly}
-                                    searchable={false}
-                                    maxHeight="max-h-48"
-                                />
-                            </div>
+                        <div>
+                            <label className={labelClasses}>Rental Cost (₹) <span className="text-rose-500">*</span></label>
+                            <input type="number" min="0" required placeholder="0.00" value={formData.rental_cost ?? ''} onChange={(e) => { const raw = e.target.value; const val = raw === '' ? '' : Number(raw); setFormData({ ...formData, rental_cost: val }); clearValidationField("rental_cost", raw !== '' && !isNaN(Number(raw)) && Number(raw) >= 0); }} className={`${inputClasses} ${fieldErrors.rental_cost ? "!border-rose-500 ring-2 ring-rose-500/20" : ""}`} />
+                            {fieldErrors.rental_cost && <p className="text-[11px] font-semibold text-rose-600 mt-1 ml-1">{fieldErrors.rental_cost}</p>}
                         </div>
                         <div>
                             <label className={labelClasses}>Maintenance Date <span className="text-rose-500">*</span></label>

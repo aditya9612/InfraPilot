@@ -14,8 +14,7 @@ import {
     RotateCcw,
     HeartPulse,
     Briefcase,
-    Activity,
-    Mail
+    Activity
 } from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
 
@@ -651,7 +650,7 @@ const SafetyManagementPage = () => {
                 {/* ── Header ──────────────────────────────────────────────── */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
                             {activeTab === "Safety Checklist" ? "Safety Audit Registry" : "Incident Response Vault"}
                         </h1>
                         <p className="text-slate-500 text-sm">
@@ -901,13 +900,13 @@ const SafetyManagementPage = () => {
                 {activeTab === "Incident Report" && (
                     <div className="space-y-10 font-inter">
                         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-                            <div className="p-4 border-b border-slate-50 bg-white">
-                                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-widest">Safety Incident Breakdown</h3>
+                            <div className="p-4 border-b border-slate-200 bg-slate-50/70">
+                                <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Safety Incident Breakdown</h3>
                             </div>
                             <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200">
                                 <table className="w-full text-left font-inter">
                                     <thead>
-                                        <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
+                                        <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
                                             <th className="px-6 py-4">Violation Profile</th>
                                             <th className="px-6 py-4 text-center">Incident Count</th>
                                             <th className="px-6 py-4 text-center">Resolved</th>
@@ -1203,16 +1202,12 @@ const SafetyManagementPage = () => {
                                     <span className="text-4xl font-bold font-inter text-center leading-none px-2">{selectedIncident.violation_type.split(" ").map(w => w[0]).join("").slice(0, 2)}</span>
                                     <div className={`absolute -bottom-1 -right-1 w-6 h-6 border-4 border-slate-800 rounded-full animate-pulse ${selectedIncident.safety_checklist_status === 'resolved' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                                 </div>
-                                <div className="font-inter">
-                                    <div className="flex items-center gap-3 mb-2 font-inter">
-                                        <h3 className="text-2xl font-bold tracking-tight font-inter truncate max-w-[200px]">{selectedIncident.violation_type}</h3>
-                                        <span className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-widest ${selectedIncident.safety_checklist_status === 'resolved' ? 'bg-emerald-500/20 text-emerald-100' : 'bg-amber-500/20 text-amber-100'}`}>
+                                <div className="font-inter min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2.5 mb-3 font-inter">
+                                        <h3 className="text-xl sm:text-2xl font-bold tracking-tight font-inter break-words whitespace-normal leading-snug">{selectedIncident.violation_type}</h3>
+                                        <span className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-widest shrink-0 ${selectedIncident.safety_checklist_status === 'resolved' ? 'bg-emerald-500/20 text-emerald-100' : 'bg-amber-500/20 text-amber-100'}`}>
                                             {selectedIncident.safety_checklist_status}
                                         </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-white/60 mb-4 font-inter">
-                                        <Mail className="w-3 h-3" />
-                                        <span className="text-[10px] font-bold font-inter uppercase tracking-widest">sfty.ref-#{selectedIncident.id}</span>
                                     </div>
                                     <div className="px-4 py-1.5 bg-white/15 rounded-xl border border-white/10 inline-block font-inter shadow-sm">
                                         <span className="text-[9px] font-bold uppercase tracking-widest font-inter">OFFICER: {selectedIncident.responsible_person}</span>

@@ -1151,7 +1151,7 @@ const MaterialRequestPage = () => {
                                     'bg-rose-600 shadow-rose-600/30 hover:bg-rose-700'
                                 }`}
                         >
-                            Dismiss Artifact Analysis
+                            Close
                         </button>
                     </div>
                 )}

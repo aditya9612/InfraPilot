@@ -431,7 +431,7 @@ const ClientPhotosPage = () => {
                             onClick={() => setSelectedPhoto(null)}
                             className="w-full py-5 bg-primary text-white rounded-xl text-[10px] font-bold uppercase tracking-widest hover:bg-blue-600 transition-all shadow-2xl shadow-primary/30 active:scale-95 font-inter mb-2"
                         >
-                            Dismiss Artifact Analysis
+                            Close
                         </button>
                     </div>
                 )}
