@@ -1,5 +1,5 @@
-
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { isAxiosError } from "axios";
 import projectService from "../../services/projects/projectServices";
 
 // Common types
@@ -7,9 +7,12 @@ type Id = number | string;
 
 // Error handling service
 const getErrorMessage = (error: unknown): string => {
-    return error instanceof Error
-        ? error.message
-        : "Something went wrong";
+    if (isAxiosError(error)) {
+        const data = error.response?.data;
+        const message = data?.detail ?? data?.message;
+        if (typeof message === "string") return message;
+    }
+    return error instanceof Error ? error.message : "Something went wrong";
 };
 
 // Project query parameter types
@@ -61,7 +64,19 @@ const getProjectsAction = createAsyncThunk(
                 params?.status,
                 params?.offset
             );
+            return response.data;
+        } catch (error: unknown) {
+            return rejectWithValue(getErrorMessage(error));
+        }
+    }
+);
 
+// Get all projects action (for dashboard statistics)
+const getAllProjectsAction = createAsyncThunk(
+    "projects/getAllProjects",
+    async (_, { rejectWithValue }) => {
+        try {
+            const response = await projectService.getProjectsService(100, 0);
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -75,6 +90,19 @@ const getProjectByIdAction = createAsyncThunk(
     async (projectId: Id, { rejectWithValue }) => {
         try {
             const response = await projectService.getProjectByIdService(projectId);
+            return response.data;
+        } catch (error: unknown) {
+            return rejectWithValue(getErrorMessage(error));
+        }
+    }
+);
+
+// Get assigned projects action
+const getAssignedProjectsAction = createAsyncThunk(
+    "projects/getAssignedProjects",
+    async (userId: Id, { rejectWithValue }) => {
+        try {
+            const response = await projectService.getAssignedProjectsService(userId);
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -493,10 +521,13 @@ const updateTaskRequestAction = createAsyncThunk(
         { rejectWithValue }
     ) => {
         try {
+            // Accepts (requestId, data) or (projectId, requestId, data)
+            const requestId = (arg3 !== undefined ? arg2 : arg1) as number;
+            const payload = arg3 !== undefined ? arg3 : arg2;
+
             const response = await projectService.updateTaskRequestService(
-                arg1,
-                arg2,
-                arg3
+                requestId,
+                payload
             );
             return response.data;
         } catch (error: unknown) {
@@ -514,8 +545,7 @@ const deleteTaskRequestAction = createAsyncThunk(
     ) => {
         try {
             const response = await projectService.deleteTaskRequestService(
-                arg1,
-                arg2
+                arg2 ?? arg1
             );
             return response.data;
         } catch (error: unknown) {
@@ -806,7 +836,9 @@ const getWorkProgressActivitiesAction = createAsyncThunk(
 const projectActions = {
     // Project actions
     getProjectsAction,
+    getAllProjectsAction,
     getProjectByIdAction,
+    getAssignedProjectsAction,
     createProjectAction,
     updateProjectAction,
     deleteProjectAction,
