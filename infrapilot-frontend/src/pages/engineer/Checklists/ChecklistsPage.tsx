@@ -771,18 +771,26 @@ const ChecklistsPage = () => {
                             status: "All",
                         },
                         {
-                            title: "Compliance",
-                            value: `${stats.compliance}%`,
-                            sub: `${stats.done} / ${stats.total} Passed`,
-                            accent: "text-emerald-500",
-                            status: "Done",
+                            title: "Done Audits",
+                            value: stats.done.toString(),
+                            sub: "Protocols Logged",
+                            accent: "text-slate-800",
+                            status: "All",
                         },
+                    
                         {
                             title: "Pending Audits",
                             value: stats.pending.toString(),
                             sub: `${stats.pending} Need Action`,
                             accent: "text-rose-500",
                             status: "Pending",
+                        },
+                        {
+                            title: "Compliance",
+                            value: `${stats.compliance}%`,
+                            sub: `${stats.done} / ${stats.total} Passed`,
+                            accent: "text-emerald-500",
+                            status: "Done",
                         },
                         {
                             title: "Global Health",
