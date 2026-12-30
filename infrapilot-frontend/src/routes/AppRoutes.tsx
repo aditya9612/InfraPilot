@@ -22,7 +22,7 @@ import ManagerDashboard from "../pages/dashboard/ManagerDashboard";
 import EngineerDashboard from "../pages/engineer/EngineerDashboard";
 import AccountantDashboard from "../pages/dashboard/AccountantDashboard";
 import Unauthorized from "../pages/Unauthorized";
-import ProjectsPage from "../pages/admin/ProjectsPage";
+import ProjectsPage from "../pages/admin/project/index.ProjectPage";
 import UsersPage from "../pages/admin/UsersPage";
 import ClientsPage from "../pages/admin/ClientsPage";
 import ClientDetailPage from "../pages/admin/ClientDetailPage";
