@@ -1,9 +1,12 @@
 import type { RootState } from "../../store";
 // ==================== Project Selectors ====================
 
-// Get all projects
+// Get projects
 export const selectProjects = (state: RootState) =>
     state.projects.projects;
+// Get all projects
+export const selectAllProjects = (state: RootState) =>
+    state.projects.allProjects;
 
 // Get selected project
 export const selectSelectedProject = (state: RootState) =>
