@@ -126,6 +126,7 @@ const DrawingsDocumentsPage = () => {
     const [docEditFormData, setDocEditFormData] = useState<any>({
         id: 0, title: "", document_type: "", remarks: "", status: "PENDING", version: "v1.0", file: null
     });
+    const [docEditFileError, setDocEditFileError] = useState<string>("");
 
     const [isDocCreateModalOpen, setIsDocCreateModalOpen] = useState(false);
     const [docCreateFormData, setDocCreateFormData] = useState<any>({
@@ -559,6 +560,7 @@ const DrawingsDocumentsPage = () => {
 
     const handleEditClick = (drawing: DrawingRecord) => {
         setFormNotification(null);
+        setDocEditFileError("");
         if (typeFilter === "Documents" || drawing.type === "Document" || drawing.type === "Folder") {
             setDocEditFormData({
                 id: Number(drawing.id),
@@ -569,6 +571,7 @@ const DrawingsDocumentsPage = () => {
                 version: drawing.version || "v1.0",
                 file: null
             });
+            if (docEditFileInputRef.current) docEditFileInputRef.current.value = "";
             setIsDocEditModalOpen(true);
             return;
         }
@@ -591,6 +594,8 @@ const DrawingsDocumentsPage = () => {
 
     const handleDocEditSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setDocEditFileError("");
+        setFormNotification(null);
         setIsSubmitting(true);
         const toastId = toast.loading("Updating document...");
         try {
@@ -609,9 +614,16 @@ const DrawingsDocumentsPage = () => {
                 setIsDocEditModalOpen(false);
                 fetchDrawings();
             }, 1500);
-        } catch (error) {
-            setFormNotification({ type: 'error', message: 'Failed to update document. Please try again.' });
-            toast.error("Failed to update document", { id: toastId });
+        } catch (error: any) {
+            const rawDetail = error?.response?.data?.detail || error?.response?.data?.message || error?.message;
+            const backendMessage = Array.isArray(rawDetail)
+                ? rawDetail.map((d: any) => (typeof d === "string" ? d : d?.msg || JSON.stringify(d))).join(", ")
+                : (typeof rawDetail === "string" && rawDetail.trim() ? rawDetail.trim() : "Failed to update document. Please try again.");
+            if (/pdf|file|format|extension|allowed/i.test(backendMessage)) {
+                setDocEditFileError(backendMessage);
+            }
+            setFormNotification({ type: 'error', message: backendMessage });
+            toast.error(backendMessage, { id: toastId });
         } finally {
             setIsSubmitting(false);
         }
@@ -859,6 +871,9 @@ const DrawingsDocumentsPage = () => {
         let allCount = 0;
         let docsCount = 0;
         let drawingsCount = 0;
+        let approvedCount = 0;
+        let underReviewCount = 0;
+        let rejectedCount = 0;
         let pendingApprovals = 0;
         let totalStorageBytes = 0;
 
@@ -873,16 +888,18 @@ const DrawingsDocumentsPage = () => {
                 }
 
                 const resolvedStatus = resolveApprovalStatus(d);
-                if (resolvedStatus === "PENDING" || resolvedStatus === "UNDER_REVIEW") {
+                if (resolvedStatus === "APPROVED") {
+                    approvedCount++;
+                } else if (resolvedStatus === "REJECTED") {
+                    rejectedCount++;
+                } else if (resolvedStatus === "PENDING" || resolvedStatus === "UNDER_REVIEW") {
+                    underReviewCount++;
                     pendingApprovals++;
                 }
 
                 if (d.file_size) {
                     totalStorageBytes += Number(d.file_size);
                 }
-            } else {
-                // Count folders in 'all' if needed, or exclude them from document counts
-                allCount++;
             }
         });
 
@@ -890,6 +907,9 @@ const DrawingsDocumentsPage = () => {
             all: allCount,
             documents: docsCount,
             drawings: drawingsCount,
+            approved: approvedCount,
+            underReview: underReviewCount,
+            rejected: rejectedCount,
             pendingApprovals: pendingApprovals,
             totalStorageBytes: totalStorageBytes
         };
@@ -996,72 +1016,65 @@ const DrawingsDocumentsPage = () => {
                 </div>
 
                 {typeFilter === "Documents" ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-6 md:mb-8 font-inter">
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 font-inter">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Storage Bytes</span>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-indigo-500 tracking-tight">{backendStats ? backendStats.total_storage_bytes : 0}</span>
+                                <span className="text-3xl font-black text-indigo-500 tracking-tight">{backendStats ? backendStats.total_storage_bytes : stats.totalStorageBytes}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">Total Consumption</span>
                         </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Storage GB</span>
                             <div className="flex items-baseline gap-2">
                                 <span className="text-3xl font-black text-emerald-500 tracking-tight">{backendStats ? backendStats.total_storage_gb : 0}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">Total Consumption GB</span>
                         </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Pending Approvals</span>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-amber-500 tracking-tight">{backendStats ? backendStats.pending_approvals : 0}</span>
+                                <span className="text-3xl font-black text-amber-500 tracking-tight">{stats.pendingApprovals}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">Awaiting Review</span>
                         </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Documents</span>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-slate-800 tracking-tight">{backendStats ? backendStats.total_documents : 0}</span>
+                                <span className="text-3xl font-black text-slate-800 tracking-tight">{stats.all}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">All Vault Assets</span>
                         </div>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 mb-6 md:mb-8 font-inter">
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 font-inter">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Drawings</span>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-slate-800 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                                <span className="text-3xl font-black text-slate-800 tracking-tight">{stats.all}</span>
                             </div>
                             <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
                         </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
-                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Drawings</span>
-                            <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-amber-500 tracking-tight">{stats.drawings}</span>
-                            </div>
-                            <span className="text-xs text-slate-500 font-medium mt-1">Images & CAD</span>
-                        </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Approved</span>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-emerald-600 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                                <span className="text-3xl font-black text-emerald-600 tracking-tight">{stats.approved}</span>
                             </div>
-                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Approved Drawings</span>
                         </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
-                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rejected</span>
-                            <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-danger tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
-                            </div>
-                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
-                        </div>
-                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col font-inter transition-all hover:shadow-md">
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
                             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Under Review</span>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-black text-blue-700 tracking-tight">{backendStats ? backendStats.total_documents : stats.all}</span>
+                                <span className="text-3xl font-black text-blue-700 tracking-tight">{stats.underReview}</span>
                             </div>
-                            <span className="text-xs text-slate-500 font-medium mt-1">Total Assets</span>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Awaiting Review</span>
+                        </div>
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col font-inter transition-all hover:shadow-md">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rejected</span>
+                            <div className="flex items-baseline gap-2">
+                                <span className="text-3xl font-black text-danger tracking-tight">{stats.rejected}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 font-medium mt-1">Rejected Drawings</span>
                         </div>
                     </div>
                 )}
@@ -1807,10 +1820,10 @@ const DrawingsDocumentsPage = () => {
             />
 
             {/* ── Document Edit Modal ────────────────────────────────────────────────────────── */}
-            <Modal isOpen={isDocEditModalOpen} onClose={() => setIsDocEditModalOpen(false)} title="Update Document" maxWidth="max-w-4xl"
+            <Modal isOpen={isDocEditModalOpen} onClose={() => { setIsDocEditModalOpen(false); setDocEditFileError(""); setFormNotification(null); }} title="Update Document" maxWidth="max-w-4xl"
                 footer={
                     <div className="flex items-center justify-end gap-3 font-inter">
-                        <button type="button" onClick={() => setIsDocEditModalOpen(false)} disabled={isSubmitting} className="h-10 px-6 bg-white text-slate-600 border border-slate-200 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap flex items-center justify-center disabled:opacity-50">Cancel</button>
+                        <button type="button" onClick={() => { setIsDocEditModalOpen(false); setDocEditFileError(""); setFormNotification(null); }} disabled={isSubmitting} className="h-10 px-6 bg-white text-slate-600 border border-slate-200 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all font-inter whitespace-nowrap flex items-center justify-center disabled:opacity-50">Cancel</button>
                         <button type="submit" form="doc-edit-form" disabled={isSubmitting || !docEditFormData.title} className="h-10 px-6 bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-primary/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-50 font-inter whitespace-nowrap flex items-center justify-center gap-2">
                             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Changes"}
                         </button>
@@ -1885,6 +1898,7 @@ const DrawingsDocumentsPage = () => {
                                             type="button"
                                             onClick={() => {
                                                 setDocEditFormData((prev: any) => ({ ...prev, file: null }));
+                                                setDocEditFileError("");
                                                 if (docEditFileInputRef.current) docEditFileInputRef.current.value = "";
                                             }}
                                             className="text-rose-600 hover:text-rose-700 text-xs font-bold flex items-center gap-1"
@@ -1899,12 +1913,21 @@ const DrawingsDocumentsPage = () => {
                                         type="file"
                                         id="edit-doc-file-input"
                                         className="sr-only"
-                                        onChange={e => setDocEditFormData({ ...docEditFormData, file: e.target.files?.[0] || null })}
+                                        onChange={e => {
+                                            setDocEditFileError("");
+                                            setFormNotification(null);
+                                            setDocEditFormData({ ...docEditFormData, file: e.target.files?.[0] || null });
+                                        }}
                                     />
                                     <label
                                         htmlFor="edit-doc-file-input"
-                                        className={`w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm flex items-center justify-between cursor-pointer hover:bg-slate-100/60 transition-all font-inter ${docEditFormData.file ? 'text-slate-800 font-bold border-primary/30 bg-blue-50/20' : 'text-slate-400 font-medium'
-                                            }`}
+                                        className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm flex items-center justify-between cursor-pointer hover:bg-slate-100/60 transition-all font-inter ${
+                                            docEditFileError
+                                                ? 'border-rose-500 ring-2 ring-rose-500/20 text-rose-700 bg-rose-50/30 font-bold'
+                                                : docEditFormData.file
+                                                    ? 'border-primary/30 text-slate-800 font-bold bg-blue-50/20'
+                                                    : 'border-slate-200 text-slate-400 font-medium'
+                                        }`}
                                     >
                                         <div className="flex items-center gap-2 truncate">
                                             <Upload className="w-4 h-4 text-slate-400 shrink-0" />
@@ -1917,6 +1940,9 @@ const DrawingsDocumentsPage = () => {
                                         </span>
                                     </label>
                                 </div>
+                                {docEditFileError && (
+                                    <p className="mt-1.5 text-xs font-semibold text-rose-600">{docEditFileError}</p>
+                                )}
                             </div>
                         </div>
                     </div>

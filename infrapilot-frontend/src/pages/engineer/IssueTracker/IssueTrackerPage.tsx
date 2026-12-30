@@ -322,6 +322,12 @@ const IssueTrackerPage = () => {
                     ...prev,
                     title: len === 0 ? "Title is required" : len < 3 ? "Title must be at least 3 characters" : ""
                 }));
+            } else if (name === "description") {
+                const len = value.trim().length;
+                setErrors(prev => ({
+                    ...prev,
+                    description: len > 0 && len < 3 ? "Description must be at least 3 characters" : ""
+                }));
             } else {
                 setErrors(prev => ({ ...prev, [name]: "" }));
             }
@@ -385,7 +391,10 @@ const IssueTrackerPage = () => {
             missingFields.push("Title");
         } else if (trimmedTitle.length < 3) {
             newErrors.title = "Title must be at least 3 characters";
-            missingFields.push("Title (min 3 characters)");
+        }
+        const trimmedDescription = formData.description.trim();
+        if (trimmedDescription && trimmedDescription.length < 3) {
+            newErrors.description = "Description must be at least 3 characters";
         }
         if (!formData.category) {
             newErrors.category = "Category is required";
@@ -406,8 +415,18 @@ const IssueTrackerPage = () => {
 
         setErrors(newErrors);
 
-        if (missingFields.length > 0) {
-            const errorMsg = `Mandatory fields required: ${missingFields.join(", ")}`;
+        if (Object.keys(newErrors).length > 0) {
+            const messages: string[] = [];
+            if (missingFields.length > 0) {
+                messages.push(`Mandatory fields required: ${missingFields.join(", ")}`);
+            }
+            if (newErrors.title && trimmedTitle && trimmedTitle.length < 3) {
+                messages.push(newErrors.title);
+            }
+            if (newErrors.description) {
+                messages.push(newErrors.description);
+            }
+            const errorMsg = messages.join(" • ");
             setFormNotification({ type: 'error', message: errorMsg });
             toast.error(errorMsg, { id: 'validation' });
             return;
@@ -927,7 +946,10 @@ const IssueTrackerPage = () => {
                                 required
                                 searchable={false}
                                 value={formData.project_id?.toString() || ""}
-                                onChange={(val) => setFormData(prev => ({ ...prev, project_id: Number(val) }))}
+                                onChange={(val) => {
+                                    setFormData(prev => ({ ...prev, project_id: Number(val) }));
+                                    if (val && errors.project_id) setErrors(prev => ({ ...prev, project_id: "" }));
+                                }}
                                 options={projects.map((p: any) => ({
                                     id: (p.id || p.project_id).toString(),
                                     label: p.name || p.project_name || `Project #${p.id || p.project_id}`

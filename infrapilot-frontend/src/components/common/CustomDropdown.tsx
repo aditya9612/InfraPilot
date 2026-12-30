@@ -151,7 +151,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     }, [options, searchTerm, searchable]);
 
     const dropdownClasses = portal
-        ? `fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-xl ${maxHeight || 'max-h-48'} flex flex-col overflow-hidden`
+        ? `fixed z-[10050] bg-white border border-slate-200 rounded-xl shadow-xl ${maxHeight || 'max-h-48'} flex flex-col overflow-hidden`
         : `absolute z-[100] left-0 right-0 ${computedPlacement === 'top' ? 'bottom-full mb-1' : 'top-full mt-1'} bg-white border border-slate-200 rounded-xl shadow-xl ${maxHeight || 'max-h-48'} flex flex-col overflow-hidden`;
 
     const inlineDropdownStyle: React.CSSProperties | undefined = portal && portalCoords

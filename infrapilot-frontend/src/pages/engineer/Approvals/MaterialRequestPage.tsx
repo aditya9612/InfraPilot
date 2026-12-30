@@ -1852,24 +1852,27 @@ const MaterialRequestPage = () => {
                                                         <span className="font-bold text-slate-800">{line.expected_master_name || line.description}</span>
                                                         <span className="font-semibold text-indigo-700 whitespace-nowrap">Req: {line.requested_quantity} {line.unit}</span>
                                                     </div>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
                                                         <div className="sm:col-span-2">
-                                                            <select
-                                                                value={line.selected_material_id}
-                                                                onChange={(e) => {
-                                                                    const nextMatId = e.target.value ? Number(e.target.value) : "";
+                                                            <CustomSelect
+                                                                value={line.selected_material_id === "" ? "" : Number(line.selected_material_id)}
+                                                                onChange={(val) => {
+                                                                    const nextMatId = val === "" || val === null || val === undefined ? "" : Number(val);
                                                                     setFulfillErrorMsg("");
                                                                     setFulfillDraftLines(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, selected_material_id: nextMatId } : row));
                                                                 }}
-                                                                className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-primary"
-                                                            >
-                                                                <option value="">-- Select Store Material --</option>
-                                                                {fulfillStoreMaterials.map(m => (
-                                                                    <option key={m.id} value={m.id} disabled={Number(m.remaining_stock ?? 0) <= 0}>
-                                                                        {m.material_name} (Avail: {m.remaining_stock ?? 0} {m.unit || "Units"})
-                                                                    </option>
-                                                                ))}
-                                                            </select>
+                                                                options={fulfillStoreMaterials.map(m => ({
+                                                                    id: m.id,
+                                                                    label: `${m.material_name} (Avail: ${m.remaining_stock ?? 0} ${m.unit || "Units"})`,
+                                                                    disabled: Number(m.remaining_stock ?? 0) <= 0,
+                                                                }))}
+                                                                placeholder="-- Select Store Material --"
+                                                                searchable={false}
+                                                                placement="auto"
+                                                                maxHeight="max-h-48"
+                                                                portal
+                                                                triggerClassName="!h-9 !py-0 !px-2.5 !text-xs !font-semibold !rounded-lg"
+                                                            />
                                                         </div>
                                                         <input
                                                             type="number"

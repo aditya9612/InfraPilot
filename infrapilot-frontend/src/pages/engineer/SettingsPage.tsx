@@ -70,7 +70,7 @@ const SettingsPage = () => {
 
     // ── Settings State ──────────────────────────────────────────────────
     const [settings, setSettings] = useState<UserSettings | null>(null);
-    const { selectedProjectId, setSelectedProjectId } = useProject();
+    const { selectedProjectId, setSelectedProjectId, assignedProjects, refreshProjects } = useProject();
     const [selectedProject, setSelectedProject] = useState<number | null>(selectedProjectId);
     const [projects, setProjects] = useState<any[]>([]);
     const location = useLocation();
@@ -149,7 +149,8 @@ const SettingsPage = () => {
             let authorizedProjects = rawProjectsList;
 
             if (!isAdmin) {
-                const uid = Number(profileRes?.user_id || user?.user_id || user?.id || 0);
+                const userAny = user as any;
+                const uid = Number(user?.id || userAny?.user_id || profileRes?.user_id || 0);
                 let assignedByMembers: any[] = [];
                 if (uid > 0) {
                     try {
@@ -164,11 +165,15 @@ const SettingsPage = () => {
                     const pid = Number(p.id || p.project_id);
                     if (pid > 0) assignedProjectIds.add(pid);
                 });
+                (Array.isArray(assignedProjects) ? assignedProjects : []).forEach((p: any) => {
+                    const pid = Number(p.id || p.project_id);
+                    if (pid > 0) assignedProjectIds.add(pid);
+                });
 
                 if (user?.project_id && Number(user.project_id) > 0) assignedProjectIds.add(Number(user.project_id));
                 if ((profileRes as any)?.project_id && Number((profileRes as any).project_id) > 0) assignedProjectIds.add(Number((profileRes as any).project_id));
-                if (Array.isArray(user?.assigned_projects)) {
-                    user.assigned_projects.forEach((ap: any) => {
+                if (Array.isArray(userAny?.assigned_projects)) {
+                    userAny.assigned_projects.forEach((ap: any) => {
                         const apId = Number(ap?.id || ap?.project_id || ap);
                         if (apId > 0) assignedProjectIds.add(apId);
                     });
@@ -181,14 +186,14 @@ const SettingsPage = () => {
                 }
 
                 // Check profile / user address which stores the project assignment for Site Engineers
-                const userAddr = (profileRes?.address || user?.address || "").toLowerCase().trim();
-                const addrParts = userAddr.split(/[,;\n]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+                const userAddr = String(profileRes?.address || userAny?.address || "").toLowerCase().trim();
+                const addrParts = userAddr.split(/[,;\n]+/).map((s: string) => s.trim().toLowerCase()).filter(Boolean);
 
                 const matchedRawProjects = rawProjectsList.filter((p: any) => {
                     const pid = Number(p.id || p.project_id);
                     if (pid > 0 && assignedProjectIds.has(pid)) return true;
                     const pName = (p.project_name || p.name || "").toLowerCase().trim();
-                    if (addrParts.some(part => part === pName || (part.length >= 3 && pName.includes(part)) || (pName.length >= 3 && part.includes(pName)))) {
+                    if (addrParts.some((part: string) => part === pName || (part.length >= 3 && pName.includes(part)) || (pName.length >= 3 && part.includes(pName)))) {
                         return true;
                     }
                     return false;
@@ -197,11 +202,15 @@ const SettingsPage = () => {
                 const projectMap = new Map<number, any>();
                 (Array.isArray(assignedByMembers) ? assignedByMembers : []).forEach((p: any) => {
                     const pid = Number(p.id || p.project_id);
-                    if (pid > 0) projectMap.set(pid, p);
+                    if (pid > 0) projectMap.set(pid, { ...p, id: pid, project_name: p.project_name || p.name || `Project ${pid}` });
+                });
+                (Array.isArray(assignedProjects) ? assignedProjects : []).forEach((p: any) => {
+                    const pid = Number(p.id || p.project_id);
+                    if (pid > 0 && !projectMap.has(pid)) projectMap.set(pid, { ...p, id: pid, project_name: p.project_name || p.name || `Project ${pid}` });
                 });
                 matchedRawProjects.forEach((p: any) => {
                     const pid = Number(p.id || p.project_id);
-                    if (pid > 0 && !projectMap.has(pid)) projectMap.set(pid, p);
+                    if (pid > 0 && !projectMap.has(pid)) projectMap.set(pid, { ...p, id: pid, project_name: p.project_name || p.name || `Project ${pid}` });
                 });
 
                 authorizedProjects = Array.from(projectMap.values());
@@ -408,7 +417,7 @@ const SettingsPage = () => {
                 settingsService.updateProfile(profileData)
             ]);
 
-            const targetUserId = Number(profile.user_id || user?.user_id || (user as any)?.id || 0);
+            const targetUserId = Number(profile.user_id || (user as any)?.user_id || (user as any)?.id || 0);
             if (targetUserId > 0 && profile.is_active !== undefined) {
                 try {
                     await userService.updateUser(targetUserId, { is_active: profile.is_active } as any);
@@ -438,6 +447,7 @@ const SettingsPage = () => {
             if (selectedProject) {
                 setSelectedProjectId(selectedProject);
             }
+            await refreshProjects().catch(() => {});
 
             toast.success("Account settings synchronized!", { id: toastId });
             console.log("Settings synchronization complete.");
@@ -503,7 +513,7 @@ const SettingsPage = () => {
                     <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100 hover:shadow-md transition-all">
                         <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Active Project</p>
                         <p className="text-base font-bold text-primary truncate">
-                            {projects.find(p => p.id === selectedProject)?.project_name || `ID: ${selectedProject}`}
+                            {projects.find(p => Number(p.id) === Number(selectedProject))?.project_name || projects.find(p => Number(p.id) === Number(selectedProject))?.name || (selectedProject ? `ID: ${selectedProject}` : "None")}
                         </p>
                         <p className="text-[10px] text-slate-400 mt-1.5 font-medium">Primary project workspace</p>
                     </div>
@@ -730,6 +740,7 @@ const SettingsPage = () => {
                                     placeholder="Select Project (None)"
                                     searchable={true}
                                     maxHeight="max-h-56"
+                                    portal
                                 />
                             </div>
                         </div>

@@ -15,7 +15,7 @@ const EngineerNotificationsPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [viewingNotif, setViewingNotif] = useState<Notification | null>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Unread" | "Read" | "Approval">("All");
+  const [activeStatFilter, setActiveStatFilter] = useState<"All" | "Unread" | "Read">("All");
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
@@ -43,7 +43,6 @@ const EngineerNotificationsPage = () => {
 
     if (activeStatFilter === "Unread" && n.read) return false;
     if (activeStatFilter === "Read" && !n.read) return false;
-    if (activeStatFilter === "Approval" && n.type !== "Approval") return false;
 
     return true;
   });
@@ -95,7 +94,7 @@ const EngineerNotificationsPage = () => {
         </div>
 
         {/* Notification Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
           <div 
             onClick={() => setActiveStatFilter("All")} 
             className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
@@ -120,14 +119,6 @@ const EngineerNotificationsPage = () => {
           >
             <StatCard title="Unread Messages" value={notifications.filter(n => !n.read).length.toString()} sub="Require attention" accent="text-rose-500" />
           </div>
-          <div 
-            onClick={() => setActiveStatFilter("Approval")} 
-            className={`cursor-pointer transition-all duration-200 rounded-xl hover:-translate-y-0.5 ${
-              activeStatFilter === "Approval" ? "ring-2 ring-blue-500 ring-offset-2 shadow-md scale-[1.02]" : "hover:shadow-sm"
-            }`}
-          >
-            <StatCard title="Approvals" value={notifications.filter(n => n.type === "Approval").length.toString()} sub="Material & Work Requests" accent="text-blue-500" />
-          </div>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden min-h-[400px]">
@@ -151,13 +142,13 @@ const EngineerNotificationsPage = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b border-slate-50">
-                  <th className="px-6 py-4 w-44">Type</th>
-                  <th className="px-6 py-4 min-w-[200px]">Title</th>
-                  <th className="px-6 py-4 min-w-[280px]">Message</th>
-                  <th className="px-6 py-4 w-28">Status</th>
-                  <th className="px-6 py-4 whitespace-nowrap">Date & Time</th>
-                  <th className="px-6 py-4 text-right">Action</th>
+                <tr className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200">
+                  <th className="px-6 py-4 w-44 font-extrabold">Type</th>
+                  <th className="px-6 py-4 min-w-[200px] font-extrabold">Title</th>
+                  <th className="px-6 py-4 min-w-[280px] font-extrabold">Message</th>
+                  <th className="px-6 py-4 w-28 font-extrabold">Status</th>
+                  <th className="px-6 py-4 whitespace-nowrap font-extrabold">Date & Time</th>
+                  <th className="px-6 py-4 text-right font-extrabold">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -172,8 +163,7 @@ const EngineerNotificationsPage = () => {
                   paginatedNotifs.map((notif) => (
                     <tr
                       key={notif.id}
-                      onClick={() => handleNavigateToTarget(notif)}
-                      className={`hover:bg-slate-50/70 transition-colors group cursor-pointer ${!notif.read ? "bg-primary/[0.02]" : ""}`}
+                      className={`hover:bg-slate-50/70 transition-colors group ${!notif.read ? "bg-primary/[0.02]" : ""}`}
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
@@ -208,16 +198,8 @@ const EngineerNotificationsPage = () => {
                           <p className="text-xs font-bold text-slate-600">{new Date(notif.timestamp).toLocaleDateString()}</p>
                           <p className="text-[10px] font-bold text-slate-400 mt-0.5">{new Date(notif.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
                       </td>
-                      <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-6 py-4 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleNavigateToTarget(notif)}
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-blue-600 rounded-lg shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                            title="Open Module"
-                          >
-                            <span>Open</span>
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          </button>
                           <button
                             onClick={() => handleViewDetails(notif)}
                             className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-all cursor-pointer whitespace-nowrap"
@@ -279,8 +261,8 @@ const EngineerNotificationsPage = () => {
                         <span>Open Module</span>
                         <ArrowUpRight className="w-4 h-4" />
                     </button>
-                    <button onClick={() => setIsViewModalOpen(false)} className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all uppercase tracking-widest text-xs">
-                        Dismiss
+                    <button onClick={() => setIsViewModalOpen(false)} className="px-6 py-3 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl transition-all uppercase tracking-widest text-xs cursor-pointer">
+                        Close
                     </button>
                 </div>
             </div>

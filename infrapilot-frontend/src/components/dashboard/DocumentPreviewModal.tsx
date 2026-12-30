@@ -423,20 +423,21 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       }
       footer={footer}
       maxWidth="max-w-3xl"
+      bodyScrollable={false}
     >
-      <div className="space-y-8 pb-4">
+      <div className="flex flex-col gap-5 flex-1 min-h-0 overflow-hidden">
         {/* Dynamic Header */}
         <div
-          className={`relative overflow-hidden rounded-2xl p-8 shadow-xl transition-all ${document.isFolder
+          className={`relative shrink-0 overflow-hidden rounded-2xl p-6 shadow-xl transition-all ${document.isFolder
             ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
             : "bg-gradient-to-br from-primary to-blue-600 text-white"
             }`}
         >
           <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-32 -mt-32" />
 
-          <div className="flex flex-col md:flex-row items-center gap-6 relative z-10">
-            <div className="w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-xl">
-              <FileText size={32} strokeWidth={2.5} />
+          <div className="flex flex-col md:flex-row items-center gap-5 relative z-10">
+            <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-xl">
+              <FileText size={28} strokeWidth={2.5} />
             </div>
 
             <div className="text-center md:text-left">
@@ -459,9 +460,9 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 px-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-1 flex-1 min-h-0 overflow-y-auto md:overflow-hidden custom-scrollbar">
           {/* Metadata Section */}
-          <div className="md:col-span-1 space-y-6">
+          <div className="md:col-span-1 space-y-6 md:overflow-y-auto md:pr-2 min-h-0 custom-scrollbar">
             <Section icon={<Info size={16} />} title="File Metadata">
               <InfoItem
                 label="File Type"
@@ -485,7 +486,7 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   document.remarks !== undefined &&
                     document.remarks !== null &&
                     String(document.remarks).trim() !== ""
-                    ? String(document.remarks)
+                    ? <p className="text-sm font-normal text-slate-600 break-words whitespace-pre-wrap">{String(document.remarks)}</p>
                     : document.remarks === null
                       ? "null"
                       : "No remarks"
@@ -509,15 +510,15 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           </div>
 
           {/* Preview Section */}
-          <div className="md:col-span-2 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-200 text-slate-800">
+          <div className="md:col-span-2 flex flex-col gap-3 min-h-0">
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-200 text-slate-800 shrink-0">
               <HardDrive size={16} />
               <h4 className="text-xs font-extrabold uppercase tracking-wider">
                 Content Preview
               </h4>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl h-[450px] flex flex-col items-center justify-center text-slate-400 overflow-hidden relative">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl h-[min(430px,44vh)] min-h-[240px] w-full flex flex-col items-center justify-center text-slate-400 overflow-hidden relative">
               {isLoading ? (
                 <div className="flex flex-col items-center justify-center p-6 text-center">
                   <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4"></div>

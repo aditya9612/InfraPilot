@@ -11,9 +11,10 @@ interface ModalProps {
   maxWidth?: string;
   hideHeader?: boolean;
   bodyPadding?: string;
+  bodyScrollable?: boolean;
 }
 
-const Modal = ({ isOpen, onClose, title, children, footer, maxWidth = "max-w-3xl", hideHeader = false, bodyPadding = "p-6" }: ModalProps) => {
+const Modal = ({ isOpen, onClose, title, children, footer, maxWidth = "max-w-3xl", hideHeader = false, bodyPadding = "p-6", bodyScrollable = true }: ModalProps) => {
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -81,7 +82,7 @@ const Modal = ({ isOpen, onClose, title, children, footer, maxWidth = "max-w-3xl
             )}
 
             {/* Body */}
-            <div className={`${bodyPadding} overflow-y-auto overflow-x-hidden overscroll-contain bg-slate-50/30 flex-1 custom-scrollbar`}>
+            <div className={`${bodyPadding} ${bodyScrollable ? "overflow-y-auto overflow-x-hidden overscroll-contain custom-scrollbar" : "overflow-hidden flex flex-col min-h-0"} bg-slate-50/30 flex-1`}>
               {children}
             </div>
 

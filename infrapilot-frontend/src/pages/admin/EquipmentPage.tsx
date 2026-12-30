@@ -19,6 +19,8 @@ import EquipmentFormModal from "../engineer/MachineryManagement/EquipmentFormMod
 import EquipmentViewModal from "../engineer/MachineryManagement/EquipmentViewModal";
 import TransferEquipmentModal from "../../components/forms/TransferEquipmentModal";
 import CreatePurchaseModal from "../../components/forms/CreatePurchaseModal";
+import ViewPurchaseModal from "../../components/forms/ViewPurchaseModal";
+import EditPurchaseModal from "../../components/forms/EditPurchaseModal";
 import ConfirmModal from "../../components/common/ConfirmModal";
 
 import { useProject } from "../../context/ProjectContext";
@@ -80,6 +82,9 @@ const EquipmentPage = () => {
     const [qrCodeUrl, setQrCodeUrl] = useState('');
     const [qrEquipmentCode, setQrEquipmentCode] = useState('');
     const [isCreatePurchaseModalOpen, setIsCreatePurchaseModalOpen] = useState(false);
+    const [viewPurchaseTarget, setViewPurchaseTarget] = useState<{ id: number; projectName: string } | null>(null);
+    const [editPurchaseTarget, setEditPurchaseTarget] = useState<{ id: number; projectId: number; projectName: string } | null>(null);
+    const [purchaseToDelete, setPurchaseToDelete] = useState<number | null>(null);
     const [allocationStatus, setAllocationStatus] = useState({ allocated: false, project_id: null as number | null });
 
     // Added Maintenance Table States
@@ -475,7 +480,13 @@ const EquipmentPage = () => {
                     );
                 });
             case "Purchases":
-                return purchaseList.filter(p => (p.equipment_code || p.asset_code || p.vendor_name || p.vendor || "").toLowerCase().includes(term));
+                return purchaseList.filter(p =>
+                    (p.asset_name || "").toLowerCase().includes(term) ||
+                    (p.equipment_code || "").toLowerCase().includes(term) ||
+                    (p.asset_code || "").toLowerCase().includes(term) ||
+                    (p.vendor_name || p.vendor || "").toLowerCase().includes(term) ||
+                    (p.invoice_number || "").toLowerCase().includes(term)
+                );
             case "Reports & Alerts":
                 return equipmentAlerts.filter(a =>
                     (a.equipment_code || "").toLowerCase().includes(term) ||
@@ -872,6 +883,20 @@ const EquipmentPage = () => {
         }
     };
 
+    const handleDeletePurchaseConfirm = async () => {
+        if (!purchaseToDelete) return;
+        try {
+            await equipmentService.deletePurchase(purchaseToDelete);
+            toast.success("Purchase record deleted");
+            fetchData();
+        } catch (error: any) {
+            const msg = error?.response?.data?.detail || error?.message || "Failed to delete purchase";
+            toast.error(typeof msg === "string" ? msg : "Failed to delete purchase");
+        } finally {
+            setPurchaseToDelete(null);
+        }
+    };
+
     const handleGenerateQR = async (equipment_id: number, code: string) => {
         try {
             const toastId = toast.loading("Generating QR Code...");
@@ -1189,24 +1214,24 @@ const EquipmentPage = () => {
     const renderRental = () => (
         <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap min-w-max">
-                <thead className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b sticky top-0 z-10">
+                <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
                     <tr>
-                        <th className="px-6 py-4">Equipment Name</th>
-                        <th className="px-6 py-4">Project</th>
-                        <th className="px-6 py-4">Client</th>
-                        <th className="px-6 py-4">Start Date</th>
-                        <th className="px-6 py-4">End Date</th>
-                        <th className="px-6 py-4">Duration</th>
-                        <th className="px-6 py-4">Per Day Cost</th>
-                        <th className="px-6 py-4">Total Cost</th>
-                        <th className="px-6 py-4">Status</th>
-                        <th className="px-6 py-4">Notes</th>
-                        <th className="px-6 py-4 text-right">Actions</th>
+                        <th className="px-6 py-4 font-extrabold">Equipment Name</th>
+                        <th className="px-6 py-4 font-extrabold">Project</th>
+                        <th className="px-6 py-4 font-extrabold">Client</th>
+                        <th className="px-6 py-4 font-extrabold">Start Date</th>
+                        <th className="px-6 py-4 font-extrabold">End Date</th>
+                        <th className="px-6 py-4 font-extrabold">Duration</th>
+                        <th className="px-6 py-4 font-extrabold">Per Day Cost</th>
+                        <th className="px-6 py-4 font-extrabold">Total Cost</th>
+                        <th className="px-6 py-4 font-extrabold">Status</th>
+                        <th className="px-6 py-4 font-extrabold">Notes</th>
+                        <th className="px-6 py-4 text-right font-extrabold">Actions</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50 text-sm">
                     {isLoading ? (
-                        <tr><td colSpan={10} className="p-10 text-center text-slate-400">Loading rentals...</td></tr>
+                        <tr><td colSpan={11} className="p-10 text-center text-slate-400">Loading rentals...</td></tr>
                     ) : pagedData.length > 0 ? pagedData.map((report: any) => {
                         const eqName = equipmentList.find(e => e.id === report.equipment_id)?.equipment_name || equipmentMap[report.equipment_id] || report.equipment_name || report.equipment_code || `Asset ${report.equipment_id || 'N/A'}`;
                         const projName = report.project_id ? projectMap[report.project_id] || `Project ${report.project_id}` : "—";
@@ -1233,6 +1258,22 @@ const EquipmentPage = () => {
                                             onClick={() => {
                                                 setRentalToView(report);
                                                 setIsRentalViewModalOpen(true);
+                                                if (
+                                                    report.equipment_id &&
+                                                    !report.equipment_name &&
+                                                    !equipmentMap[report.equipment_id] &&
+                                                    !equipmentList.find(e => Number(e.id) === Number(report.equipment_id)) &&
+                                                    !globalEquipment.find(e => Number(e.id) === Number(report.equipment_id))
+                                                ) {
+                                                    equipmentService.getEquipment(report.equipment_id)
+                                                        .then(eq => {
+                                                            if (eq) {
+                                                                const name = eq.equipment_name || eq.equipment_code || `Asset ${report.equipment_id}`;
+                                                                setEquipmentMap(prev => ({ ...prev, [report.equipment_id]: name }));
+                                                            }
+                                                        })
+                                                        .catch(() => {});
+                                                }
                                                 if (report.id) {
                                                     equipmentService.getRental(report.id)
                                                         .then(details => { if (details) setRentalToView(details); })
@@ -1261,7 +1302,7 @@ const EquipmentPage = () => {
                             </tr>
                         )
                     }) : (
-                        <tr><td colSpan={10} className="p-10 text-center text-slate-400 font-medium">No rentals found</td></tr>
+                        <tr><td colSpan={11} className="p-10 text-center text-slate-400 font-medium">No rentals found</td></tr>
                     )}
                 </tbody>
             </table>
@@ -1310,44 +1351,81 @@ const EquipmentPage = () => {
     const renderPurchases = () => (
         <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap min-w-max">
-                <thead className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-widest border-b sticky top-0 z-10">
+                <thead className="bg-slate-100 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
                     <tr>
-                        <th className="px-6 py-4">Asset Name</th>
-                        <th className="px-6 py-4">Project</th>
-                        <th className="px-6 py-4">Type</th>
-                        <th className="px-6 py-4">Date</th>
-                        <th className="px-6 py-4">Vendor</th>
-                        <th className="px-6 py-4">Invoice No.</th>
-                        <th className="px-6 py-4">Qty</th>
-                        <th className="px-6 py-4">Unit Price</th>
-                        <th className="px-6 py-4">Total Amount</th>
-                        <th className="px-6 py-4">Warranty End</th>
-                        <th className="px-6 py-4">Notes</th>
+                        <th className="px-6 py-4 font-extrabold">Asset Name</th>
+                        <th className="px-6 py-4 font-extrabold">Project</th>
+                        <th className="px-6 py-4 font-extrabold">Type</th>
+                        <th className="px-6 py-4 font-extrabold">Date</th>
+                        <th className="px-6 py-4 font-extrabold">Vendor</th>
+                        <th className="px-6 py-4 font-extrabold">Invoice No.</th>
+                        <th className="px-6 py-4 font-extrabold">Qty</th>
+                        <th className="px-6 py-4 font-extrabold">Unit Price</th>
+                        <th className="px-6 py-4 font-extrabold">Total Amount</th>
+                        <th className="px-6 py-4 font-extrabold">Warranty End</th>
+                        <th className="px-6 py-4 font-extrabold">Notes</th>
+                        <th className="px-6 py-4 text-right font-extrabold">Actions</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50 text-sm">
                     {isLoading ? (
-                        <tr><td colSpan={11} className="p-10 text-center text-slate-400">Loading purchases...</td></tr>
-                    ) : pagedData.length > 0 ? pagedData.map((report: any) => (
-                        <tr key={report.id || Math.random()} className="hover:bg-slate-50/50 transition-colors">
-                            <td className="px-6 py-4 font-bold text-slate-700">{report.asset_name || report.equipment_code || report.asset_code || "—"}</td>
-                            <td className="px-6 py-4 font-bold text-slate-800">{report.project_id ? projectMap[report.project_id] || `Project ${report.project_id}` : "—"}</td>
-                            <td className="px-6 py-4 text-slate-500">
-                                <span className="px-2 py-1 rounded-lg text-[10px] font-bold uppercase bg-slate-100 text-slate-600">
-                                    {report.purchase_type || "—"}
-                                </span>
-                            </td>
-                            <td className="px-6 py-4 text-slate-500">{report.purchase_date || report.created_at?.split('T')[0] || "—"}</td>
-                            <td className="px-6 py-4 text-slate-600">{report.vendor_name || report.vendor || "—"}</td>
-                            <td className="px-6 py-4 text-slate-600 font-mono text-xs font-bold">{report.invoice_number || "—"}</td>
-                            <td className="px-6 py-4 text-slate-700 font-medium">{report.quantity || 1}</td>
-                            <td className="px-6 py-4 text-slate-600">₹{(report.unit_price || 0).toLocaleString()}</td>
-                            <td className="px-6 py-4 text-emerald-600 font-bold">₹{(report.total_amount || report.cost || report.total_cost || 0).toLocaleString()}</td>
-                            <td className="px-6 py-4 text-slate-500">{report.warranty_end_date || "—"}</td>
-                            <td className="px-6 py-4 text-slate-500 truncate max-w-[150px]" title={report.notes || report.description || ""}>{report.notes || report.description || "—"}</td>
-                        </tr>
-                    )) : (
-                        <tr><td colSpan={11} className="p-10 text-center text-slate-400 font-medium">No purchases found</td></tr>
+                        <tr><td colSpan={12} className="p-10 text-center text-slate-400">Loading purchases...</td></tr>
+                    ) : pagedData.length > 0 ? pagedData.map((report: any) => {
+                        const projName = report.project_id ? projectMap[report.project_id] || `Project ${report.project_id}` : "—";
+                        const resolvedProjName = report.project_id ? projectMap[report.project_id] || `Project ${report.project_id}` : "Unknown Project";
+                        return (
+                            <tr key={report.id || Math.random()} className="hover:bg-slate-50/50 transition-colors">
+                                <td className="px-6 py-4 font-bold text-slate-700">{report.asset_name || report.equipment_code || report.asset_code || "—"}</td>
+                                <td className="px-6 py-4 font-bold text-slate-800">{projName}</td>
+                                <td className="px-6 py-4 text-slate-500">
+                                    <span className="px-2 py-1 rounded-lg text-[10px] font-bold uppercase bg-slate-100 text-slate-600">
+                                        {report.purchase_type || "—"}
+                                    </span>
+                                </td>
+                                <td className="px-6 py-4 text-slate-500">{report.purchase_date || report.created_at?.split('T')[0] || "—"}</td>
+                                <td className="px-6 py-4 text-slate-600">{report.vendor_name || report.vendor || "—"}</td>
+                                <td className="px-6 py-4 text-slate-600 font-mono text-xs font-bold">{report.invoice_number || "—"}</td>
+                                <td className="px-6 py-4 text-slate-700 font-medium">{report.quantity || 1}</td>
+                                <td className="px-6 py-4 text-slate-600">₹{(report.unit_price || 0).toLocaleString()}</td>
+                                <td className="px-6 py-4 text-emerald-600 font-bold">₹{(report.total_amount || report.cost || report.total_cost || 0).toLocaleString()}</td>
+                                <td className="px-6 py-4 text-slate-500">{report.warranty_end_date || "—"}</td>
+                                <td className="px-6 py-4 text-slate-500 truncate max-w-[150px]" title={report.notes || report.description || ""}>{report.notes || report.description || "—"}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-right">
+                                    <div className="flex items-center justify-end gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewPurchaseTarget({ id: report.id, projectName: resolvedProjName })}
+                                            className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                            title="View"
+                                        >
+                                            <Eye className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditPurchaseTarget({
+                                                id: report.id,
+                                                projectId: Number(report.project_id || selectedProjectId || 0),
+                                                projectName: resolvedProjName
+                                            })}
+                                            className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded transition-colors cursor-pointer"
+                                            title="Edit"
+                                        >
+                                            <Edit2 className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPurchaseToDelete(report.id)}
+                                            className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                                            title="Delete"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        );
+                    }) : (
+                        <tr><td colSpan={12} className="p-10 text-center text-slate-400 font-medium">No purchases found</td></tr>
                     )}
                 </tbody>
             </table>
@@ -1764,7 +1842,7 @@ const EquipmentPage = () => {
                                 </div>
                             )}
                         </div>
-                        {activeTab !== "Equipment List" && activeTab !== "Maintenance" && activeTab !== "Usage & Tracking" && (
+                        {activeTab !== "Equipment List" && activeTab !== "Maintenance" && activeTab !== "Usage & Tracking" && activeTab !== "Purchases" && (
                             <div className="text-xs font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">
                                 Total: {currentListData.length}
                             </div>
@@ -1894,6 +1972,35 @@ const EquipmentPage = () => {
                     fetchData();
                     setIsCreatePurchaseModalOpen(false);
                 }}
+            />
+
+            <ViewPurchaseModal
+                isOpen={!!viewPurchaseTarget}
+                onClose={() => setViewPurchaseTarget(null)}
+                purchaseId={viewPurchaseTarget?.id ?? null}
+                projectName={viewPurchaseTarget?.projectName || "Unknown Project"}
+            />
+
+            <EditPurchaseModal
+                isOpen={!!editPurchaseTarget}
+                onClose={() => setEditPurchaseTarget(null)}
+                purchaseId={editPurchaseTarget?.id ?? null}
+                projectId={editPurchaseTarget?.projectId ?? 0}
+                projectName={editPurchaseTarget?.projectName || "Unknown Project"}
+                onSuccess={() => {
+                    fetchData();
+                    setEditPurchaseTarget(null);
+                }}
+            />
+
+            <ConfirmModal
+                isOpen={purchaseToDelete !== null}
+                onClose={() => setPurchaseToDelete(null)}
+                onConfirm={handleDeletePurchaseConfirm}
+                title="Delete Purchase Record"
+                message="Are you sure you want to delete this purchase record? This action cannot be undone."
+                confirmText="Delete"
+                type="danger"
             />
 
             {/* Add New Modals From Engineer Module */}
@@ -2429,8 +2536,14 @@ const EquipmentPage = () => {
                         <div className={`rounded-2xl p-6 mb-6 text-white shadow-lg relative overflow-hidden ${rentalToView.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-500'}`}>
                             <div className="relative z-10">
                                 <div className="flex flex-col mb-1">
-                                    <h3 className="text-2xl font-bold tracking-tight">{equipmentList.find(e => e.id === rentalToView.equipment_id)?.equipment_name || `Equipment ID: ${rentalToView.equipment_id}`}</h3>
-                                    <p className="text-sm opacity-90 mt-1">Client: {rentalToView.client_name || 'N/A'}</p>
+                                    <h3 className="text-2xl font-bold tracking-tight">
+                                        {rentalToView.equipment_name ||
+                                            equipmentList.find(e => Number(e.id) === Number(rentalToView.equipment_id))?.equipment_name ||
+                                            globalEquipment.find(e => Number(e.id) === Number(rentalToView.equipment_id))?.equipment_name ||
+                                            equipmentMap[rentalToView.equipment_id] ||
+                                            rentalToView.equipment_code ||
+                                            `Asset ${rentalToView.equipment_id || 'N/A'}`}
+                                    </h3>
                                 </div>
                                 <span className="inline-block px-2.5 py-1 bg-white/20 rounded-lg text-[10px] font-bold uppercase tracking-widest mt-2">
                                     Status: {rentalToView.status || 'COMPLETED'}
@@ -2443,7 +2556,7 @@ const EquipmentPage = () => {
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">End Date</p><p className="text-sm font-bold text-slate-800">{rentalToView.end_date}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Duration</p><p className="text-sm font-bold text-slate-800">{rentalToView.duration} days</p></div>
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Client Name</p><p className="text-sm font-bold text-slate-800">{rentalToView.client_name || 'N/A'}</p></div>
-                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Project</p><p className="text-sm font-bold text-slate-800 font-mono">{rentalToView.project_id ? (projects.find(p => p.id === rentalToView.project_id)?.project_name || `Project #${rentalToView.project_id}`) : 'N/A'}</p></div>
+                            <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Project</p><p className="text-sm font-bold text-slate-800 font-mono">{rentalToView.project_id ? (projectMap[rentalToView.project_id] || projects.find(p => Number(p.id) === Number(rentalToView.project_id))?.project_name || (projects.find(p => Number(p.id) === Number(rentalToView.project_id)) as any)?.name || `Project ${rentalToView.project_id}`) : 'N/A'}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Rental Cost</p><p className="text-sm font-bold text-purple-600">₹{rentalToView.rental_cost?.toLocaleString()}</p></div>
                             <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Billing Mode</p><p className="text-sm font-bold text-slate-800">{rentalToView.billing_mode || 'N/A'}</p></div>
                             {rentalToView.total_hours != null && <div><p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Total Hours</p><p className="text-sm font-bold text-slate-800">{rentalToView.total_hours} hrs</p></div>}

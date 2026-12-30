@@ -334,8 +334,47 @@ export const projectService = {
     // 2. Start new request and store its promise
     const fetchPromise = (async () => {
       try {
-        const response = await api.get(`/projects/${projectId}/members`);
-        return response.data || [];
+        const extractList = (d: any) =>
+          Array.isArray(d) ? d : (d?.items || d?.data || d?.members || d?.results || []);
+
+        const firstRes = await api
+          .get(`/projects/${projectId}/members`, { params: { limit: 100, offset: 0 } })
+          .catch(async (err: any) => {
+            if (err?.response?.status === 422 || err?.response?.status === 400) {
+              return api.get(`/projects/${projectId}/members`);
+            }
+            throw err;
+          });
+
+        const firstData = firstRes.data;
+        if (!firstData) return [];
+
+        const firstList = extractList(firstData);
+        if (firstList.length < 100) {
+          return firstData;
+        }
+
+        const allMembers = [...firstList];
+        let offset = 100;
+        let currentLen = firstList.length;
+        while (currentLen === 100 && offset <= 900) {
+          const nextRes = await api
+            .get(`/projects/${projectId}/members`, { params: { limit: 100, offset } })
+            .catch(() => ({ data: [] }));
+          const nextList = extractList(nextRes.data);
+          if (!Array.isArray(nextList) || nextList.length === 0) break;
+          allMembers.push(...nextList);
+          currentLen = nextList.length;
+          offset += 100;
+        }
+
+        if (Array.isArray(firstData)) return allMembers;
+        return {
+          ...firstData,
+          items: allMembers,
+          ...(Array.isArray(firstData.data) ? { data: allMembers } : {}),
+          ...(Array.isArray(firstData.members) ? { members: allMembers } : {}),
+        };
       } catch (error: any) {
         console.warn(`Failed to fetch members for project ${projectId}:`, error.message);
         return [];
@@ -708,7 +747,7 @@ export const projectService = {
     }
   },
 
-  _CACHE_TTL: 30 * 60 * 1000, // 30 minutes
+  _CACHE_TTL: 60 * 1000, // 1 minute
 
   /**
    * Get list of projects assigned to a specific user (Manager/Engineer)
@@ -746,10 +785,67 @@ export const projectService = {
 
     try {
       console.log(`[ProjectService] Refreshing assigned projects for user ${userId}...`);
-      // 1. Fetch projects in one clean request of 100 projects
-      const pRes = await this.getProjects(100, undefined, "", "", 0);
-      const projectList = Array.isArray(pRes) ? pRes : (pRes.items || pRes.data || []);
+      // 1. Fetch all pages of projects + current user details cleanly
+      const [firstPRes, meRes] = await Promise.all([
+        this.getProjects(100, undefined, "", "", 0),
+        api.get("users/me").then(r => r.data).catch(() => null),
+      ]);
+      const firstList = Array.isArray(firstPRes) ? firstPRes : (firstPRes.items || firstPRes.data || []);
+      const projectList: any[] = [...firstList];
+      if (firstList.length === 100) {
+        let offset = 100;
+        let pageLen = firstList.length;
+        while (pageLen === 100 && offset <= 400) {
+          const nextRes = await this.getProjects(100, undefined, "", "", offset).catch(() => ({ items: [] }));
+          const nextItems = Array.isArray(nextRes) ? nextRes : (nextRes.items || nextRes.data || []);
+          if (!Array.isArray(nextItems) || nextItems.length === 0) break;
+          projectList.push(...nextItems);
+          pageLen = nextItems.length;
+          offset += 100;
+        }
+      }
       if (projectList.length === 0) return [];
+
+      // Gather candidate identifiers for the current user
+      const candidateIds = new Set<string>();
+      if (userId > 0) candidateIds.add(String(userId));
+      [meRes?.user_id, meRes?.id].forEach((idVal) => {
+        if (idVal != null && Number(idVal) > 0) candidateIds.add(String(Number(idVal)));
+      });
+
+      const directAssignedIds = new Set<number>();
+      if (meRes?.project_id) directAssignedIds.add(Number(meRes.project_id));
+      if (Array.isArray(meRes?.assigned_projects)) {
+        meRes.assigned_projects.forEach((ap: any) => {
+          const apId = Number(ap?.id ?? ap?.project_id ?? ap);
+          if (apId > 0) directAssignedIds.add(apId);
+        });
+      }
+      if (Array.isArray(meRes?.projects)) {
+        meRes.projects.forEach((ap: any) => {
+          const apId = Number(ap?.id ?? ap?.project_id ?? ap);
+          if (apId > 0) directAssignedIds.add(apId);
+        });
+      }
+
+      const meEmail = String(meRes?.email || "").toLowerCase().trim();
+      const meMobile = String(meRes?.mobile_number || meRes?.mobile || "").replace(/\D/g, "").slice(-10);
+
+      const matchesMemberEntry = (m: any): boolean => {
+        if (m == null) return false;
+        if (typeof m === "number" || typeof m === "string") {
+          return candidateIds.has(String(m).trim());
+        }
+        const entryIds = [m.user_id, m.user?.id, m.user?.user_id, m.userId, m.member_id, m.id]
+          .filter((v) => v != null)
+          .map((v) => String(Number(v)));
+        if (entryIds.some((idStr) => candidateIds.has(idStr))) return true;
+        const mEmail = String(m.email || m.user?.email || "").toLowerCase().trim();
+        if (meEmail && mEmail && mEmail === meEmail) return true;
+        const mMob = String(m.mobile_number || m.mobile || m.user?.mobile_number || m.user?.mobile || "").replace(/\D/g, "").slice(-10);
+        if (meMobile && mMob && mMob === meMobile) return true;
+        return false;
+      };
 
       // 2. Concurrency-limited verification
       const assigned: any[] = [];
@@ -760,31 +856,64 @@ export const projectService = {
         const results = await Promise.all(
           batch.map(async (p: any) => {
             if (!p || !p.id) return null;
+            const pid = Number(p.id || p.project_id);
             try {
-              const mems = await projectService.getProjectMembers(p.id);
-              const memberList = Array.isArray(mems) ? mems : (mems?.items || mems?.data || []);
               const directPmIds = [
                 p?.project_manager_id,
                 p?.manager_id,
                 p?.assigned_manager_id,
+                p?.site_engineer_id,
+                p?.engineer_id,
+                p?.assigned_engineer_id,
                 p?.project_manager?.id,
                 p?.manager?.id,
-              ].filter((v) => v != null).map((v) => Number(v));
-              const nestedManagers = Array.isArray(p?.project_managers) ? p.project_managers : [];
-              const isAssigned =
-                (p?.client_id != null && Number(p?.client_id) === Number(userId)) ||
-                (p?.client?.id != null && Number(p?.client?.id) === Number(userId)) ||
-                (p?.owner_id != null && Number(p?.owner_id) === Number(userId)) ||
-                directPmIds.includes(Number(userId)) ||
-                nestedManagers.some((m: any) => Number(m?.user_id ?? m?.id ?? m) === Number(userId)) ||
-                memberList.some((m: any) =>
-                  String(m?.user_id) === String(userId) ||
-                  String(m?.user?.id) === String(userId) ||
-                  String(m?.userId) === String(userId) ||
-                  String(m?.id) === String(userId)
-                );
-              return isAssigned ? p : null;
-            } catch (err) {
+                p?.site_engineer?.id,
+                p?.engineer?.id,
+                p?.client_id,
+                p?.client?.id,
+                p?.owner_id,
+              ].filter((v) => v != null).map((v) => String(Number(v)));
+
+              const embeddedLists = [
+                p?.project_managers,
+                p?.site_engineers,
+                p?.assigned_engineers,
+                p?.engineers,
+                p?.members,
+                p?.team_members,
+                p?.assigned_users,
+                p?.users,
+              ];
+
+              const directMatch =
+                directAssignedIds.has(pid) ||
+                directPmIds.some((idStr) => candidateIds.has(idStr)) ||
+                embeddedLists.some((list) => Array.isArray(list) && list.some(matchesMemberEntry));
+
+              if (directMatch) return p;
+
+              const mems = await projectService.getProjectMembers(pid);
+              const memberList = Array.isArray(mems)
+                ? mems
+                : (mems?.items || mems?.data || mems?.members || mems?.results || []);
+
+              if (memberList.some(matchesMemberEntry)) {
+                return p;
+              }
+
+              // Fallback when /members returns empty (e.g., 403 for SiteEngineer on members endpoint):
+              // probe engineer dashboard access for this project (200 = assigned, 403 = denied)
+              const normalizedRole = String(meRes?.role || "").toLowerCase().replace(/[\s_]/g, "");
+              if (memberList.length === 0 && (normalizedRole === "siteengineer" || normalizedRole === "engineer")) {
+                const engDashOk = await api
+                  .get(`/dashboard/engineer/${pid}`)
+                  .then(() => true)
+                  .catch(() => false);
+                if (engDashOk) return p;
+              }
+
+              return null;
+            } catch {
               return null;
             }
           })
