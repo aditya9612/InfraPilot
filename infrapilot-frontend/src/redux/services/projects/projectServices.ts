@@ -1,13 +1,25 @@
 
 import http from "../../api/http";
 
-// Base URL
+// ======================================================
+// API Configuration
+// ======================================================
+
+// Base API path used by all project-related API requests.
 const BASE_URL = "/api/v1";
 
-// Common types
+// ======================================================
+// Common Types
+// ======================================================
+
+// Supports both numeric and string IDs across API endpoints.
 type Id = number | string;
 
-// Query parameter types
+// ======================================================
+// Query Parameter Types
+// ======================================================
+
+// Optional filters and pagination parameters for milestones.
 type MilestoneQueryParams = {
   limit?: number;
   offset?: number;
@@ -15,6 +27,7 @@ type MilestoneQueryParams = {
   task_id?: number;
 };
 
+// Optional filters and pagination parameters for project tasks.
 type TaskQueryParams = {
   limit?: number;
   offset?: number;
@@ -22,6 +35,7 @@ type TaskQueryParams = {
   status?: string;
 };
 
+// Optional filters and pagination parameters for task requests.
 type TaskRequestQueryParams = {
   project_id?: number;
   status?: string;
@@ -32,10 +46,11 @@ type TaskRequestQueryParams = {
   page_size?: number;
 };
 
-// ==============================
+// ======================================================
 // Project Services
-// ==============================
+// ======================================================
 
+// Fetches projects with pagination and optional search/status filters.
 const getProjectsService = (
   limit = 100,
   skip = 0,
@@ -54,30 +69,36 @@ const getProjectsService = (
   return http.get(`${BASE_URL}/projects`, { params });
 };
 
+// Fetches a single project using its ID.
 const getProjectByIdService = (projectId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}`);
 };
 
+// Creates a new project.
 const createProjectService = (projectData: unknown) => {
   return http.post(`${BASE_URL}/projects`, projectData);
 };
 
+// Updates the details of an existing project.
 const updateProjectService = (projectId: Id, projectData: unknown) => {
   return http.put(`${BASE_URL}/projects/${projectId}`, projectData);
 };
 
+// Deletes a project using its ID.
 const deleteProjectService = (projectId: Id) => {
   return http.delete(`${BASE_URL}/projects/${projectId}`);
 };
 
+// Updates the overtime policy associated with a project.
 const updateOTPolicyService = (projectId: Id, policyData: unknown) => {
   return http.put(`${BASE_URL}/projects/${projectId}/ot-policy`, policyData);
 };
 
-// ==============================
+// ======================================================
 // Scheduling & Monitoring Services
-// ==============================
+// ======================================================
 
+// Assigns a start date and end date to a project schedule.
 const scheduleProjectService = (
   projectId: Id,
   scheduleData: { start_date: string; end_date: string },
@@ -87,50 +108,60 @@ const scheduleProjectService = (
   });
 };
 
+// Retrieves the schedule details of a project.
 const getProjectScheduleService = (projectId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}/schedule`);
 };
 
+// Retrieves the current progress information of a project.
 const getProjectProgressService = (projectId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}/progress`);
 };
 
+// Retrieves alerts related to projects.
 const getProjectAlertsService = () => {
   return http.get(`${BASE_URL}/projects/alerts/projects`);
 };
 
+// Retrieves alerts related to tasks.
 const getTaskAlertsService = () => {
   return http.get(`${BASE_URL}/projects/alerts/tasks`);
 };
 
-// ==============================
+// ======================================================
 // Project Member Services
-// ==============================
+// ======================================================
 
+// Assigns a user to a specific project.
 const assignMemberService = (projectId: Id, userId: Id) => {
   return http.post(`${BASE_URL}/projects/${projectId}/members/${userId}`);
 };
 
+// Removes a user from a specific project.
 const removeMemberService = (projectId: Id, userId: Id) => {
   return http.delete(`${BASE_URL}/projects/${projectId}/members/${userId}`);
 };
 
+// Retrieves all members assigned to a project.
 const getProjectMembersService = (projectId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}/members`);
 };
 
-// ==============================
+// ======================================================
 // Reporting & Finance Services
-// ==============================
+// ======================================================
 
+// Retrieves activity and log records associated with a project.
 const getProjectLogsService = (projectId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}/logs`);
 };
 
+// Retrieves profit and loss information for a project.
 const getProjectProfitLossService = (projectId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}/profit-loss`);
 };
 
+// Downloads the project report in Excel format.
 const exportProjectExcelService = (projectId: Id) => {
   return http.get(`${BASE_URL}/reports/projects/excel`, {
     params: { project_id: projectId },
@@ -138,6 +169,7 @@ const exportProjectExcelService = (projectId: Id) => {
   });
 };
 
+// Downloads the project report in PDF format.
 const exportProjectPdfService = (projectId: Id) => {
   return http.get(`${BASE_URL}/reports/projects/pdf`, {
     params: { project_id: projectId },
@@ -145,10 +177,11 @@ const exportProjectPdfService = (projectId: Id) => {
   });
 };
 
-// ==============================
+// ======================================================
 // Milestone Services
-// ==============================
+// ======================================================
 
+// Retrieves project milestones with optional filtering and pagination.
 const getMilestonesService = (
   projectId: Id,
   params: MilestoneQueryParams = {},
@@ -162,6 +195,7 @@ const getMilestonesService = (
   });
 };
 
+// Creates a new milestone under a specific project.
 const createMilestoneService = (projectId: Id, milestoneData: unknown) => {
   return http.post(
     `${BASE_URL}/projects/${projectId}/milestones`,
@@ -169,12 +203,14 @@ const createMilestoneService = (projectId: Id, milestoneData: unknown) => {
   );
 };
 
+// Retrieves a specific milestone using its project and milestone IDs.
 const getMilestoneService = (projectId: Id, milestoneId: Id) => {
   return http.get(
     `${BASE_URL}/projects/${projectId}/milestones/${milestoneId}`,
   );
 };
 
+// Updates an existing milestone.
 const updateMilestoneService = (
   projectId: Id,
   milestoneId: Id,
@@ -186,16 +222,18 @@ const updateMilestoneService = (
   );
 };
 
+// Deletes a milestone from a project.
 const deleteMilestoneService = (projectId: Id, milestoneId: Id) => {
   return http.delete(
     `${BASE_URL}/projects/${projectId}/milestones/${milestoneId}`,
   );
 };
 
-// ==============================
+// ======================================================
 // Task Services
-// ==============================
+// ======================================================
 
+// Retrieves project tasks with optional filters and pagination.
 const getTasksService = (projectId: Id, params: TaskQueryParams = {}) => {
   return http.get(`${BASE_URL}/projects/${projectId}/tasks`, {
     params: {
@@ -206,6 +244,7 @@ const getTasksService = (projectId: Id, params: TaskQueryParams = {}) => {
   });
 };
 
+// Retrieves task requests using either a project ID or filter parameters.
 const getTaskRequestsService = (
   inputParams?: number | TaskRequestQueryParams,
 ) => {
@@ -222,6 +261,8 @@ const getTaskRequestsService = (
   return http.get(`${BASE_URL}/projects/task-requests`, { params });
 };
 
+// Updates a task request.
+// Supports both the existing one-argument-ID and two-argument-ID calling patterns.
 const updateTaskRequestService = (
   arg1: number,
   arg2: unknown,
@@ -236,20 +277,24 @@ const updateTaskRequestService = (
   );
 };
 
+// Deletes a task request using its ID.
 const deleteTaskRequestService = (arg1: number, arg2?: number) => {
   const requestId = arg2 !== undefined ? arg2 : arg1;
 
   return http.delete(`${BASE_URL}/projects/task-requests/${requestId}`);
 };
 
+// Creates a new task under a specific project.
 const createTaskService = (projectId: Id, taskData: unknown) => {
   return http.post(`${BASE_URL}/projects/${projectId}/tasks`, taskData);
 };
 
+// Retrieves a specific task using its project and task IDs.
 const getTaskService = (projectId: Id, taskId: Id) => {
   return http.get(`${BASE_URL}/projects/${projectId}/tasks/${taskId}`);
 };
 
+// Updates the details of an existing task.
 const updateTaskService = (
   projectId: Id,
   taskId: Id,
@@ -261,6 +306,7 @@ const updateTaskService = (
   );
 };
 
+// Updates the status of a task.
 const updateTaskStatusService = (
   projectId: Id,
   taskId: Id,
@@ -272,10 +318,12 @@ const updateTaskStatusService = (
   );
 };
 
+// Deletes a task from a project.
 const deleteTaskService = (projectId: Id, taskId: Id) => {
   return http.delete(`${BASE_URL}/projects/${projectId}/tasks/${taskId}`);
 };
 
+// Passes a task to another user or workflow using the supplied payload.
 const passTaskService = (
   projectId: Id,
   taskId: Id,
@@ -287,6 +335,7 @@ const passTaskService = (
   );
 };
 
+// Submits progress information for a specific task.
 const updateTaskProgressService = (
   projectId: Id,
   taskId: Id,
@@ -298,6 +347,7 @@ const updateTaskProgressService = (
   );
 };
 
+// Retrieves the progress history of a task with pagination.
 const getTaskProgressHistoryService = (
   projectId: Id,
   taskId: Id,
@@ -312,6 +362,7 @@ const getTaskProgressHistoryService = (
   );
 };
 
+// Adds a comment to a specific task.
 const createTaskCommentService = (
   projectId: Id,
   taskId: Id,
@@ -323,6 +374,7 @@ const createTaskCommentService = (
   );
 };
 
+// Retrieves task comments with pagination.
 const getTaskCommentsService = (
   projectId: Id,
   taskId: Id,
@@ -337,6 +389,7 @@ const getTaskCommentsService = (
   );
 };
 
+// Creates a new task request under a specific project.
 const createTaskRequestService = (
   projectId: Id,
   requestData: unknown,
@@ -344,10 +397,11 @@ const createTaskRequestService = (
   return http.post(`${BASE_URL}/projects/task-requests`, requestData);
 };
 
-// ==============================
+// ======================================================
 // Work Progress Services
-// ==============================
+// ======================================================
 
+// Retrieves work progress activities with optional engineer filtering and pagination.
 const getWorkProgressActivitiesService = (
   projectId: Id,
   engineerId?: Id,
@@ -364,12 +418,14 @@ const getWorkProgressActivitiesService = (
   });
 };
 
-// ==============================
+// ======================================================
 // Project Service Object
-// ==============================
+// ======================================================
 
+// Centralized collection of project-related API service methods.
+// Other application modules can import this object to access project APIs.
 const projectService = {
-  // Project services
+  // Project management
   getProjectsService,
   getProjectByIdService,
   createProjectService,
@@ -377,32 +433,32 @@ const projectService = {
   deleteProjectService,
   updateOTPolicyService,
 
-  // Scheduling & monitoring services
+  // Scheduling and monitoring
   scheduleProjectService,
   getProjectScheduleService,
   getProjectProgressService,
   getProjectAlertsService,
   getTaskAlertsService,
 
-  // Project member services
+  // Project members
   assignMemberService,
   removeMemberService,
   getProjectMembersService,
 
-  // Reporting & finance services
+  // Reporting and finance
   getProjectLogsService,
   getProjectProfitLossService,
   exportProjectExcelService,
   exportProjectPdfService,
 
-  // Milestone services
+  // Milestones
   getMilestonesService,
   createMilestoneService,
   getMilestoneService,
   updateMilestoneService,
   deleteMilestoneService,
 
-  // Task services
+  // Tasks and task requests
   getTasksService,
   getTaskRequestsService,
   updateTaskRequestService,
@@ -419,7 +475,7 @@ const projectService = {
   getTaskCommentsService,
   createTaskRequestService,
 
-  // Work progress services
+  // Work progress
   getWorkProgressActivitiesService,
 };
 
