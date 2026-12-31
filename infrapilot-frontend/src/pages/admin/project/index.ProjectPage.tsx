@@ -1,6 +1,4 @@
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
-
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -16,7 +14,6 @@ import { selectProjects } from "../../../redux/features/projects/project.selecto
 import Navbar from "../../../components/common/Navbar";
 import PageTransition from "../../../components/common/PageTransition";
 import ConfirmModal from "../../../components/common/ConfirmModal";
-
 // Project components
 import ProjectsHeader from "./components/ProjectsHeader";
 import ProjectStats from "./components/ProjectStats";
@@ -26,12 +23,10 @@ import ProjectActivity, {
   type ProjectActivityItem,
 } from "./components/ProjectActivity";
 import ProjectsTable from "./components/ProjectsTable";
-
 // Modals
 import NewProjectModal from "../../../components/dashboard/NewProjectModal";
 import EditProjectModal from "../../../components/dashboard/EditProjectModal";
 import ConvertQuotationModal from "../../../components/dashboard/ConvertQuotationModal";
-
 // Services
 import { financeService } from "../../../services/financeService";
 import { quotationService } from "../../../services/quotationService";
@@ -56,9 +51,7 @@ const formatTime = (value?: string) => {
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return "Recent";
-  }
+  if (Number.isNaN(date.getTime())) return "Recent";
 
   return date.toLocaleTimeString([], {
     hour: "2-digit",
@@ -67,6 +60,8 @@ const formatTime = (value?: string) => {
 };
 
 const ProjectsPage = () => {
+
+  // Hooks
   const { user } = useAuth();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
@@ -96,33 +91,24 @@ const ProjectsPage = () => {
 
   // UI state
   const [isLoading, setIsLoading] = useState(true);
-
   const [showForm, setShowForm] = useState(false);
   const [showConvertModal, setShowConvertModal] = useState(false);
-
   const [filterStatus, setFilterStatus] = useState<"All" | ProjectStatus>(
     "All",
   );
-
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-
   const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("oldest");
-
-  // Project Activity state
+  // Project activity state
   const [actTab, setActTab] = useState<"All" | "Finance" | "Site">("All");
-
   const [activities, setActivities] = useState<ProjectActivityItem[]>([]);
-
   // Delete state
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<number | null>(null);
-
   // Edit state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-
-  // Pagination
+  // Pagination state
   const [progressPage, setProgressPage] = useState(0);
   const [tablePage, setTablePage] = useState(0);
 
@@ -130,7 +116,7 @@ const ProjectsPage = () => {
   const latestRequestRef = useRef(0);
   const lastFocusFetchRef = useRef(0);
 
-  // Fetch projects and activities
+  // Fetch projects and activity data
   const fetchProjects = useCallback(async () => {
     const requestId = ++latestRequestRef.current;
 
@@ -142,26 +128,33 @@ const ProjectsPage = () => {
 
       let projectList: Project[] = [];
 
-      // Fetch projects according to user role
+      // Fetch projects based on user role
       if (isPM) {
         if (!userId) {
           setActivities([]);
           return;
         }
 
+        const payload = {
+          userId: Number(userId),
+        };
+
+        //fetch resposne 
         const response = await dispatch(
-          projectActions.getAssignedProjectsAction(Number(userId)),
+          projectActions.getAssignedProjectsAction(payload),
         ).unwrap();
 
         if (requestId !== latestRequestRef.current) return;
 
         projectList = toList(response).map(normalizeProject);
       } else {
+        const payload = {
+          limit: 100,
+          skip: 0,
+        };
+
         const response = await dispatch(
-          projectActions.getProjectsAction({
-            limit: 100,
-            skip: 0,
-          }),
+          projectActions.getProjectsAction(payload),
         ).unwrap();
 
         if (requestId !== latestRequestRef.current) return;
@@ -169,7 +162,7 @@ const ProjectsPage = () => {
         projectList = toList(response).map(normalizeProject);
       }
 
-      // Fetch activity data
+      // Fetch project and task activities
       const [projectAlerts, taskAlerts, invoices, quotations] =
         await Promise.all([
           dispatch(projectActions.getProjectAlertsAction())
@@ -199,41 +192,37 @@ const ProjectsPage = () => {
       // Filter alerts for assigned projects
       const filterAssignedAlerts = (list: any[]) =>
         isPM
-          ? list.filter((item) =>
-              assignedIds.has(Number(item.project_id)),
-            )
+          ? list.filter((item) => assignedIds.has(Number(item.project_id)))
           : list;
 
-      const pAlerts = filterAssignedAlerts(toList(projectAlerts));
-      const tAlerts = filterAssignedAlerts(toList(taskAlerts));
+      const projectAlertList = filterAssignedAlerts(toList(projectAlerts));
+      const taskAlertList = filterAssignedAlerts(toList(taskAlerts));
 
       const invoiceList = isManagerView ? [] : toList(invoices);
       const quotationList = isManagerView ? [] : toList(quotations);
 
-      // Combine all activities
-      const combined: ProjectActivityItem[] = [
-        // Project activities
-        ...pAlerts.map((item: any): ProjectActivityItem => {
+      // Format project activities
+      const projectActivities: ProjectActivityItem[] = projectAlertList.map(
+        (item: any) => {
           const rawTime = item.created_at || item.updated_at || "";
 
           return {
             user: item.user_name || "System",
-
             action: `${item.project_name || "Project"} is ${
               item.status || "Updated"
             }`,
-
             rawTime,
             time: formatTime(rawTime),
-
             type: "Site",
             icon: "⚠️",
             color: "bg-red-50 text-red-500",
           };
-        }),
+        },
+      );
 
-        // Task activities
-        ...tAlerts.map((item: any): ProjectActivityItem => {
+      // Format task activities
+      const taskActivities: ProjectActivityItem[] = taskAlertList.map(
+        (item: any) => {
           const isFinance =
             /payment|invoice|bill|payroll|budget|expense|salary/i.test(
               item.task_name || "",
@@ -242,71 +231,65 @@ const ProjectsPage = () => {
           const rawTime = item.updated_at || item.created_at || "";
 
           return {
-            user:
-              item.assigned_to_name ||
-              item.author ||
-              "Member",
-
-            action: `${item.task_name || "Task"}: ${
-              item.status || "Updated"
-            }`,
-
+            user: item.assigned_to_name || item.author || "Member",
+            action: `${item.task_name || "Task"}: ${item.status || "Updated"}`,
             rawTime,
             time: formatTime(rawTime),
-
             type: isFinance ? "Finance" : "Site",
-
             icon: isFinance ? "💰" : "✔",
-
             color: isFinance
               ? "bg-emerald-50 text-emerald-500"
               : "bg-blue-50 text-blue-500",
           };
-        }),
+        },
+      );
 
-        // Invoice activities
-        ...invoiceList.map((item: any): ProjectActivityItem => {
+      // Format invoice activities
+      const invoiceActivities: ProjectActivityItem[] = invoiceList.map(
+        (item: any) => {
           const rawTime = item.created_at || item.updated_at || "";
 
           return {
             user: item.client_name || "System",
-
             action: `Invoice #${item.invoice_number || item.id}: ${
               item.status || "Pending"
             }`,
-
             rawTime,
             time: formatTime(rawTime),
-
             type: "Finance",
             icon: "🧾",
             color: "bg-amber-50 text-amber-500",
           };
-        }),
+        },
+      );
 
-        // Quotation activities
-        ...quotationList.map((item: any): ProjectActivityItem => {
+      // Format quotation activities
+      const quotationActivities: ProjectActivityItem[] = quotationList.map(
+        (item: any) => {
           const rawTime = item.created_at || item.updated_at || "";
 
           return {
             user: item.client_name || "System",
-
-            action: `Quotation #${item.id}: ${
-              item.status || "Generated"
-            }`,
-
+            action: `Quotation #${item.id}: ${item.status || "Generated"}`,
             rawTime,
             time: formatTime(rawTime),
-
             type: "Finance",
             icon: "📄",
             color: "bg-indigo-50 text-indigo-500",
           };
-        }),
+        },
+      );
+
+      // Combine all activities
+      const combinedActivities = [
+        ...projectActivities,
+        ...taskActivities,
+        ...invoiceActivities,
+        ...quotationActivities,
       ];
 
       // Sort activities by newest date first
-      combined.sort((a, b) => {
+      combinedActivities.sort((a, b) => {
         const dateA = new Date(a.rawTime).getTime() || 0;
         const dateB = new Date(b.rawTime).getTime() || 0;
 
@@ -314,13 +297,12 @@ const ProjectsPage = () => {
       });
 
       if (requestId === latestRequestRef.current) {
-        setActivities(combined);
+        setActivities(combinedActivities);
       }
     } catch (error) {
       if (requestId !== latestRequestRef.current) return;
 
       toast.error("Failed to fetch data");
-
       console.error("Projects fetch error:", error);
     } finally {
       if (requestId === latestRequestRef.current) {
@@ -329,7 +311,7 @@ const ProjectsPage = () => {
     }
   }, [dispatch, isPM, userId]);
 
-  // Initial fetch
+  // Initial data fetch
   useEffect(() => {
     void fetchProjects();
 
@@ -338,7 +320,7 @@ const ProjectsPage = () => {
     };
   }, [fetchProjects]);
 
-  // Search debounce
+  // Debounce search input
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(search);
@@ -347,7 +329,7 @@ const ProjectsPage = () => {
     return () => clearTimeout(handler);
   }, [search]);
 
-  // Refetch on project status changes and window focus
+  // Refetch data when project status changes or window regains focus
   useEffect(() => {
     const handleStatusSync = () => {
       void fetchProjects();
@@ -361,7 +343,6 @@ const ProjectsPage = () => {
       }
 
       lastFocusFetchRef.current = now;
-
       void fetchProjects();
     };
 
@@ -380,115 +361,124 @@ const ProjectsPage = () => {
     setTablePage(0);
   };
 
-  // Change status filter
+  // Handle status filter change
   const handleFilterChange = (status: "All" | ProjectStatus) => {
     setFilterStatus(status);
     resetPages();
   };
 
   // Create project
-  const handleCreateProject = async (projectData: any) => {
-    try {
-      await dispatch(
-        projectActions.createProjectAction(toCreatePayload(projectData)),
-      ).unwrap();
+  const handleCreateProject = (projectData: any) => {
+    const payload = toCreatePayload(projectData);
 
-      toast.success("Project created successfully!");
+    dispatch(projectActions.createProjectAction(payload))
+      .unwrap()
+      .then(() => {
+        toast.success("Project created successfully!");
 
-      setShowForm(false);
+        setShowForm(false);
+        void fetchProjects();
+      })
+      .catch((error) => {
+        toast.error(
+          typeof error === "string" ? error : "Failed to create project",
+        );
 
-      void fetchProjects();
-    } catch (error) {
-      toast.error(
-        typeof error === "string" ? error : "Failed to create project",
-      );
-
-      console.error(error);
-    }
+        console.error("Create project error:", error);
+      });
   };
 
-  // Edit project
-  const handleEditClick = async (project: Project) => {
+  // Fetch project details for editing
+  const handleEditClick = (project: Project) => {
+    const payload = {
+      id: project.id,
+    };
+
     const toastId = toast.loading("Fetching project details...");
 
-    try {
-      const response = await dispatch(
-        projectActions.getProjectByIdAction(project.id),
-      ).unwrap();
+    dispatch(projectActions.getProjectByIdAction(payload))
+      .unwrap()
+      .then((response) => {
+        setEditingProject(normalizeProject(response));
+      })
+      .catch((error) => {
+        toast.error("Failed to load project details");
 
-      setEditingProject(normalizeProject(response));
-    } catch (error) {
-      toast.error("Failed to load project details");
+        console.error("Get project details error:", error);
 
-      console.error(error);
-
-      setEditingProject(project);
-    } finally {
-      toast.dismiss(toastId);
-      setIsEditModalOpen(true);
-    }
+        setEditingProject(project);
+      })
+      .finally(() => {
+        toast.dismiss(toastId);
+        setIsEditModalOpen(true);
+      });
   };
 
   // Update project
-  const handleEditProject = async (updatedData: any) => {
+  const handleEditProject = (updatedData: any) => {
     if (!editingProject) return;
 
-    try {
-      await dispatch(
-        projectActions.updateProjectAction({
-          projectId: editingProject.id,
-          projectData: toUpdatePayload(updatedData),
-        }),
-      ).unwrap();
+    const payload = {
+      id: editingProject.id,
+      projectData: toUpdatePayload(updatedData),
+    };
 
-      toast.success("Project updated successfully!");
+    return dispatch(projectActions.updateProjectAction(payload))
+      .unwrap()
+      .then(() => {
+        toast.success("Project updated successfully!");
 
-      setIsEditModalOpen(false);
-      setEditingProject(null);
+        setIsEditModalOpen(false);
+        setEditingProject(null);
 
-      void fetchProjects();
-    } catch (error) {
-      toast.error(
-        typeof error === "string" ? error : "Failed to update project",
-      );
+        void fetchProjects();
+      })
+      .catch((error) => {
+        toast.error(
+          typeof error === "string" ? error : "Failed to update project",
+        );
 
-      console.error(error);
+        console.error("Update project error:", error);
 
-      throw error;
-    }
+        throw error;
+      });
   };
 
-  // Delete project
+  // Open delete confirmation modal
   const handleDeleteClick = (id: number) => {
     setProjectToDelete(id);
     setIsDeleteModalOpen(true);
   };
 
+  // Close delete confirmation modal
   const closeDeleteModal = () => {
     setIsDeleteModalOpen(false);
     setProjectToDelete(null);
   };
 
-  const handleDeleteConfirm = async () => {
+  // Delete project
+  const handleDeleteConfirm = () => {
     if (projectToDelete === null) return;
 
-    try {
-      await dispatch(
-        projectActions.deleteProjectAction(projectToDelete),
-      ).unwrap();
+    const payload = {
+      id: projectToDelete,
+    };
 
-      toast.success("Project deleted successfully!");
+    dispatch(projectActions.deleteProjectAction(payload))
+      .unwrap()
+      .then(() => {
+        toast.success("Project deleted successfully!");
 
-      closeDeleteModal();
+        closeDeleteModal();
+        void fetchProjects();
+      })
+      .catch((error) => {
+        toast.error(
+          typeof error === "string" ? error : "Failed to delete project",
+        );
 
-      void fetchProjects();
-    } catch (error) {
-      toast.error(
-        typeof error === "string" ? error : "Failed to delete project",
-      );
-
-      console.error(error);
-    }
+        console.error("Delete project error:", error);
+      });
   };
 
   // Navigate to project details
@@ -518,9 +508,7 @@ const ProjectsPage = () => {
 
         return matchesStatus && matchesSearch;
       })
-      .sort((a, b) =>
-        sortOrder === "latest" ? b.id - a.id : a.id - b.id,
-      );
+      .sort((a, b) => (sortOrder === "latest" ? b.id - a.id : a.id - b.id));
   }, [projects, filterStatus, sortOrder, debouncedSearch]);
 
   // Project statistics
@@ -565,11 +553,11 @@ const ProjectsPage = () => {
         {/* Statistics */}
         <ProjectStats stats={stats} onFilter={handleFilterChange} />
 
-        {/* Main Content */}
+        {/* Main content */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          {/* Left Column */}
+          {/* Left column */}
           <div className="lg:col-span-2 space-y-4">
-            {/* Search and Filters */}
+            {/* Search and filters */}
             <ProjectFilters
               search={search}
               filterStatus={filterStatus}
@@ -586,7 +574,7 @@ const ProjectsPage = () => {
               }}
             />
 
-            {/* Project Progress */}
+            {/* Project progress */}
             <ProjectProgress
               projects={filtered}
               totalProjects={projects.length}
@@ -597,7 +585,7 @@ const ProjectsPage = () => {
             />
           </div>
 
-          {/* Right Column */}
+          {/* Right column */}
           <ProjectActivity
             activities={activities}
             activeTab={actTab}
@@ -605,7 +593,7 @@ const ProjectsPage = () => {
           />
         </div>
 
-        {/* Master Projects Overview */}
+        {/* Projects table */}
         <ProjectsTable
           projects={filtered}
           isLoading={isLoading}
@@ -615,16 +603,17 @@ const ProjectsPage = () => {
           onViewProject={handleViewProject}
           onEditProject={handleEditClick}
           onDeleteProject={handleDeleteClick}
-          isProjectManager={user?.role === "ProjectManager"}
+          isProjectManager={isPM}
         />
 
-        {/* Modals */}
+        {/* Create project modal */}
         <NewProjectModal
           isOpen={showForm}
           onClose={() => setShowForm(false)}
           onSubmit={handleCreateProject}
         />
 
+        {/* Edit project modal */}
         <EditProjectModal
           isOpen={isEditModalOpen}
           onClose={() => {
@@ -635,6 +624,7 @@ const ProjectsPage = () => {
           onSubmit={handleEditProject}
         />
 
+        {/* Delete confirmation modal */}
         <ConfirmModal
           isOpen={isDeleteModalOpen}
           onClose={closeDeleteModal}
@@ -645,6 +635,7 @@ const ProjectsPage = () => {
           type="danger"
         />
 
+        {/* Convert quotation modal */}
         <ConvertQuotationModal
           isOpen={showConvertModal}
           onClose={() => setShowConvertModal(false)}
