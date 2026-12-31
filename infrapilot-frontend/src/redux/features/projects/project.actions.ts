@@ -1,27 +1,72 @@
+
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { isAxiosError } from "axios";
 import projectService from "../../services/projects/projectServices";
 
-// Common types
+// ==============================
+// Common Types
+// ==============================
+
 type Id = number | string;
 
-// Error handling service
 const getErrorMessage = (error: unknown): string => {
     if (isAxiosError(error)) {
         const data = error.response?.data;
         const message = data?.detail ?? data?.message;
+
         if (typeof message === "string") return message;
     }
-    return error instanceof Error ? error.message : "Something went wrong";
+
+    return error instanceof Error
+        ? error.message
+        : "Something went wrong";
 };
 
-// Project query parameter types
-type GetProjectsParams = {
+// ==============================
+// Payload Types
+// ==============================
+
+type GetProjectsPayload = {
     limit?: number;
     skip?: number;
     search?: string;
     status?: string;
     offset?: number;
+};
+
+type ProjectIdPayload = {
+    projectId: Id;
+};
+
+type AssignedProjectsPayload = {
+    userId: number;
+};
+
+type CreateProjectPayload = {
+    projectData: unknown;
+};
+
+type UpdateProjectPayload = {
+    projectId: Id;
+    projectData: unknown;
+};
+
+type UpdateOTPolicyPayload = {
+    projectId: Id;
+    policyData: unknown;
+};
+
+type ScheduleProjectPayload = {
+    projectId: Id;
+    scheduleData: {
+        start_date: string;
+        end_date: string;
+    };
+};
+
+type ProjectMemberPayload = {
+    projectId: Id;
+    userId: Id;
 };
 
 type MilestoneQueryParams = {
@@ -31,11 +76,37 @@ type MilestoneQueryParams = {
     task_id?: number;
 };
 
+type MilestoneQueryPayload = {
+    projectId: Id;
+    params?: MilestoneQueryParams;
+};
+
+type MilestoneDataPayload = {
+    projectId: Id;
+    milestoneData: unknown;
+};
+
+type MilestoneIdPayload = {
+    projectId: Id;
+    milestoneId: Id;
+};
+
+type UpdateMilestonePayload = {
+    projectId: Id;
+    milestoneId: Id;
+    milestoneData: unknown;
+};
+
 type TaskQueryParams = {
     limit?: number;
     offset?: number;
     assigned_user_id?: number;
     status?: string;
+};
+
+type TaskQueryPayload = {
+    projectId: Id;
+    params?: TaskQueryParams;
 };
 
 type TaskRequestQueryParams = {
@@ -48,6 +119,80 @@ type TaskRequestQueryParams = {
     page_size?: number;
 };
 
+type TaskRequestsPayload = {
+    inputParams?: number | TaskRequestQueryParams;
+};
+
+type UpdateTaskRequestPayload = {
+    arg1: number;
+    arg2: unknown;
+    arg3?: unknown;
+};
+
+type DeleteTaskRequestPayload = {
+    arg1: number;
+    arg2?: number;
+};
+
+type CreateTaskPayload = {
+    projectId: Id;
+    taskData: unknown;
+};
+
+type TaskIdPayload = {
+    projectId: Id;
+    taskId: Id;
+};
+
+type UpdateTaskPayload = {
+    projectId: Id;
+    taskId: Id;
+    taskData: unknown;
+};
+
+type UpdateTaskStatusPayload = {
+    projectId: Id;
+    taskId: Id;
+    status: string;
+};
+
+type PassTaskPayload = {
+    projectId: Id;
+    taskId: Id;
+    passData: unknown;
+};
+
+type UpdateTaskProgressPayload = {
+    projectId: Id;
+    taskId: Id;
+    progressData: unknown;
+};
+
+type TaskHistoryPayload = {
+    projectId: Id;
+    taskId: Id;
+    limit?: number;
+    offset?: number;
+};
+
+type CreateTaskCommentPayload = {
+    projectId: Id;
+    taskId: Id;
+    commentData: unknown;
+};
+
+type CreateTaskRequestPayload = {
+    projectId: Id;
+    requestData: unknown;
+};
+
+type WorkProgressActivitiesPayload = {
+    projectId: Id;
+    engineerId?: Id;
+    limit?: number;
+    offset?: number;
+};
+
 // ==============================
 // Project Actions
 // ==============================
@@ -55,15 +200,11 @@ type TaskRequestQueryParams = {
 // Get projects action
 const getProjectsAction = createAsyncThunk(
     "projects/getProjects",
-    async (params: GetProjectsParams | undefined, { rejectWithValue }) => {
+    async (payload: GetProjectsPayload = {}, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectsService(
-                params?.limit,
-                params?.skip,
-                params?.search,
-                params?.status,
-                params?.offset
-            );
+            const response =
+                await projectService.getProjectsService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -76,7 +217,11 @@ const getAllProjectsAction = createAsyncThunk(
     "projects/getAllProjects",
     async (_, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectsService(100, 0);
+            const response = await projectService.getProjectsService({
+                limit: 100,
+                skip: 0,
+            });
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -87,9 +232,11 @@ const getAllProjectsAction = createAsyncThunk(
 // Get project details by ID action
 const getProjectByIdAction = createAsyncThunk(
     "projects/getProjectById",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectByIdService(projectId);
+            const response =
+                await projectService.getProjectByIdService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -100,9 +247,11 @@ const getProjectByIdAction = createAsyncThunk(
 // Get assigned projects action
 const getAssignedProjectsAction = createAsyncThunk(
     "projects/getAssignedProjects",
-    async (userId: Id, { rejectWithValue }) => {
+    async (payload: AssignedProjectsPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getAssignedProjectsService(userId);
+            const response =
+                await projectService.getAssignedProjectsService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -113,9 +262,11 @@ const getAssignedProjectsAction = createAsyncThunk(
 // Create project action
 const createProjectAction = createAsyncThunk(
     "projects/createProject",
-    async (projectData: unknown, { rejectWithValue }) => {
+    async (payload: CreateProjectPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.createProjectService(projectData);
+            const response =
+                await projectService.createProjectService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -126,15 +277,11 @@ const createProjectAction = createAsyncThunk(
 // Update project action
 const updateProjectAction = createAsyncThunk(
     "projects/updateProject",
-    async (
-        { projectId, projectData }: { projectId: Id; projectData: unknown },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateProjectPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.updateProjectService(
-                projectId,
-                projectData
-            );
+            const response =
+                await projectService.updateProjectService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -145,10 +292,15 @@ const updateProjectAction = createAsyncThunk(
 // Delete project action
 const deleteProjectAction = createAsyncThunk(
     "projects/deleteProject",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.deleteProjectService(projectId);
-            return { projectId, data: response.data };
+            const response =
+                await projectService.deleteProjectService(payload);
+
+            return {
+                projectId: payload.projectId,
+                data: response.data,
+            };
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
         }
@@ -158,15 +310,11 @@ const deleteProjectAction = createAsyncThunk(
 // Update project overtime policy action
 const updateOTPolicyAction = createAsyncThunk(
     "projects/updateOTPolicy",
-    async (
-        { projectId, policyData }: { projectId: Id; policyData: unknown },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateOTPolicyPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.updateOTPolicyService(
-                projectId,
-                policyData
-            );
+            const response =
+                await projectService.updateOTPolicyService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -181,21 +329,11 @@ const updateOTPolicyAction = createAsyncThunk(
 // Schedule project action
 const scheduleProjectAction = createAsyncThunk(
     "projects/scheduleProject",
-    async (
-        {
-            projectId,
-            scheduleData,
-        }: {
-            projectId: Id;
-            scheduleData: { start_date: string; end_date: string };
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: ScheduleProjectPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.scheduleProjectService(
-                projectId,
-                scheduleData
-            );
+            const response =
+                await projectService.scheduleProjectService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -206,9 +344,11 @@ const scheduleProjectAction = createAsyncThunk(
 // Get project schedule action
 const getProjectScheduleAction = createAsyncThunk(
     "projects/getProjectSchedule",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectScheduleService(projectId);
+            const response =
+                await projectService.getProjectScheduleService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -219,9 +359,11 @@ const getProjectScheduleAction = createAsyncThunk(
 // Get project progress action
 const getProjectProgressAction = createAsyncThunk(
     "projects/getProjectProgress",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectProgressService(projectId);
+            const response =
+                await projectService.getProjectProgressService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -235,6 +377,7 @@ const getProjectAlertsAction = createAsyncThunk(
     async (_, { rejectWithValue }) => {
         try {
             const response = await projectService.getProjectAlertsService();
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -248,6 +391,7 @@ const getTaskAlertsAction = createAsyncThunk(
     async (_, { rejectWithValue }) => {
         try {
             const response = await projectService.getTaskAlertsService();
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -262,15 +406,11 @@ const getTaskAlertsAction = createAsyncThunk(
 // Assign project member action
 const assignMemberAction = createAsyncThunk(
     "projects/assignMember",
-    async (
-        { projectId, userId }: { projectId: Id; userId: Id },
-        { rejectWithValue }
-    ) => {
+    async (payload: ProjectMemberPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.assignMemberService(
-                projectId,
-                userId
-            );
+            const response =
+                await projectService.assignMemberService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -281,16 +421,16 @@ const assignMemberAction = createAsyncThunk(
 // Remove project member action
 const removeMemberAction = createAsyncThunk(
     "projects/removeMember",
-    async (
-        { projectId, userId }: { projectId: Id; userId: Id },
-        { rejectWithValue }
-    ) => {
+    async (payload: ProjectMemberPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.removeMemberService(
-                projectId,
-                userId
-            );
-            return { projectId, userId, data: response.data };
+            const response =
+                await projectService.removeMemberService(payload);
+
+            return {
+                projectId: payload.projectId,
+                userId: payload.userId,
+                data: response.data,
+            };
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
         }
@@ -300,9 +440,11 @@ const removeMemberAction = createAsyncThunk(
 // Get project members action
 const getProjectMembersAction = createAsyncThunk(
     "projects/getProjectMembers",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectMembersService(projectId);
+            const response =
+                await projectService.getProjectMembersService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -317,9 +459,11 @@ const getProjectMembersAction = createAsyncThunk(
 // Get project logs action
 const getProjectLogsAction = createAsyncThunk(
     "projects/getProjectLogs",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectLogsService(projectId);
+            const response =
+                await projectService.getProjectLogsService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -330,9 +474,11 @@ const getProjectLogsAction = createAsyncThunk(
 // Get project profit and loss details action
 const getProjectProfitLossAction = createAsyncThunk(
     "projects/getProjectProfitLoss",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getProjectProfitLossService(projectId);
+            const response =
+                await projectService.getProjectProfitLossService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -343,9 +489,11 @@ const getProjectProfitLossAction = createAsyncThunk(
 // Export project data to Excel action
 const exportProjectExcelAction = createAsyncThunk(
     "projects/exportProjectExcel",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.exportProjectExcelService(projectId);
+            const response =
+                await projectService.exportProjectExcelService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -356,9 +504,11 @@ const exportProjectExcelAction = createAsyncThunk(
 // Export project data to PDF action
 const exportProjectPdfAction = createAsyncThunk(
     "projects/exportProjectPdf",
-    async (projectId: Id, { rejectWithValue }) => {
+    async (payload: ProjectIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.exportProjectPdfService(projectId);
+            const response =
+                await projectService.exportProjectPdfService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -373,18 +523,11 @@ const exportProjectPdfAction = createAsyncThunk(
 // Get project milestones action
 const getMilestonesAction = createAsyncThunk(
     "projects/getMilestones",
-    async (
-        {
-            projectId,
-            params,
-        }: { projectId: Id; params?: MilestoneQueryParams },
-        { rejectWithValue }
-    ) => {
+    async (payload: MilestoneQueryPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getMilestonesService(
-                projectId,
-                params
-            );
+            const response =
+                await projectService.getMilestonesService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -395,15 +538,11 @@ const getMilestonesAction = createAsyncThunk(
 // Create milestone action
 const createMilestoneAction = createAsyncThunk(
     "projects/createMilestone",
-    async (
-        { projectId, milestoneData }: { projectId: Id; milestoneData: unknown },
-        { rejectWithValue }
-    ) => {
+    async (payload: MilestoneDataPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.createMilestoneService(
-                projectId,
-                milestoneData
-            );
+            const response =
+                await projectService.createMilestoneService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -414,15 +553,11 @@ const createMilestoneAction = createAsyncThunk(
 // Get milestone details action
 const getMilestoneAction = createAsyncThunk(
     "projects/getMilestone",
-    async (
-        { projectId, milestoneId }: { projectId: Id; milestoneId: Id },
-        { rejectWithValue }
-    ) => {
+    async (payload: MilestoneIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getMilestoneService(
-                projectId,
-                milestoneId
-            );
+            const response =
+                await projectService.getMilestoneService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -433,20 +568,11 @@ const getMilestoneAction = createAsyncThunk(
 // Update milestone action
 const updateMilestoneAction = createAsyncThunk(
     "projects/updateMilestone",
-    async (
-        {
-            projectId,
-            milestoneId,
-            milestoneData,
-        }: { projectId: Id; milestoneId: Id; milestoneData: unknown },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateMilestonePayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.updateMilestoneService(
-                projectId,
-                milestoneId,
-                milestoneData
-            );
+            const response =
+                await projectService.updateMilestoneService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -457,16 +583,16 @@ const updateMilestoneAction = createAsyncThunk(
 // Delete milestone action
 const deleteMilestoneAction = createAsyncThunk(
     "projects/deleteMilestone",
-    async (
-        { projectId, milestoneId }: { projectId: Id; milestoneId: Id },
-        { rejectWithValue }
-    ) => {
+    async (payload: MilestoneIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.deleteMilestoneService(
-                projectId,
-                milestoneId
-            );
-            return { projectId, milestoneId, data: response.data };
+            const response =
+                await projectService.deleteMilestoneService(payload);
+
+            return {
+                projectId: payload.projectId,
+                milestoneId: payload.milestoneId,
+                data: response.data,
+            };
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
         }
@@ -480,12 +606,11 @@ const deleteMilestoneAction = createAsyncThunk(
 // Get project tasks action
 const getTasksAction = createAsyncThunk(
     "projects/getTasks",
-    async (
-        { projectId, params }: { projectId: Id; params?: TaskQueryParams },
-        { rejectWithValue }
-    ) => {
+    async (payload: TaskQueryPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getTasksService(projectId, params);
+            const response =
+                await projectService.getTasksService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -496,12 +621,11 @@ const getTasksAction = createAsyncThunk(
 // Get task requests action
 const getTaskRequestsAction = createAsyncThunk(
     "projects/getTaskRequests",
-    async (
-        inputParams: number | TaskRequestQueryParams | undefined,
-        { rejectWithValue }
-    ) => {
+    async (payload: TaskRequestsPayload = {}, { rejectWithValue }) => {
         try {
-            const response = await projectService.getTaskRequestsService(inputParams);
+            const response =
+                await projectService.getTaskRequestsService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -512,23 +636,28 @@ const getTaskRequestsAction = createAsyncThunk(
 // Update task request action
 const updateTaskRequestAction = createAsyncThunk(
     "projects/updateTaskRequest",
-    async (
-        { arg1, arg2, arg3 }: {
-            arg1: number;
-            arg2: unknown;
-            arg3?: unknown;
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateTaskRequestPayload, { rejectWithValue }) => {
         try {
-            // Accepts (requestId, data) or (projectId, requestId, data)
-            const requestId = (arg3 !== undefined ? arg2 : arg1) as number;
-            const payload = arg3 !== undefined ? arg3 : arg2;
+            // Supports both:
+            // { arg1: requestId, arg2: requestData }
+            // { arg1: projectId, arg2: requestId, arg3: requestData }
 
-            const response = await projectService.updateTaskRequestService(
-                requestId,
-                payload
-            );
+            const requestId =
+                payload.arg3 !== undefined
+                    ? payload.arg2 as Id
+                    : payload.arg1;
+
+            const requestData =
+                payload.arg3 !== undefined
+                    ? payload.arg3
+                    : payload.arg2;
+
+            const response =
+                await projectService.updateTaskRequestService({
+                    requestId,
+                    requestData,
+                });
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -539,14 +668,13 @@ const updateTaskRequestAction = createAsyncThunk(
 // Delete task request action
 const deleteTaskRequestAction = createAsyncThunk(
     "projects/deleteTaskRequest",
-    async (
-        { arg1, arg2 }: { arg1: number; arg2?: number },
-        { rejectWithValue }
-    ) => {
+    async (payload: DeleteTaskRequestPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.deleteTaskRequestService(
-                arg2 ?? arg1
-            );
+            const response =
+                await projectService.deleteTaskRequestService({
+                    requestId: payload.arg2 ?? payload.arg1,
+                });
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -557,15 +685,11 @@ const deleteTaskRequestAction = createAsyncThunk(
 // Create task action
 const createTaskAction = createAsyncThunk(
     "projects/createTask",
-    async (
-        { projectId, taskData }: { projectId: Id; taskData: unknown },
-        { rejectWithValue }
-    ) => {
+    async (payload: CreateTaskPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.createTaskService(
-                projectId,
-                taskData
-            );
+            const response =
+                await projectService.createTaskService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -576,12 +700,11 @@ const createTaskAction = createAsyncThunk(
 // Get task details action
 const getTaskAction = createAsyncThunk(
     "projects/getTask",
-    async (
-        { projectId, taskId }: { projectId: Id; taskId: Id },
-        { rejectWithValue }
-    ) => {
+    async (payload: TaskIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getTaskService(projectId, taskId);
+            const response =
+                await projectService.getTaskService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -592,20 +715,11 @@ const getTaskAction = createAsyncThunk(
 // Update task action
 const updateTaskAction = createAsyncThunk(
     "projects/updateTask",
-    async (
-        { projectId, taskId, taskData }: {
-            projectId: Id;
-            taskId: Id;
-            taskData: unknown;
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateTaskPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.updateTaskService(
-                projectId,
-                taskId,
-                taskData
-            );
+            const response =
+                await projectService.updateTaskService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -616,20 +730,11 @@ const updateTaskAction = createAsyncThunk(
 // Update task status action
 const updateTaskStatusAction = createAsyncThunk(
     "projects/updateTaskStatus",
-    async (
-        { projectId, taskId, status }: {
-            projectId: Id;
-            taskId: Id;
-            status: string;
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateTaskStatusPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.updateTaskStatusService(
-                projectId,
-                taskId,
-                status
-            );
+            const response =
+                await projectService.updateTaskStatusService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -640,16 +745,16 @@ const updateTaskStatusAction = createAsyncThunk(
 // Delete task action
 const deleteTaskAction = createAsyncThunk(
     "projects/deleteTask",
-    async (
-        { projectId, taskId }: { projectId: Id; taskId: Id },
-        { rejectWithValue }
-    ) => {
+    async (payload: TaskIdPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.deleteTaskService(
-                projectId,
-                taskId
-            );
-            return { projectId, taskId, data: response.data };
+            const response =
+                await projectService.deleteTaskService(payload);
+
+            return {
+                projectId: payload.projectId,
+                taskId: payload.taskId,
+                data: response.data,
+            };
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
         }
@@ -659,20 +764,11 @@ const deleteTaskAction = createAsyncThunk(
 // Pass task action
 const passTaskAction = createAsyncThunk(
     "projects/passTask",
-    async (
-        { projectId, taskId, passData }: {
-            projectId: Id;
-            taskId: Id;
-            passData: unknown;
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: PassTaskPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.passTaskService(
-                projectId,
-                taskId,
-                passData
-            );
+            const response =
+                await projectService.passTaskService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -683,20 +779,11 @@ const passTaskAction = createAsyncThunk(
 // Update task progress action
 const updateTaskProgressAction = createAsyncThunk(
     "projects/updateTaskProgress",
-    async (
-        { projectId, taskId, progressData }: {
-            projectId: Id;
-            taskId: Id;
-            progressData: unknown;
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: UpdateTaskProgressPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.updateTaskProgressService(
-                projectId,
-                taskId,
-                progressData
-            );
+            const response =
+                await projectService.updateTaskProgressService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -707,22 +794,11 @@ const updateTaskProgressAction = createAsyncThunk(
 // Get task progress history action
 const getTaskProgressHistoryAction = createAsyncThunk(
     "projects/getTaskProgressHistory",
-    async (
-        {
-            projectId,
-            taskId,
-            limit,
-            offset,
-        }: { projectId: Id; taskId: Id; limit?: number; offset?: number },
-        { rejectWithValue }
-    ) => {
+    async (payload: TaskHistoryPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getTaskProgressHistoryService(
-                projectId,
-                taskId,
-                limit,
-                offset
-            );
+            const response =
+                await projectService.getTaskProgressHistoryService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -733,20 +809,11 @@ const getTaskProgressHistoryAction = createAsyncThunk(
 // Create task comment action
 const createTaskCommentAction = createAsyncThunk(
     "projects/createTaskComment",
-    async (
-        { projectId, taskId, commentData }: {
-            projectId: Id;
-            taskId: Id;
-            commentData: unknown;
-        },
-        { rejectWithValue }
-    ) => {
+    async (payload: CreateTaskCommentPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.createTaskCommentService(
-                projectId,
-                taskId,
-                commentData
-            );
+            const response =
+                await projectService.createTaskCommentService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -757,22 +824,11 @@ const createTaskCommentAction = createAsyncThunk(
 // Get task comments action
 const getTaskCommentsAction = createAsyncThunk(
     "projects/getTaskComments",
-    async (
-        {
-            projectId,
-            taskId,
-            limit,
-            offset,
-        }: { projectId: Id; taskId: Id; limit?: number; offset?: number },
-        { rejectWithValue }
-    ) => {
+    async (payload: TaskHistoryPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getTaskCommentsService(
-                projectId,
-                taskId,
-                limit,
-                offset
-            );
+            const response =
+                await projectService.getTaskCommentsService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -783,15 +839,11 @@ const getTaskCommentsAction = createAsyncThunk(
 // Create task request action
 const createTaskRequestAction = createAsyncThunk(
     "projects/createTaskRequest",
-    async (
-        { projectId, requestData }: { projectId: Id; requestData: unknown },
-        { rejectWithValue }
-    ) => {
+    async (payload: CreateTaskRequestPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.createTaskRequestService(
-                projectId,
-                requestData
-            );
+            const response =
+                await projectService.createTaskRequestService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
@@ -806,22 +858,11 @@ const createTaskRequestAction = createAsyncThunk(
 // Get work progress activities action
 const getWorkProgressActivitiesAction = createAsyncThunk(
     "projects/getWorkProgressActivities",
-    async (
-        {
-            projectId,
-            engineerId,
-            limit,
-            offset,
-        }: { projectId: Id; engineerId?: Id; limit?: number; offset?: number },
-        { rejectWithValue }
-    ) => {
+    async (payload: WorkProgressActivitiesPayload, { rejectWithValue }) => {
         try {
-            const response = await projectService.getWorkProgressActivitiesService(
-                projectId,
-                engineerId,
-                limit,
-                offset
-            );
+            const response =
+                await projectService.getWorkProgressActivitiesService(payload);
+
             return response.data;
         } catch (error: unknown) {
             return rejectWithValue(getErrorMessage(error));
