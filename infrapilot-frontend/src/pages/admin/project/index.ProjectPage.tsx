@@ -60,7 +60,6 @@ const formatTime = (value?: string) => {
 };
 
 const ProjectsPage = () => {
-
   // Hooks
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -139,7 +138,7 @@ const ProjectsPage = () => {
           userId: Number(userId),
         };
 
-        //fetch resposne 
+        //fetch resposne
         const response = await dispatch(
           projectActions.getAssignedProjectsAction(payload),
         ).unwrap();
@@ -391,7 +390,7 @@ const ProjectsPage = () => {
   // Fetch project details for editing
   const handleEditClick = (project: Project) => {
     const payload = {
-      id: project.id,
+      projectId: project.id,
     };
 
     const toastId = toast.loading("Fetching project details...");
@@ -419,7 +418,7 @@ const ProjectsPage = () => {
     if (!editingProject) return;
 
     const payload = {
-      id: editingProject.id,
+      projectId: editingProject.id,
       projectData: toUpdatePayload(updatedData),
     };
 
@@ -461,9 +460,8 @@ const ProjectsPage = () => {
     if (projectToDelete === null) return;
 
     const payload = {
-      id: projectToDelete,
-    };
-
+    projectId: projectToDelete,
+};
     dispatch(projectActions.deleteProjectAction(payload))
       .unwrap()
       .then(() => {
