@@ -1,6 +1,4 @@
-
 import type { ProjectStatus } from "../../../../types/project";
-
 interface ProjectStatsProps {
   stats: {
     total: number;
@@ -13,7 +11,12 @@ interface ProjectStatsProps {
   onFilter: (status: "All" | ProjectStatus) => void;
 }
 
-const ProjectStats = ({ stats, onFilter }: ProjectStatsProps) => {
+const ProjectStats = (props: ProjectStatsProps) => {
+
+  // props destructuring
+  const { stats, onFilter} = props
+
+
   const statCards: {
     title: string;
     value: number;
@@ -73,7 +76,9 @@ const ProjectStats = ({ stats, onFilter }: ProjectStatsProps) => {
   ];
 
   return (
+    // UI CODE
     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-5 mb-8">
+      {/* Mapped the card Array */}
       {statCards.map((card) => (
         <button
           key={card.title}
@@ -81,27 +86,20 @@ const ProjectStats = ({ stats, onFilter }: ProjectStatsProps) => {
           onClick={() => onFilter(card.status)}
           className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm text-left transition-all hover:shadow-md hover:-translate-y-0.5"
         >
+          {/* Card Title */}
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-gray-500">
-              {card.title}
-            </p>
-
-            <div
-              className={`h-9 w-9 rounded-lg flex items-center justify-center ${card.bgColor}`}
-            >
-              <span className={`text-lg font-semibold ${card.color}`}>
-                {card.value}
-              </span>
-            </div>
+            <p className="text-sm font-medium text-gray-500">{card.title}</p>
           </div>
-
-          <h3 className="mt-3 text-2xl font-bold text-gray-900">
-            {card.value}
-          </h3>
-
-          <p className="text-xs text-gray-400 mt-1">
-            {card.description}
-          </p>
+          <div
+            className={`h-9 w-9 rounded-lg flex items-center justify-center ${card.bgColor}`}
+          >
+            {/* Card Value */}
+            <span className={`text-lg font-semibold ${card.color}`}>
+              {card.value}
+            </span>
+          </div>
+            {/* Card Description */}
+          <p className="text-xs text-gray-400 mt-1">{card.description}</p>
         </button>
       ))}
     </div>
